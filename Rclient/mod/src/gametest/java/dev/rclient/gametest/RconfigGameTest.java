@@ -136,6 +136,10 @@ public class RconfigGameTest implements FabricClientGameTest {
         ctx.setScreen(() -> new dev.rclient.gui.solar.AccountsScreen(new dev.rclient.gui.solar.SolarTitleScreen()));
         ctx.waitTicks(20);
         ctx.takeScreenshot("accounts");
+        ctx.setScreen(() -> new dev.rclient.gui.solar.ChangelogScreen(new dev.rclient.gui.solar.SolarTitleScreen()));
+        ctx.waitTicks(10);
+        dev.rclient.RClient.LOG.info("[gametest] changelog releases: {}", dev.rclient.solar.Changelog.bundled().size());
+        ctx.takeScreenshot("changelog");
         ctx.setScreen(dev.rclient.gui.solar.SolarTitleScreen::new);
         ctx.waitTicks(10);
     }

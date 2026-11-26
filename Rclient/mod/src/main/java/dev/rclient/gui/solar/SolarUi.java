@@ -1,0 +1,63 @@
+package dev.rclient.gui.solar;
+
+import dev.rclient.RClient;
+import dev.rclient.util.Theme;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.ConfirmLinkScreen;
+import net.minecraft.client.gui.screens.Screen;
+
+import java.io.File;
+import java.net.URI;
+import java.util.Locale;
+
+/** Shared look and actions for the Solar menu screens. */
+public final class SolarUi {
+    public static final String WEBSITE = "https://solarmc.fun";
+    public static final String DISCORD = "https://discord.gg/E5XSaURdcv";
+
+    private SolarUi() {}
+
+    /** Screen heading: yellow icon and title, then a line that fades out to the right. */
+    public static void header(GuiGraphics ctx, Font font, int x, int w, Icon icon, String title) {
+        icon.draw(ctx, x, 10, Theme.YELLOW);
+        ctx.drawString(font, title, x + Icon.SIZE + 5, 14, Theme.YELLOW, true);
+        fadeLine(ctx, x, 30, w);
+    }
+
+    public static void fadeLine(GuiGraphics ctx, int x, int y, int w) {
+        int steps = Math.max(1, w / 4);
+        for (int i = 0; i < steps; i++) {
+            int x0 = x + i * w / steps, x1 = x + (i + 1) * w / steps;
+            ctx.fill(x0, y, x1, y + 1, Theme.withAlpha(Theme.YELLOW, 0.8f * (1f - (float) i / steps)));
+        }
+    }
+
+    /** Translucent panel with a thin yellow top edge. */
+    public static void panel(GuiGraphics ctx, int x, int y, int w, int h) {
+        ctx.fill(x, y, x + w, y + h, 0x99000000);
+        ctx.fill(x, y, x + w, y + 1, 0xAAFFC400);
+        ctx.fill(x, y + h - 1, x + w, y + h, 0x22FFFFFF);
+    }
+
+    public static void openLink(Screen from, String url) {
+        ConfirmLinkScreen.confirmLinkNow(from, URI.create(url));
+    }
+
+    /** Opens the game's screenshots folder in the system file manager (created if missing). */
+    public static void openScreenshots() {
+        File dir = new File(Minecraft.getInstance().gameDirectory, "screenshots");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        String[] cmd = os.contains("win") ? new String[] {"explorer", dir.getAbsolutePath()}
+                : os.contains("mac") ? new String[] {"open", dir.getAbsolutePath()}
+                : new String[] {"xdg-open", dir.getAbsolutePath()};
+        try {
+            new ProcessBuilder(cmd).start();
+        } catch (Exception e) {
+            RClient.LOG.warn("Couldn't open the screenshots folder: {}", e.toString());
+        }
+    }
+}

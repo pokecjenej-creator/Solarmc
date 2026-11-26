@@ -49,9 +49,9 @@ public class NewsScreen extends Screen {
     @Override
     protected void init() {
         int x = (width - LIST_W) / 2;
-        addRenderableWidget(new SolarButton(x, height - 28, 98, 20, Component.literal("Back"), this::back));
+        addRenderableWidget(new SolarButton(x, height - 28, 98, 20, Icon.BACK, Component.literal("Back"), this::back));
         if (error != null) {
-            addRenderableWidget(new SolarButton(x + LIST_W - 98, height - 28, 98, 20, Component.literal("Retry"), () -> {
+            addRenderableWidget(new SolarButton(x + LIST_W - 98, height - 28, 98, 20, Icon.RETRY, Component.literal("Retry"), () -> {
                 load();
                 rebuildWidgets();
             }));
@@ -60,7 +60,7 @@ public class NewsScreen extends Screen {
         int y = 44;
         for (int i = scroll; i < news.size() && y + ROW_H <= height - 36; i++, y += ROW_H) {
             Json.NewsItem item = news.get(i);
-            addRenderableWidget(new SolarButton(x, y, LIST_W, ROW_H - 4, Component.literal(item.title()), () -> {
+            addRenderableWidget(new SolarButton(x, y, LIST_W, ROW_H - 4, Icon.NEWS, Component.literal(item.title()), () -> {
                 open = item;
                 scroll = 0;
                 rebuildWidgets();
@@ -99,8 +99,7 @@ public class NewsScreen extends Screen {
     public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
         super.render(ctx, mouseX, mouseY, delta);
         int x = (width - LIST_W) / 2;
-        ctx.drawString(font, "News", x, 16, Theme.YELLOW, true);
-        ctx.fill(x, 28, x + LIST_W, 29, 0x55FFFFFF);
+        SolarUi.header(ctx, font, x, LIST_W, Icon.NEWS, open != null ? "News · post" : "News");
         if (error != null) {
             ctx.drawString(font, error, x, 44, 0xFFFF6B6B, true);
         } else if (news == null) {

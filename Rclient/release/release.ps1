@@ -12,7 +12,8 @@
     release.token  lets this script upload (the server only stores its SHA-256)
 
   What it does:
-    1. Sets the launcher version (workspace version in OneLauncher-src\Cargo.toml).
+    1. Sets the launcher version (workspace version in OneLauncher-src\Cargo.toml), writes the changelog
+       section (changelog.ps1; -Notes defaults to it) and rebuilds the mod so "What's new" in game shows it.
     2. Builds Rclient.exe and the NSIS installer with cargo-packager (+ the update signature .sig).
        Windows code signing (your Microsoft certificate) runs automatically once you add it in
        OneLauncher-src\packages\oneclient_app\Cargo.toml under [package.metadata.packager.windows]:
@@ -62,6 +63,23 @@ $re = [regex]'(?m)^version = "[^"]*"'
 if (-not $re.IsMatch($text)) { throw "Could not find the workspace version in $cargo" }
 [IO.File]::WriteAllText($cargo, $re.Replace($text, "version = `"$Version`"", 1))
 Write-Host "Version set to $Version"
+
+# 1b. changelog: Rclient\CHANGELOG.md gets a section for this version (written from the commits since the last
+#     release unless one is already there); it becomes the update notes when -Notes is empty, and the mod is
+#     rebuilt so the in-game "What's new" screen shows it.
+$generatedNotes = & "$PSScriptRoot\changelog.ps1" -Version $Version
+if (-not $Notes) { $Notes = $generatedNotes }
+if (-not $SkipBuild) {
+    $ModDir = Resolve-Path "$PSScriptRoot\..\mod"
+    $jdk = Get-ChildItem 'C:\Program Files\Eclipse Adoptium' -Directory -Filter 'jdk-25*' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $jdk) { throw "JDK 25 not found in C:\Program Files\Eclipse Adoptium (needed to build the mod)" }
+    $oldJava = $env:JAVA_HOME
+    $env:JAVA_HOME = $jdk.FullName
+    Push-Location $ModDir
+    try { Invoke-Tool 'Mod build' { & .\gradlew.bat distAll --console=plain -q } } finally { Pop-Location; $env:JAVA_HOME = $oldJava }
+    Copy-Item (Join-Path $ModDir '..\dist\builds\rclient-1.21.11.jar') (Join-Path $Root 'packages\oneclient_app\rclient\rclient-1.21.11.jar') -Force
+    Write-Host "Mod rebuilt with the changelog and bundled into the launcher"
+}
 
 function Test-LinuxBuild {
     if ($NoLinux) { return $false }
@@ -180,6 +198,10 @@ if (-not $reg.ok) { throw "Registering $Version failed: $($reg | ConvertTo-Json 
 
 # latest.json last, after everything it points to is uploaded
 if ($Everyone) { Send-File $manifestPath 'latest.json' 'application/json' }
+
+# mark this release in git, so the next changelog starts from here
+& git -C (Resolve-Path "$PSScriptRoot\..\..") tag -f "launcher-v$Version" 2>$null | Out-Null
+if ($LASTEXITCODE -eq 0) { Write-Host "Tagged launcher-v$Version (push it with: git push origin launcher-v$Version)" }
 
 Write-Host ""
 if ($Everyone) {

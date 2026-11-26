@@ -71,9 +71,9 @@ public class WardrobeScreen extends Screen {
         itemChoices.clear();
         int left = (width - PANEL_W) / 2;
         int gridX = left + 130;
-        addRenderableWidget(new SolarButton(left, height - 28, 98, 20, Component.literal("Back"), this::onClose));
+        addRenderableWidget(new SolarButton(left, height - 28, 98, 20, Icon.BACK, Component.literal("Back"), this::onClose));
         if (error != null) {
-            addRenderableWidget(new SolarButton(left + PANEL_W - 98, height - 28, 98, 20, Component.literal("Retry"), () -> {
+            addRenderableWidget(new SolarButton(left + PANEL_W - 98, height - 28, 98, 20, Icon.RETRY, Component.literal("Retry"), () -> {
                 load();
                 rebuildWidgets();
             }));
@@ -157,12 +157,13 @@ public class WardrobeScreen extends Screen {
         updatePreview();
         super.render(ctx, mouseX, mouseY, delta);
         int left = (width - PANEL_W) / 2;
-        ctx.drawString(font, "Wardrobe", left, 16, Theme.YELLOW, true);
+        SolarUi.header(ctx, font, left, PANEL_W, Icon.WARDROBE, "Wardrobe");
         if (wardrobe != null) {
-            String coins = wardrobe.coins() + " Solar coins";
-            ctx.drawString(font, coins, left + PANEL_W - font.width(coins), 16, Theme.YELLOW_LIGHT, true);
+            String coins = String.valueOf(wardrobe.coins());
+            int cx = left + PANEL_W - font.width(coins);
+            Icon.COIN.draw(ctx, cx - Icon.SIZE - 3, 10, Theme.YELLOW);
+            ctx.drawString(font, coins, cx, 14, Theme.YELLOW_LIGHT, true);
         }
-        ctx.fill(left, 28, left + PANEL_W, 29, 0x55FFFFFF);
         drawPreview(ctx, left, mouseX, mouseY);
         if (error != null) {
             ctx.drawString(font, error, left + 130, 44, 0xFFFF6B6B, true);

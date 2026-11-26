@@ -41,12 +41,12 @@ public class AccountsScreen extends Screen {
             boolean isCurrent = a.id().equals(current);
             String reason = a.notSwitchableReason();
             String label = a.username() + (isCurrent ? "  (current)" : reason != null ? "  - " + reason : "");
-            SolarButton b = new SolarButton(x, y, LIST_W, ROW_H - 4, Component.literal(label), () -> switchTo(a));
+            SolarButton b = new SolarButton(x, y, LIST_W, ROW_H - 4, Icon.ACCOUNTS, Component.literal(label), () -> switchTo(a));
             b.active = !busy && !isCurrent && reason == null && mc.level == null;
             addRenderableWidget(b);
             y += ROW_H;
         }
-        addRenderableWidget(new SolarButton(x, height - 28, 98, 20, Component.literal("Back"), this::onClose));
+        addRenderableWidget(new SolarButton(x, height - 28, 98, 20, Icon.BACK, Component.literal("Back"), this::onClose));
     }
 
     private void switchTo(LauncherAccounts.Account a) {
@@ -79,8 +79,7 @@ public class AccountsScreen extends Screen {
     public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
         super.render(ctx, mouseX, mouseY, delta);
         int x = (width - LIST_W) / 2;
-        ctx.drawString(font, "Accounts", x, 16, Theme.YELLOW, true);
-        ctx.fill(x, 28, x + LIST_W, 29, 0x55FFFFFF);
+        SolarUi.header(ctx, font, x, LIST_W, Icon.ACCOUNTS, "Accounts");
         if (accounts.isEmpty()) {
             ctx.drawString(font, "No launcher accounts found.", x, 44, Theme.TEXT_DIM, false);
             ctx.drawString(font, "Add accounts in the Solar launcher.", x, 56, Theme.TEXT_DIM, false);

@@ -1,0 +1,15 @@
+# Solar Client changelog
+
+## 1.0.15 (2026-11-26)
+
+### New
+- New Solar main menu in game: SolarMC logo, your account card and themed buttons instead of Minecraft's title screen.
+- Wardrobe in game: see your character with a live preview and equip your capes, halos, auras and boot trails without leaving Minecraft.
+- News in game: read Solar Client news posts from the main menu.
+- Account switcher in game: switch to another account you signed in with in the launcher, without restarting the game.
+- Website button on the main menu opens solarmc.fun.
+- Wardrobe and News buttons in the pause menu (Esc).
+
+### Improved
+- If the Solar main menu ever fails to load, the game falls back to Minecraft's normal title screen instead of crashing.
+- Expired Microsoft sign-ins are refreshed automatically when you switch accounts.

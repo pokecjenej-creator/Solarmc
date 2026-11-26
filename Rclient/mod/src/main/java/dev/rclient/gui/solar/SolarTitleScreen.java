@@ -2,12 +2,14 @@ package dev.rclient.gui.solar;
 
 import dev.rclient.RClient;
 import dev.rclient.compat.Gfx;
+import dev.rclient.solar.Changelog;
 import dev.rclient.util.Branding;
 import dev.rclient.util.Theme;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.ConfirmLinkScreen;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
@@ -16,57 +18,81 @@ import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
-import java.net.URI;
+import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * Solar Client main menu (replaces Minecraft's title screen, see mixin/TitleScreenSwapMixin): SolarMC logo, themed
- * buttons for play, Wardrobe, News, Accounts, website, Mods (with Mod Menu), Options and Quit, and an account card.
- * If it ever fails, {@link #failed} switches back to the vanilla title screen for the rest of the session.
+ * Solar Client main menu (replaces Minecraft's title screen, see mixin/TitleScreenSwapMixin): SolarMC logo, a panel
+ * of icon buttons (play, Wardrobe, News, What's new, Mods, Options, Quit), the account card (opens Accounts), quick
+ * links (website, Discord, screenshots) and a "What's new" card. If it ever fails, {@link #failed} switches back to
+ * the vanilla title screen for the rest of the session.
  */
 public class SolarTitleScreen extends Screen {
-    public static final String WEBSITE = "https://solarmc.fun";
+    public static final String WEBSITE = SolarUi.WEBSITE;
     private static final ResourceLocation LOGO = Gfx.id("rclient", "icon.png");
+    private static final int BTN_W = 210, BTN_H = 20, GAP = 4, LOGO_SIZE = 52;
 
     /** Set when this screen throws; the vanilla title screen is used from then on. */
     public static volatile boolean failed;
+
+    private int panelTop, panelBottom;
 
     public SolarTitleScreen() {
         super(Component.literal("SolarMC"));
     }
 
+    private int buttonsTop() {
+        return Math.max(height / 2 - 30, LOGO_SIZE + 34);
+    }
+
     @Override
     protected void init() {
         try {
-            int w = 200, h = 20, gap = 4;
-            int x = (width - w) / 2;
-            int y = Math.max(height / 2 - 34, 96);
-            add(x, y, w, h, "Singleplayer", () -> new SelectWorldScreen(this));
-            y += h + gap;
-            add(x, y, w, h, "Multiplayer", () -> new JoinMultiplayerScreen(this));
-            y += h + gap;
-            int half = (w - gap) / 2;
-            add(x, y, half, h, "Wardrobe", () -> SolarScreens.wardrobe(this));
-            add(x + half + gap, y, half, h, "News", () -> SolarScreens.news(this));
-            y += h + gap;
-            add(x, y, half, h, "Accounts", () -> SolarScreens.accounts(this));
-            addRenderableWidget(new SolarButton(x + half + gap, y, half, h, Component.literal("Website"),
-                    () -> ConfirmLinkScreen.confirmLinkNow(this, URI.create(WEBSITE))));
-            y += h + gap;
-            if (FabricLoader.getInstance().isModLoaded("modmenu")) {
-                add(x, y, w, h, "Mods", this::modMenu);
-                y += h + gap;
-            }
-            add(x, y, half, h, "Options", this::options);
-            addRenderableWidget(new SolarButton(x + half + gap, y, half, h, Component.literal("Quit Game"),
+            int x = (width - BTN_W) / 2, half = (BTN_W - GAP) / 2;
+            int y = buttonsTop();
+            panelTop = y - 8;
+            add(x, y, BTN_W, Icon.SINGLEPLAYER, "Singleplayer", () -> new SelectWorldScreen(this));
+            y += BTN_H + GAP;
+            add(x, y, BTN_W, Icon.MULTIPLAYER, "Multiplayer", () -> new JoinMultiplayerScreen(this));
+            y += BTN_H + GAP;
+            add(x, y, half, Icon.WARDROBE, "Wardrobe", () -> SolarScreens.wardrobe(this));
+            add(x + half + GAP, y, half, Icon.NEWS, "News", () -> SolarScreens.news(this));
+            y += BTN_H + GAP;
+            boolean modMenu = FabricLoader.getInstance().isModLoaded("modmenu");
+            add(x, y, modMenu ? half : BTN_W, Icon.CHANGELOG, "What's new", () -> SolarScreens.changelog(this));
+            if (modMenu) add(x + half + GAP, y, half, Icon.MODS, "Mods", this::modMenu);
+            y += BTN_H + GAP;
+            add(x, y, half, Icon.OPTIONS, "Options", this::options);
+            addRenderableWidget(new SolarButton(x + half + GAP, y, half, BTN_H, Icon.QUIT, Component.literal("Quit Game"),
                     () -> Minecraft.getInstance().stop()));
+            panelBottom = y + BTN_H + 8;
+
+            // quick links, top right
+            int s = 20, qx = width - 4 - s;
+            addRenderableWidget(SolarButton.iconOnly(qx, 4, s, Icon.SCREENSHOTS, "Screenshots folder", SolarUi::openScreenshots));
+            qx -= s + GAP;
+            addRenderableWidget(SolarButton.iconOnly(qx, 4, s, Icon.DISCORD, "Discord", () -> SolarUi.openLink(this, SolarUi.DISCORD)));
+            qx -= s + GAP;
+            addRenderableWidget(SolarButton.iconOnly(qx, 4, s, Icon.WEBSITE, "Website", () -> SolarUi.openLink(this, SolarUi.WEBSITE)));
+
+            addRenderableWidget(new AccountCard(this));
+
+            // "What's new" card, right side, only when there is room next to the logo
+            List<Changelog.Release> log = Changelog.bundled();
+            int cardW = 130;
+            if (!log.isEmpty() && width >= BTN_W + 2 * cardW + 40) {
+                addRenderableWidget(new NewsCard(width - 4 - cardW, 28, cardW, log.get(0), () -> { Minecraft mc = Minecraft.getInstance(); mc.setScreen(SolarScreens.changelog(this)); }));
+            }
         } catch (Throwable t) {
             fail(t);
         }
     }
 
-    private void add(int x, int y, int w, int h, String label, Supplier<Screen> next) {
-        addRenderableWidget(new SolarButton(x, y, w, h, Component.literal(label), () -> { Minecraft mc = Minecraft.getInstance(); mc.setScreen(next.get()); }));
+    private void add(int x, int y, int w, Icon icon, String label, Supplier<Screen> next) {
+        addRenderableWidget(new SolarButton(x, y, w, BTN_H, icon, Component.literal(label), () -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.setScreen(next.get());
+        }));
     }
 
     private Screen options() {
@@ -96,33 +122,39 @@ public class SolarTitleScreen extends Screen {
         }
     }
 
+    @Override
+    public void renderBackground(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+        super.renderBackground(ctx, mouseX, mouseY, delta);
+        drawPanel(ctx);
+    }
+
+    private void drawPanel(GuiGraphics ctx) {
+        int x = (width - BTN_W) / 2 - 10;
+        SolarUi.panel(ctx, x, panelTop, BTN_W + 20, panelBottom - panelTop);
+    }
+
     private void drawBranding(GuiGraphics ctx) {
-        int logo = 56;
-        int top = Math.max(height / 2 - 34, 96) - logo - 30;
+        long now = System.currentTimeMillis();
+        int bob = (int) Math.round(Math.sin(now / 900.0) * 1.5);
+        int top = buttonsTop() - LOGO_SIZE - 26 + bob;
         String title = "SolarMC";
         float scale = 3f;
         int titleW = (int) (font.width(title) * scale);
-        int total = logo + 8 + titleW;
+        int total = LOGO_SIZE + 8 + titleW;
         int lx = (width - total) / 2;
-        Gfx.blit(ctx, LOGO, lx, top, 0, 0, logo, logo, 512, 512, 512, 512, 0xFFFFFFFF);
+        Gfx.blit(ctx, LOGO, lx, top, 0, 0, LOGO_SIZE, LOGO_SIZE, 512, 512, 512, 512, 0xFFFFFFFF);
         Gfx.push(ctx);
-        Gfx.translate(ctx, lx + logo + 8, top + (logo - 8 * scale) / 2f);
+        Gfx.translate(ctx, lx + LOGO_SIZE + 8, top + (LOGO_SIZE - 8 * scale) / 2f);
         Gfx.scale(ctx, scale);
-        ctx.drawString(font, title, 0, 0, Theme.YELLOW, true);
+        ctx.drawString(font, title, 0, 0, Theme.wave(0), true);
         Gfx.pop(ctx);
-        String tagline = "Solar Client";
-        ctx.drawString(font, tagline, (width - font.width(tagline)) / 2, top + logo + 6, Theme.TEXT_DIM, false);
+        String tagline = "Faster Minecraft. Nothing that gets you banned.";
+        ctx.drawString(font, tagline, (width - font.width(tagline)) / 2, top + LOGO_SIZE + 6 - bob, Theme.TEXT_DIM, false);
 
-        // account card, top left
-        String name = Branding.playerName();
-        String version = RClient.NAME + " " + RClient.VERSION;
-        int cardW = 32 + Math.max(font.width(name), font.width(version)) + 8;
-        int cy = 4;
-        ctx.fill(4, cy, 4 + cardW, cy + 30, 0xAA000000);
-        ctx.fill(4, cy, 6, cy + 30, Theme.YELLOW);
-        Branding.drawHead(ctx, 10, cy + 5, 20);
-        ctx.drawString(font, name, 36, cy + 5, Theme.TEXT, true);
-        ctx.drawString(font, version, 36, cy + 17, Theme.TEXT_DIM, false);
+        String left = RClient.NAME + " " + RClient.VERSION;
+        ctx.drawString(font, left, 4, height - 12, Theme.TEXT_DIM, false);
+        String right = "Copyright Mojang AB. Do not distribute!";
+        ctx.drawString(font, right, width - font.width(right) - 4, height - 12, Theme.TEXT_DIM, false);
     }
 
     @Override
@@ -136,5 +168,65 @@ public class SolarTitleScreen extends Screen {
         RClient.LOG.error("Solar title screen failed, using the vanilla title screen", t);
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> mc.setScreen(new TitleScreen()));
+    }
+
+    /** Top-left card with the player's head and name; opens Accounts. */
+    private static final class AccountCard extends SolarButton {
+        AccountCard(Screen parent) {
+            super(4, 4, width(), 30, null, Component.literal("Accounts"), () -> {
+                Minecraft mc = Minecraft.getInstance();
+                mc.setScreen(SolarScreens.accounts(parent));
+            });
+            setTooltip(Tooltip.create(Component.literal("Switch account")));
+        }
+
+        private static int width() {
+            Font font = Minecraft.getInstance().font;
+            return 32 + Math.max(font.width(Branding.playerName()), font.width("Switch account")) + 22;
+        }
+
+        @Override
+        protected void drawSolar(GuiGraphics ctx) {
+            Font font = Minecraft.getInstance().font;
+            int x = getX(), y = getY(), w = getWidth(), h = getHeight();
+            ctx.fill(x, y, x + w, y + h, hot() ? 0xCC241E14 : 0xAA000000);
+            ctx.fill(x, y, x + 2, y + h, Theme.YELLOW);
+            if (hot()) Gfx.outline(ctx, x, y, w, h, Theme.YELLOW);
+            Branding.drawHead(ctx, x + 6, y + 5, 20);
+            ctx.drawString(font, Branding.playerName(), x + 32, y + 5, Theme.TEXT, true);
+            ctx.drawString(font, "Switch account", x + 32, y + 17, hot() ? Theme.YELLOW_LIGHT : Theme.TEXT_DIM, false);
+            Icon.ACCOUNTS.draw(ctx, x + w - 19, y + 7, hot() ? Theme.YELLOW : 0xFF6A6A6A);
+        }
+    }
+
+    /** Small card with the newest changelog entry; opens What's new. */
+    private static final class NewsCard extends SolarButton {
+        private final Changelog.Release release;
+
+        NewsCard(int x, int y, int w, Changelog.Release release, Runnable onPress) {
+            super(x, y, w, 56, null, Component.literal("What's new in " + release.version()), onPress);
+            this.release = release;
+        }
+
+        @Override
+        protected void drawSolar(GuiGraphics ctx) {
+            Font font = Minecraft.getInstance().font;
+            int x = getX(), y = getY(), w = getWidth(), h = getHeight();
+            ctx.fill(x, y, x + w, y + h, hot() ? 0xCC241E14 : 0x99000000);
+            ctx.fill(x, y, x + w, y + 1, Theme.YELLOW);
+            if (hot()) Gfx.outline(ctx, x, y, w, h, Theme.YELLOW);
+            Icon.CHANGELOG.draw(ctx, x + 4, y + 4, Theme.YELLOW);
+            ctx.drawString(font, "What's new · " + release.version(), x + 24, y + 8, Theme.YELLOW, true);
+            List<String> entries = release.allEntries();
+            int ly = y + 24;
+            if (!entries.isEmpty()) {
+                var lines = font.split(Component.literal(entries.get(0)), w - 10);
+                for (int i = 0; i < Math.min(2, lines.size()); i++, ly += 10) {
+                    ctx.drawString(font, lines.get(i), x + 5, ly, Theme.TEXT, false);
+                }
+            }
+            String more = entries.size() > 1 ? "+" + (entries.size() - 1) + " more · click to read" : "Click to read";
+            ctx.drawString(font, more, x + 5, y + h - 11, hot() ? Theme.YELLOW_LIGHT : Theme.TEXT_DIM, false);
+        }
     }
 }

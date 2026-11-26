@@ -41,6 +41,11 @@ tasks.processResources {
     val props = resourceProps
     inputs.properties(props)
     filesMatching("fabric.mod.json") { expand(props) }
+    // Rclient/CHANGELOG.md, shown in game under "What's new"
+    from(rootProject.file("../CHANGELOG.md")) {
+        into("assets/rclient")
+        rename { "changelog.md" }
+    }
 }
 
 // Unit tests (plain Java, no Minecraft classes): gradlew :1.21.4:test
@@ -117,6 +122,7 @@ stonecutter {
         replace("public void render(", "public void extractRenderState(")
         replace("super.render(ctx", "super.extractRenderState(ctx")
         replace("public void renderBackground(", "public void extractBackground(")
+        replace("super.renderBackground(ctx", "super.extractBackground(ctx")
         replace("renderEntityInInventoryFollowsMouse(", "extractEntityInInventoryFollowsMouse(")
         replace("@Inject(method = \"render\"", "@Inject(method = \"extractRenderState\"")
     }

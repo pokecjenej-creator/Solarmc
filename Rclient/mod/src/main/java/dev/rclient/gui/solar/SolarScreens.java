@@ -17,4 +17,8 @@ public final class SolarScreens {
     public static Screen accounts(Screen parent) {
         return new AccountsScreen(parent);
     }
+
+    public static Screen changelog(Screen parent) {
+        return new ChangelogScreen(parent);
+    }
 }
