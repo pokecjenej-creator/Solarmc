@@ -1,5 +1,13 @@
 # Solar Client changelog
 
+## 1.0.16 (2026-11-26)
+
+### New
+- Icons on every menu button, nicer Solar menu and What's new screen.
+
+### Fixed
+- Link Solar Client's own privacy policy.
+
 ## 1.0.15 (2026-11-26)
 
 ### New
