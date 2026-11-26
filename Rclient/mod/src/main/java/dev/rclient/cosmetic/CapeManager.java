@@ -47,14 +47,46 @@ public final class CapeManager {
     /** Dev/testing only: -Drclient.testCape=gold gives your own player that cape locally. */
     private static final String TEST_CAPE = System.getProperty("rclient.testCape");
 
+    /** Wardrobe preview for your own player: slot (cape/hat/aura/boots) -> item id, or "none" to show nothing. */
+    private static final Map<String, String> PREVIEW = new ConcurrentHashMap<>();
+
     /** Cape id for this player, or null. */
     public static String capeFor(UUID uuid) {
+        String preview = isSelf(uuid) ? PREVIEW.get("cape") : null;
+        if (preview != null) return "none".equals(preview) || !KNOWN_CAPES.contains(preview) ? null : preview;
         return CAPES.get(uuid);
     }
 
-    public static String hatFor(UUID uuid) { return testOr(uuid, "rclient.testHat", HATS); }
-    public static String auraFor(UUID uuid) { return testOr(uuid, "rclient.testAura", AURAS); }
-    public static String bootsFor(UUID uuid) { return testOr(uuid, "rclient.testBoots", BOOTS); }
+    public static String hatFor(UUID uuid) { return testOr(uuid, "hat", "rclient.testHat", HATS); }
+    public static String auraFor(UUID uuid) { return testOr(uuid, "aura", "rclient.testAura", AURAS); }
+    public static String bootsFor(UUID uuid) { return testOr(uuid, "boots", "rclient.testBoots", BOOTS); }
+
+    /** Wardrobe: show itemId ("none" = nothing) in slot on your own player until {@link #clearPreview()}. */
+    public static void preview(String slot, String itemId) {
+        PREVIEW.put(slot, itemId);
+    }
+
+    public static void clearPreview() {
+        PREVIEW.clear();
+    }
+
+    /** Wardrobe: your own equipped item changed; show it right away instead of after the next lookup. */
+    public static void setSelf(String slot, String itemId) {
+        UUID self = Minecraft.getInstance().getUser().getProfileId();
+        Map<UUID, String> map = switch (slot) {
+            case "cape" -> CAPES;
+            case "hat" -> HATS;
+            case "aura" -> AURAS;
+            case "boots" -> BOOTS;
+            default -> null;
+        };
+        if (map == null) return;
+        if (itemId == null || "none".equals(itemId)) map.remove(self); else map.put(self, itemId);
+    }
+
+    private static boolean isSelf(UUID uuid) {
+        return uuid != null && uuid.equals(Minecraft.getInstance().getUser().getProfileId());
+    }
 
     /**
      * True if this player uses Solar Client (shows the Solar badge next to their name). You always do; others when the
@@ -73,7 +105,9 @@ public final class CapeManager {
      * Dev/testing only: -Drclient.testHat=halo_sun / -Drclient.testAura=aura_enchant / -Drclient.testBoots=boots_flame
      * show that item on your own player locally (read on every call so a game test can switch items).
      */
-    private static String testOr(UUID uuid, String property, Map<UUID, String> map) {
+    private static String testOr(UUID uuid, String slot, String property, Map<UUID, String> map) {
+        String preview = isSelf(uuid) ? PREVIEW.get(slot) : null;
+        if (preview != null) return "none".equals(preview) ? null : preview;
         String test = System.getProperty(property);
         if (test != null && !test.isEmpty()) {
             var self = Minecraft.getInstance().player;

@@ -1,0 +1,224 @@
+package dev.rclient.gui.solar;
+
+import dev.rclient.compat.Gfx;
+import dev.rclient.cosmetic.CapeManager;
+import dev.rclient.solar.Json;
+import dev.rclient.solar.SolarApi;
+import dev.rclient.util.Branding;
+import dev.rclient.util.Theme;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Wardrobe: equip your cape, hat, aura and boots without leaving the game (buying stays in the launcher). Hovering an
+ * item previews it on your player: live 3D in a world, a flat skin view on the title screen.
+ */
+public class WardrobeScreen extends Screen {
+    private static final String[] SLOTS = {"cape", "hat", "aura", "boots"};
+    private static final String[] SLOT_NAMES = {"Cape", "Hat", "Aura", "Boots"};
+    private static final int PANEL_W = 360;
+
+    /** One choice in the current slot. */
+    private record Choice(String id, String name, boolean available, String locked) {}
+
+    private final Screen parent;
+    private Json.Wardrobe wardrobe;
+    private String error;
+    private String status;
+    private boolean busy;
+    private int tab = 1;
+    private final List<SolarButton> itemButtons = new ArrayList<>();
+    private final List<Choice> itemChoices = new ArrayList<>();
+
+    public WardrobeScreen(Screen parent) {
+        super(Component.literal("Wardrobe"));
+        this.parent = parent;
+        load();
+    }
+
+    private static String token() {
+        return Minecraft.getInstance().getUser().getAccessToken();
+    }
+
+    private void load() {
+        wardrobe = null;
+        error = null;
+        SolarApi.wardrobe(token()).whenComplete((w, err) -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> {
+                if (err != null) error = SolarApi.message(err);
+                else wardrobe = w;
+                rebuildWidgets();
+            });
+        });
+    }
+
+    /** True once the wardrobe has loaded or failed (used by the game test). */
+    public boolean settled() {
+        return wardrobe != null || error != null;
+    }
+
+    @Override
+    protected void init() {
+        itemButtons.clear();
+        itemChoices.clear();
+        int left = (width - PANEL_W) / 2;
+        int gridX = left + 130;
+        addRenderableWidget(new SolarButton(left, height - 28, 98, 20, Component.literal("Back"), this::onClose));
+        if (error != null) {
+            addRenderableWidget(new SolarButton(left + PANEL_W - 98, height - 28, 98, 20, Component.literal("Retry"), () -> {
+                load();
+                rebuildWidgets();
+            }));
+            return;
+        }
+        if (wardrobe == null) return;
+        int tw = (PANEL_W - 130 - 3 * 4) / 4;
+        for (int i = 0; i < SLOTS.length; i++) {
+            int t = i;
+            String label = (i == tab ? "» " : "") + SLOT_NAMES[i];
+            addRenderableWidget(new SolarButton(gridX + i * (tw + 4), 40, tw, 18, Component.literal(label), () -> {
+                tab = t;
+                CapeManager.clearPreview();
+                rebuildWidgets();
+            }));
+        }
+        String slot = SLOTS[tab];
+        String equipped = wardrobe.equipped().getOrDefault(slot, "none");
+        int y = 64, colW = (PANEL_W - 130 - 4) / 2;
+        int col = 0;
+        for (Choice c : choices(slot)) {
+            String label = (c.id().equals(equipped) ? "✔ " : "") + c.name();
+            SolarButton b = new SolarButton(gridX + col * (colW + 4), y, colW, 18, Component.literal(label), () -> equip(slot, c));
+            b.active = c.available() && !busy;
+            addRenderableWidget(b);
+            itemButtons.add(b);
+            itemChoices.add(c);
+            col++;
+            if (col == 2) {
+                col = 0;
+                y += 22;
+            }
+            if (y > height - 60) break;
+        }
+    }
+
+    private List<Choice> choices(String slot) {
+        List<Choice> out = new ArrayList<>();
+        out.add(new Choice("none", "None", true, null));
+        if (slot.equals("cape")) {
+            for (Json.Cape cape : wardrobe.solarCapes()) {
+                out.add(new Choice(cape.id(), cape.name(), cape.unlocked(), cape.requirement()));
+            }
+        }
+        for (Json.StoreItem item : wardrobe.items()) {
+            if (!item.slot().equals(slot)) continue;
+            out.add(new Choice(item.id(), item.name(), item.owned(), item.price() + " coins - buy it in the launcher"));
+        }
+        return out;
+    }
+
+    private void equip(String slot, Choice c) {
+        busy = true;
+        status = "Equipping " + c.name() + "…";
+        rebuildWidgets();
+        SolarApi.equip(token(), slot, c.id()).whenComplete((w, err) -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> {
+                busy = false;
+                if (err != null) {
+                    status = SolarApi.message(err);
+                } else {
+                    wardrobe = w;
+                    CapeManager.setSelf(slot, c.id());
+                    status = c.id().equals("none") ? "Removed your " + slot : "Equipped " + c.name();
+                }
+                rebuildWidgets();
+            });
+        });
+    }
+
+    @Override
+    public void onClose() {
+        CapeManager.clearPreview();
+        Minecraft mc = Minecraft.getInstance();
+        mc.setScreen(parent);
+    }
+
+    @Override
+    public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+        updatePreview();
+        super.render(ctx, mouseX, mouseY, delta);
+        int left = (width - PANEL_W) / 2;
+        ctx.drawString(font, "Wardrobe", left, 16, Theme.YELLOW, true);
+        if (wardrobe != null) {
+            String coins = wardrobe.coins() + " Solar coins";
+            ctx.drawString(font, coins, left + PANEL_W - font.width(coins), 16, Theme.YELLOW_LIGHT, true);
+        }
+        ctx.fill(left, 28, left + PANEL_W, 29, 0x55FFFFFF);
+        drawPreview(ctx, left, mouseX, mouseY);
+        if (error != null) {
+            ctx.drawString(font, error, left + 130, 44, 0xFFFF6B6B, true);
+        } else if (wardrobe == null) {
+            ctx.drawString(font, "Loading…", left + 130, 44, Theme.TEXT_DIM, false);
+        }
+        String hint = hoveredHint();
+        if (hint != null) ctx.drawString(font, hint, left + 130, height - 44, Theme.TEXT_DIM, false);
+        else if (status != null) ctx.drawString(font, status, left + 130, height - 44, Theme.TEXT, false);
+    }
+
+    /** Hovered item previews on your player; otherwise what you have equipped. */
+    private void updatePreview() {
+        String slot = SLOTS[tab];
+        for (int i = 0; i < itemButtons.size(); i++) {
+            if (itemButtons.get(i).isHovered()) {
+                CapeManager.preview(slot, itemChoices.get(i).id());
+                return;
+            }
+        }
+        CapeManager.clearPreview();
+    }
+
+    private String hoveredHint() {
+        for (int i = 0; i < itemButtons.size(); i++) {
+            Choice c = itemChoices.get(i);
+            if (itemButtons.get(i).isHovered() && !c.available() && c.locked() != null) return "Locked: " + c.locked();
+        }
+        return null;
+    }
+
+    private void drawPreview(GuiGraphics ctx, int left, int mouseX, int mouseY) {
+        Minecraft mc = Minecraft.getInstance();
+        int x1 = left, y1 = 40, x2 = left + 120, y2 = height - 40;
+        ctx.fill(x1, y1, x2, y2, 0x66000000);
+        if (mc.player != null) {
+            int size = Math.max(30, Math.min(60, (y2 - y1) / 3));
+            InventoryScreen.renderEntityInInventoryFollowsMouse(ctx, x1, y1, x2, y2, size, 0.0625f, mouseX, mouseY, mc.player);
+            return;
+        }
+        // title screen: no player entity, so a flat front view of your skin
+        ResourceLocation skin;
+        try {
+            skin = Branding.playerSkin();
+        } catch (Throwable t) {
+            return;
+        }
+        int s = 4, w = 16 * s, cx = (x1 + x2) / 2 - w / 2, cy = y1 + 14;
+        Gfx.blit(ctx, skin, cx + 4 * s, cy, 8, 8, 8 * s, 8 * s, 8, 8, 64, 64, -1);            // head
+        Gfx.blit(ctx, skin, cx + 4 * s, cy, 40, 8, 8 * s, 8 * s, 8, 8, 64, 64, -1);           // hat layer
+        Gfx.blit(ctx, skin, cx + 4 * s, cy + 8 * s, 20, 20, 8 * s, 12 * s, 8, 12, 64, 64, -1); // body
+        Gfx.blit(ctx, skin, cx, cy + 8 * s, 44, 20, 4 * s, 12 * s, 4, 12, 64, 64, -1);         // right arm
+        Gfx.blit(ctx, skin, cx + 12 * s, cy + 8 * s, 36, 52, 4 * s, 12 * s, 4, 12, 64, 64, -1); // left arm
+        Gfx.blit(ctx, skin, cx + 4 * s, cy + 20 * s, 4, 20, 4 * s, 12 * s, 4, 12, 64, 64, -1);  // right leg
+        Gfx.blit(ctx, skin, cx + 8 * s, cy + 20 * s, 20, 52, 4 * s, 12 * s, 4, 12, 64, 64, -1); // left leg
+        String note = "3D preview in a world";
+        ctx.drawString(font, note, (x1 + x2 - font.width(note)) / 2, y2 - 12, Theme.TEXT_DIM, false);
+    }
+}
