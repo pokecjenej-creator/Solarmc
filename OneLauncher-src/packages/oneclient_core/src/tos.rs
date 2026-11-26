@@ -30,21 +30,20 @@ impl TermsDocument {
             .unwrap_or(constants::TOS_URL)
     }
 
+    /// Rclient: always Solar Client's own policy. The fetched document is Polyfrost's, and its
+    /// privacy policy doesn't describe what Solar Client collects.
     pub fn privacy_url(&self) -> &str {
-        self.privacy_url
-            .as_deref()
-            .filter(|url| !url.trim().is_empty())
-            .unwrap_or(constants::PRIVACY_URL)
+        constants::PRIVACY_URL
     }
 
     pub fn privacy_version(&self) -> u32 {
         self.privacy_version.unwrap_or(self.version)
     }
 
+    /// Rclient: never show the fetched (Polyfrost) privacy text; the terms screen links to
+    /// Solar Client's policy instead.
     pub fn privacy_body(&self) -> Option<&str> {
-        self.privacy
-            .as_deref()
-            .filter(|body| !body.trim().is_empty())
+        None
     }
 }
 
@@ -93,7 +92,8 @@ mod tests {
 
         assert_eq!(document.version, 4);
         assert_eq!(document.privacy_version(), 2);
-        assert_eq!(document.privacy_body(), Some("## Privacy"));
+        // Rclient: the fetched privacy text is never shown
+        assert_eq!(document.privacy_body(), None);
     }
 
     #[test]
@@ -111,5 +111,13 @@ mod tests {
 
         assert_eq!(document.terms_url(), "https://example.com/tos");
         assert_eq!(document.privacy_url(), constants::PRIVACY_URL);
+    }
+
+    #[test]
+    fn privacy_url_is_always_solar_clients() {
+        let raw = br#"{"version":1,"terms":"x","privacy_url":"https://polyfrost.org/legal/privacy"}"#;
+        let document: TermsDocument = serde_json::from_slice(raw).unwrap();
+
+        assert_eq!(document.privacy_url(), "https://solarmc.fun/privacy.html");
     }
 }
