@@ -36,7 +36,7 @@ Build (unsigned test build, output in `Rclient/dist/linux`):
 wsl -d Ubuntu-22.04 --cd "$PWD" -- bash Rclient/release/linux/build-linux.sh OneLauncher-src Rclient/dist/linux
 ```
 
-Smoke-run (WSLg shows the window): `wsl -d Ubuntu-22.04 -- "$HOME/solar-build/target/rclient/SolarClient"`.
+Smoke-run (WSLg shows the window): `wsl -d Ubuntu-22.04 -- bash -lc '~/solar-build/target/rclient/SolarClient'`.
 
 `release.ps1` builds the (signed) AppImage automatically when a WSL `Ubuntu*` distro exists, preferring
 `Ubuntu-22.04` (`-NoLinux` skips it).
@@ -47,14 +47,17 @@ Smoke-run (WSLg shows the window): `wsl -d Ubuntu-22.04 -- "$HOME/solar-build/ta
 on an `ubuntu-22.04` runner, and keeps the AppImage + .deb as a 14-day workflow artifact. It never
 publishes. Needs the repo pushed to GitHub (a private repo is fine).
 
-## Option C – cross-compile check from Windows (no Linux needed)
+## Option C – cross-compile on Windows (no WSL/Docker)
 
-Proves the Linux code compiles and links, but can't package or run it:
+`cross-build-linux.sh` builds the Linux binary with `cargo zigbuild` (zig as the Linux C compiler and
+linker, glibc 2.35 baseline) and links it against libraries taken from Ubuntu 22.04's archive. Then
+`pack-linux.py` makes the `.deb` + `.tar.gz`. It can't make the AppImage or test-run the app.
+It installs zig and cargo-zigbuild on first use, and caches in `%LOCALAPPDATA%\solar-linux-cross`.
+A full build takes about 30 min. Output goes to `Rclient/dist/linux`:
 
 ```powershell
-python -m pip install --target $env:TEMP\zig ziglang; cargo install cargo-zigbuild --locked; rustup target add x86_64-unknown-linux-gnu
+& "C:\Program Files\Git\bin\bash.exe" Rclient/release/linux/cross-build-linux.sh
 ```
 
-```powershell
-$env:PATH = "$env:TEMP\zig\ziglang;$env:PATH"; cargo zigbuild --manifest-path OneLauncher-src/Cargo.toml --target x86_64-unknown-linux-gnu.2.35 -p oneclient_app --profile rclient
-```
+The binary needs glibc >= 2.35 and libstdc++ from GCC 12+ (Ubuntu 22.04+, Debian 12+, Fedora 36+),
+plus EGL/GL, fontconfig and freetype from the system.
