@@ -1,0 +1,20 @@
+package dev.rclient.gui.solar;
+
+import net.minecraft.client.gui.screens.Screen;
+
+/** Factory for the Solar menu screens (one place for the title screen and the pause menu buttons). */
+public final class SolarScreens {
+    private SolarScreens() {}
+
+    public static Screen wardrobe(Screen parent) {
+        return new WardrobeScreen(parent);
+    }
+
+    public static Screen news(Screen parent) {
+        return new NewsScreen(parent);
+    }
+
+    public static Screen accounts(Screen parent) {
+        return new AccountsScreen(parent);
+    }
+}

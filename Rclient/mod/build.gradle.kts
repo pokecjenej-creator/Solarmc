@@ -69,6 +69,7 @@ sourceSets.named("gametest") {
 }
 loom.runs.matching { it.name.contains("GameTest", ignoreCase = true) }.configureEach {
     vmArg("-Drclient.testCape=gold")
+    vmArg("-Dsolar.launcherDir=" + rootProject.file("src/gametest/resources/solar-launcher-fixture").absolutePath)
 }
 // Dev-only: extra mods to test against (e.g. OneConfig + polycompose + Kotlin from the launcher's performance
 // bundle). Put the production jars AND their nested jars, flattened, in devmods/<version>/flat/ (see devmods/README.txt);

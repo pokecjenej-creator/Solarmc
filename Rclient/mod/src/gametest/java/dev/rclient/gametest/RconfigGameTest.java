@@ -21,15 +21,34 @@ public class RconfigGameTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext ctx) {
+        runChecks(ctx);
+        // Fabric requires a client game test to end on the vanilla title screen: use the Solar menu's fallback
+        dev.rclient.gui.solar.SolarTitleScreen.failed = true;
+        ctx.setScreen(net.minecraft.client.gui.screens.TitleScreen::new);
         ctx.waitForScreen(net.minecraft.client.gui.screens.TitleScreen.class);
+    }
+
+    private void runChecks(ClientGameTestContext ctx) {
+        ctx.waitForScreen(dev.rclient.gui.solar.SolarTitleScreen.class);
         ctx.waitTicks(40);
-        ctx.takeScreenshot("title-screen");
+        ctx.takeScreenshot("solar-title");
+        // fallback: if the Solar menu fails, the vanilla title screen is used
+        dev.rclient.gui.solar.SolarTitleScreen.failed = true;
+        ctx.setScreen(() -> new net.minecraft.client.gui.screens.TitleScreen());
+        ctx.waitForScreen(net.minecraft.client.gui.screens.TitleScreen.class);
+        ctx.waitTicks(20);
+        ctx.takeScreenshot("vanilla-fallback");
+        dev.rclient.gui.solar.SolarTitleScreen.failed = false;
+        ctx.setScreen(() -> new net.minecraft.client.gui.screens.TitleScreen());
+        ctx.waitForScreen(dev.rclient.gui.solar.SolarTitleScreen.class);
         // A resource reload shows the Solar Client loading screen.
         ctx.runOnClient(mc -> mc.reloadResourcePacks());
         ctx.waitTicks(4);
         ctx.takeScreenshot("loading-screen");
-        ctx.waitForScreen(net.minecraft.client.gui.screens.TitleScreen.class);
+        ctx.waitForScreen(dev.rclient.gui.solar.SolarTitleScreen.class);
         ctx.waitTicks(20);
+        accountSwitch(ctx);
+        menuScreens(ctx);
         try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
             ctx.waitTicks(100);
             ctx.runOnClient(mc -> mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
@@ -37,6 +56,7 @@ public class RconfigGameTest implements FabricClientGameTest {
             ctx.takeScreenshot("cape-back");
             cosmetics(ctx);
             badge(ctx, sp);
+            inWorldMenus(ctx);
             ctx.runOnClient(mc -> mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
 
             if (!Rconfig.present()) {
@@ -80,6 +100,58 @@ public class RconfigGameTest implements FabricClientGameTest {
             clickInMenu(ctx, 425, 150, "rconfig-mod-settings");
             clickInMenu(ctx, 95, 375, "rconfig-hud-editor");
         }
+    }
+
+    /**
+     * In-game account switch on the title screen with a fake, not-expired launcher account (no Microsoft refresh; the
+     * user services fall back to offline because the token is fake), then back to the original account.
+     */
+    private static void accountSwitch(ClientGameTestContext ctx) {
+        var original = ctx.computeOnClient(mc -> new dev.rclient.solar.account.MsaRefresher.Session(
+                mc.getUser().getProfileId(), mc.getUser().getName(), mc.getUser().getAccessToken(), java.time.Instant.now().plusSeconds(3600)));
+        var fake = new dev.rclient.solar.account.LauncherAccounts.Account(
+                java.util.UUID.fromString("5017a400-0000-4000-8000-0000000c0de5"), "SwitchTest", "fake-token", "fake-refresh",
+                java.time.Instant.now().plusSeconds(3600), "microsoft", false, false);
+        var done = ctx.computeOnClient(mc -> dev.rclient.solar.account.AccountSwitcher.switchTo(fake));
+        ctx.waitFor(mc -> done.isDone(), 20 * 30);
+        String name = ctx.computeOnClient(mc -> mc.getUser().getName());
+        RClient.LOG.info("[gametest] account switch: done={} failed={} name now '{}'", done.isDone(), done.isCompletedExceptionally(), name);
+        if (!"SwitchTest".equals(name)) throw new AssertionError("account switch failed, name is " + name);
+        ctx.waitTicks(20);
+        ctx.takeScreenshot("account-switched");
+        ctx.runOnClient(mc -> dev.rclient.solar.account.AccountSwitcher.applyForTest(original));
+        ctx.waitTicks(5);
+    }
+
+    /** News and Accounts opened from the Solar title screen (accounts come from the fake launcher dir). */
+    private static void menuScreens(ClientGameTestContext ctx) {
+        ctx.setScreen(() -> new dev.rclient.gui.solar.NewsScreen(new dev.rclient.gui.solar.SolarTitleScreen()));
+        ctx.waitFor(mc -> mc.screen instanceof dev.rclient.gui.solar.NewsScreen n && n.settled(), 20 * 20);
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("news");
+        ctx.setScreen(() -> new dev.rclient.gui.solar.WardrobeScreen(new dev.rclient.gui.solar.SolarTitleScreen()));
+        ctx.waitFor(mc -> mc.screen instanceof dev.rclient.gui.solar.WardrobeScreen w && w.settled(), 20 * 20);
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("wardrobe-title");
+        ctx.setScreen(() -> new dev.rclient.gui.solar.AccountsScreen(new dev.rclient.gui.solar.SolarTitleScreen()));
+        ctx.waitTicks(20);
+        ctx.takeScreenshot("accounts");
+        ctx.setScreen(dev.rclient.gui.solar.SolarTitleScreen::new);
+        ctx.waitTicks(10);
+    }
+
+    /** Pause menu Wardrobe/News buttons and the Wardrobe with the live 3D preview. */
+    private static void inWorldMenus(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+        ctx.setScreen(() -> new net.minecraft.client.gui.screens.PauseScreen(true));
+        ctx.waitTicks(20);
+        ctx.takeScreenshot("pause-buttons");
+        ctx.setScreen(() -> new dev.rclient.gui.solar.WardrobeScreen(null));
+        ctx.waitFor(mc -> mc.screen instanceof dev.rclient.gui.solar.WardrobeScreen w && w.settled(), 20 * 20);
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("wardrobe-world");
+        ctx.setScreen(() -> null);
+        ctx.waitTicks(5);
     }
 
     /** Cosmetics Store 3D models on your own player (dev overrides -Drclient.testHat/testAura/testBoots). */

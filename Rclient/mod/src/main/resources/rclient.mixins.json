@@ -5,11 +5,13 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "SplashOverlayMixin",
-    "TitleScreenMixin",
+    "TitleScreenSwapMixin",
+    "PauseScreenButtonsMixin",
     "MinecraftClientMixin",
     "PlayerSkinMixin",
     "TabListBadgeMixin",
     "NameTagBadgeMixin",
+    "MinecraftAccountAccessor",
     "LanguageMixin"
   ],
   "injectors": {
