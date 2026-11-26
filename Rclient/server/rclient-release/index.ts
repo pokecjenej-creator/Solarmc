@@ -1,0 +1,86 @@
+// Release uploads for the public "rclient-updates" bucket, only for callers with the release token
+// (its SHA-256 is stored in rclient.release_secrets):
+//   { files: [...] }                          -> one-time signed upload URLs
+//   { register: { version, notes, platforms } } -> records an uploaded build as a *staged* release;
+//                                                an admin releases it from the launcher's Admin page.
+import postgres from "npm:postgres@3.4.5";
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
+const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
+const BUCKET = "rclient-updates";
+// latest.json, the Windows installers (SolarClient-* and old Rclient-* names), the Linux AppImages
+// and the cape textures (capes/<id>.png)
+const ALLOWED = /^(latest\.json|(SolarClient|Rclient)-Setup\.exe|(SolarClient|Rclient)-\d+\.\d+\.\d+-setup\.exe|SolarClient(-\d+\.\d+\.\d+)?-x86_64\.AppImage|capes\/[a-z_]{1,20}\.png)$/;
+const PLATFORMS = new Set(["windows-x86_64", "linux-x86_64"]);
+
+async function sha256(s: string) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function same(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+async function register(reg: any) {
+  const version = String(reg?.version ?? "");
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return json({ error: "bad version" }, 400);
+  const notes = String(reg?.notes ?? "").slice(0, 2000);
+  const platforms: Record<string, unknown> = {};
+  for (const [key, p] of Object.entries(reg?.platforms ?? {})) {
+    const v = p as any;
+    if (!PLATFORMS.has(key) || typeof v?.url !== "string" || typeof v?.signature !== "string") {
+      return json({ error: `bad platform ${key}` }, 400);
+    }
+    platforms[key] = { url: v.url, signature: v.signature, format: String(v.format ?? "") };
+  }
+  if (Object.keys(platforms).length === 0) return json({ error: "no platforms" }, 400);
+  const [existing] = await sql`select status from rclient.releases where version = ${version}`;
+  if (existing?.status === "released") return json({ error: `${version} is already released; use a new version number` }, 409);
+  if (reg?.everyone === true) {
+    await sql`
+      insert into rclient.releases (version, notes, platforms, pub_date, status, audience, released_by, released_at)
+      values (${version}, ${notes}, ${sql.json(platforms)}, now(), 'released', 'everyone', 'release script', now())
+      on conflict (version) do update set notes = excluded.notes, platforms = rclient.releases.platforms || excluded.platforms,
+        pub_date = now(), status = 'released', audience = 'everyone', audience_value = null,
+        released_by = 'release script', released_at = now()`;
+    return json({ ok: true, version, status: "released" });
+  }
+  await sql`
+    insert into rclient.releases (version, notes, platforms, pub_date, status)
+    values (${version}, ${notes}, ${sql.json(platforms)}, now(), 'staged')
+    on conflict (version) do update set notes = excluded.notes,
+      platforms = rclient.releases.platforms || excluded.platforms, pub_date = now()`;
+  return json({ ok: true, version, status: "staged" });
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return json({ error: "POST only" }, 405);
+  const token = req.headers.get("X-Release-Token") ?? "";
+  const [row] = await sql`select token_sha256 from rclient.release_secrets where id = 1`;
+  if (!row || token.length < 32 || !same(await sha256(token), row.token_sha256)) {
+    return json({ error: "forbidden" }, 403);
+  }
+  let body: any = {};
+  try { body = await req.json(); } catch { /* empty */ }
+  if (body.register) return register(body.register);
+
+  const names: string[] = Array.isArray(body.files) ? body.files.map(String) : [];
+  if (names.length === 0 || names.length > 12 || !names.every((n) => ALLOWED.test(n))) {
+    return json({ error: "bad file list" }, 400);
+  }
+  const urls: Record<string, string> = {};
+  for (const name of names) {
+    const { data, error } = await storage.from(BUCKET).createSignedUploadUrl(name, { upsert: true });
+    if (error || !data) return json({ error: `could not sign ${name}: ${error?.message}` }, 500);
+    urls[name] = data.signedUrl;
+  }
+  return json({ urls });
+});

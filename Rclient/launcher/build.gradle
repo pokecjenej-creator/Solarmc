@@ -1,0 +1,54 @@
+plugins { id 'java' }
+
+repositories { mavenCentral() }
+dependencies { implementation 'com.google.code.gson:gson:2.11.0' }
+
+tasks.withType(JavaCompile).configureEach { it.options.release = 17; it.options.encoding = 'UTF-8' }
+
+jar {
+    manifest { attributes 'Main-Class': 'dev.rclient.launcher.RclientLauncher' }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
+    exclude 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA', 'module-info.class'
+}
+
+tasks.register('dist', Copy) {
+    group = 'rclient'
+    dependsOn jar
+    from jar.archiveFile
+    into rootProject.file('dist')
+    rename { 'RclientLauncher.jar' }
+}
+
+// Windows desktop app: dist/app/Rclient/Rclient.exe (bundles its own Java runtime).
+tasks.register('app', Exec) {
+    group = 'rclient'
+    dependsOn jar
+    def out = rootProject.file('dist/app')
+    def input = layout.buildDirectory.dir('jpackage-input').get().asFile
+    doFirst {
+        project.delete(out, input)
+        input.mkdirs()
+        project.copy { from jar.archiveFile; into input; rename { 'Rclient.jar' } }
+    }
+    def jpackage = new File(System.getProperty('java.home'), 'bin/jpackage').absolutePath
+    commandLine jpackage, '--type', 'app-image',
+            '--name', 'Rclient',
+            '--app-version', '1.1.0',
+            '--vendor', 'LilReaper6',
+            '--description', 'Rclient launcher',
+            '--icon', file('packaging/rclient.ico').absolutePath,
+            '--input', input.absolutePath,
+            '--main-jar', 'Rclient.jar',
+            '--main-class', 'dev.rclient.launcher.RclientLauncher',
+            '--add-modules', 'java.desktop,java.net.http,java.prefs,java.logging,java.sql,jdk.crypto.ec,jdk.crypto.mscapi,jdk.crypto.cryptoki,jdk.charsets,jdk.localedata,jdk.zipfs',
+            '--dest', out.absolutePath
+}
+
+// Bundle the built Rclient mod inside the launcher jar so the launcher is one file.
+// (legacy Swing launcher) bundles the 1.21.4 build from the multi-version mod project.
+processResources {
+    from(rootProject.file('dist/builds/rclient-1.21.4.jar')) {
+        rename { 'rclient-mod.jar' }
+    }
+}

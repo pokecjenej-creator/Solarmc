@@ -1,0 +1,343 @@
+//! Rclient: the three launch modes on top of OneClient's instance ("cluster") system.
+//!
+//! * **Rclient** – Fabric 1.21.11 with OneClient's performance bundles (Sodium, Lithium,
+//!   FerriteCore, EntityCulling, ImmediatelyFast, ModernFix, C2ME, Iris, ...) plus the Rclient
+//!   branding/HUD/capes mod. Bundles are installed and updated by OneClient's own bundle system.
+//! * **Fabric (clean)** – latest release on Fabric with an empty mods folder.
+//! * **Vanilla (clean)** – latest release, no loader, no mods.
+//!
+//! Each mode is an ordinary isolated instance, so it launches, signs in, downloads
+//! and manages Java exactly like every other OneClient instance.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use oneclient_cluster::CreateClusterOptions;
+use oneclient_common::domain::{ContentType, GameLoader};
+use oneclient_core::LauncherState;
+use oneclient_core::clusters::{Cluster, ClusterKind};
+use oneclient_core::GameVersionKind;
+
+/// OneClient ships bundles for 1.21.1, 1.21.10, 1.21.11 and 26.x; 1.21.11 is the newest 1.21.
+pub const RCLIENT_MC: &str = "1.21.11";
+pub const RCLIENT_LOADER: &str = "0.20.1";
+
+/// Modrinth project id of Polyfrost's Poly+ mod (left out of Rclient's bundles).
+const POLYPLUS_PROJECT: &str = "Iw9mZi4a";
+
+const MOD_JAR_NAME: &str = "rclient-1.21.11.jar";
+const MOD_JAR: &[u8] = include_bytes!("../rclient/rclient-1.21.11.jar");
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Rclient,
+    Fabric,
+    Vanilla,
+}
+
+impl Mode {
+    pub const ALL: [Mode; 3] = [Mode::Rclient, Mode::Fabric, Mode::Vanilla];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Mode::Rclient => "Solar Client",
+            Mode::Fabric => "Fabric (clean)",
+            Mode::Vanilla => "Vanilla (clean)",
+        }
+    }
+
+    pub fn short(self) -> &'static str {
+        match self {
+            Mode::Rclient => "Solar",
+            Mode::Fabric => "Fabric",
+            Mode::Vanilla => "Vanilla",
+        }
+    }
+
+    fn tag(self) -> &'static str {
+        match self {
+            // versioned, so moving Rclient to a new MC version creates a fresh instance.
+            // OneClient limits tags to 20 characters.
+            Mode::Rclient => "rc:rclient@1.21.11",
+            Mode::Fabric => "rclient:mode:fabric",
+            Mode::Vanilla => "rclient:mode:vanilla",
+        }
+    }
+
+    pub fn of(cluster: &Cluster) -> Option<Mode> {
+        if !cluster.user_created {
+            return None;
+        }
+        Mode::ALL
+            .into_iter()
+            .find(|mode| cluster.tags.iter().any(|t| t == mode.tag()))
+    }
+
+    /// Rclient first, then the clean modes; everything else after.
+    pub fn rank(cluster: &Cluster) -> u8 {
+        match Mode::of(cluster) {
+            Some(Mode::Rclient) => 0,
+            Some(Mode::Fabric) => 1,
+            Some(Mode::Vanilla) => 2,
+            None => 3,
+        }
+    }
+}
+
+/// Creates any missing mode instance and keeps the Rclient mod up to date.
+pub async fn ensure_modes(state: &Arc<LauncherState>) -> anyhow::Result<()> {
+    let clusters = state.clusters.list().await?;
+    remove_legacy_mod(state, &clusters).await;
+    let latest = latest_release(state).await;
+
+    for mode in Mode::ALL {
+        let existing = clusters.iter().find(|c| Mode::of(c) == Some(mode)).cloned();
+        let cluster = match existing {
+            // Rename the mode instance once after the Rclient -> Solar Client rebrand.
+            Some(cluster) if mode == Mode::Rclient && cluster.name.starts_with("Rclient") => {
+                let update = oneclient_cluster::ClusterUpdate {
+                    name: Some(mode.name().to_string()),
+                    ..Default::default()
+                };
+                match state.clusters.update(cluster.id, update).await {
+                    Ok(renamed) => renamed,
+                    Err(err) => {
+                        tracing::warn!("could not rename the Solar Client instance: {err:#}");
+                        cluster
+                    }
+                }
+            }
+            Some(cluster) => cluster,
+            None => {
+                let (version, loader, kind) = match mode {
+                    Mode::Rclient => (RCLIENT_MC.to_string(), GameLoader::Fabric, ClusterKind::Modded),
+                    Mode::Fabric => match &latest {
+                        Some(v) => (v.clone(), GameLoader::Fabric, ClusterKind::Modded),
+                        None => continue,
+                    },
+                    Mode::Vanilla => match &latest {
+                        Some(v) => (v.clone(), GameLoader::Vanilla, ClusterKind::Vanilla),
+                        None => continue,
+                    },
+                };
+                let mut options = CreateClusterOptions::new(mode.name(), version, loader)
+                    .kind(kind)
+                    .user_created(true)
+                    .tags(vec![mode.tag().to_string()]);
+                if mode == Mode::Rclient {
+                    options = options
+                        .loader_version(RCLIENT_LOADER)
+                        .description("Solar Client by LilReaper6 – FPS boost (OneClient performance bundles), HUD and capes");
+                }
+                let global = state.settings.read().global_game_settings.clone();
+                let cluster = state.clusters.create(&global, options).await?;
+                tracing::info!(cluster_id = cluster.id, mode = mode.name(), "created Rclient mode instance");
+                cluster
+            }
+        };
+
+        if mode == Mode::Rclient {
+            if let Err(err) = enable_bundles(state, &cluster).await {
+                tracing::error!("setting up the Rclient performance bundles failed: {err:#}");
+            }
+            if let Err(err) = install_rclient_mod(state, &cluster).await {
+                tracing::error!("installing the Rclient mod failed: {err:#}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Turns on OneClient's bundles for the Rclient instance (once) and installs them, exactly like
+/// OneClient does for its own instances: same curated mod list, same pinned versions, and
+/// OneClient keeps them updated before each launch.
+async fn enable_bundles(state: &Arc<LauncherState>, cluster: &Cluster) -> anyhow::Result<()> {
+    let ctx = state.services.content();
+    if !cluster.uses_bundles() {
+        state.clusters.set_takes_bundles(cluster.id).await?;
+    } else if cluster.dir()?.join(".rclient-bundles").exists() {
+        return Ok(());
+    }
+    // Leave Polyfrost's Poly+ mod out of every bundle: Rclient turns Poly+ off.
+    let archives = state
+        .bundles
+        .archives_for(&ctx, &cluster.mc_version, cluster.mc_loader)
+        .await
+        .unwrap_or_default();
+    let overrides: Vec<(String, String, oneclient_db::models::OverrideType)> = archives
+        .iter()
+        .flat_map(|archive| {
+            archive
+                .manifest
+                .files
+                .iter()
+                .filter(|file| file.kind.package_id() == POLYPLUS_PROJECT)
+                .map(|file| {
+                    (
+                        archive.manifest.name.clone(),
+                        file.kind.package_id(),
+                        oneclient_db::models::OverrideType::Removed,
+                    )
+                })
+        })
+        .collect();
+    if !overrides.is_empty()
+        && let Err(err) = oneclient_core::set_bundle_package_overrides(cluster.id, &overrides, &ctx).await
+    {
+        tracing::warn!("could not leave Poly+ out of the Rclient bundles: {err:#}");
+    }
+
+    let session = oneclient_events::GroupedProgressSession::start(
+        &state.services.events,
+        "Setting up Solar Client performance mods",
+    );
+    let result = oneclient_content::bundles::install_cluster_bundles(
+        cluster.id,
+        state.bundles.as_ref(),
+        Some(&session),
+        &ctx,
+        None,
+    )
+    .await;
+    if let Err(err) =
+        oneclient_core::apply_bundle_java_override(state, cluster.id, true, true, Some(&session)).await
+    {
+        tracing::warn!("rclient java override: {err:#}");
+    }
+    session.finish();
+    result?;
+    std::fs::create_dir_all(cluster.dir()?)?;
+    std::fs::write(cluster.dir()?.join(".rclient-bundles"), "ok")?;
+    tracing::info!(cluster_id = cluster.id, "installed OneClient performance bundles for Rclient");
+    Ok(())
+}
+
+/// Jar name of the old 1.21.4 Rclient with the cheat modules and the old Right Shift menu.
+const LEGACY_MOD_JAR: &str = "rclient-1.21.4.jar";
+
+/// Takes the old cheat build of Rclient out of every instance (it was installed by early
+/// launcher builds into a 1.21.4 "Rclient" instance).
+async fn remove_legacy_mod(state: &Arc<LauncherState>, clusters: &[Cluster]) {
+    let ctx = state.services.content();
+    for cluster in clusters {
+        let Ok(rows) =
+            oneclient_db::dao::artifact::list_cluster_artifacts_detailed(&state.services.db, cluster.id).await
+        else {
+            continue;
+        };
+        for row in rows {
+            if row.cluster_file_name.eq_ignore_ascii_case(LEGACY_MOD_JAR)
+                || row.file_name.eq_ignore_ascii_case(LEGACY_MOD_JAR)
+            {
+                match oneclient_content::bundles::delete_artifact(cluster.id, &row.hash, &ctx).await {
+                    Ok(()) => tracing::info!(cluster_id = cluster.id, "removed the old Rclient cheat build"),
+                    Err(err) => tracing::warn!("could not remove the old Rclient build: {err:#}"),
+                }
+            }
+        }
+    }
+}
+
+/// Removes any other Rclient jar from the Rclient instance before a new one is imported.
+async fn remove_other_rclient_jars(state: &Arc<LauncherState>, cluster: &Cluster) {
+    let ctx = state.services.content();
+    let Ok(rows) =
+        oneclient_db::dao::artifact::list_cluster_artifacts_detailed(&state.services.db, cluster.id).await
+    else {
+        return;
+    };
+    for row in rows {
+        let name = row.cluster_file_name.to_ascii_lowercase();
+        if name.starts_with("rclient-") && name.ends_with(".jar")
+            && let Err(err) = oneclient_content::bundles::delete_artifact(cluster.id, &row.hash, &ctx).await
+        {
+            tracing::warn!("could not remove an old Rclient jar: {err:#}");
+        }
+    }
+}
+
+async fn latest_release(state: &Arc<LauncherState>) -> Option<String> {
+    let mut metadata = state.metadata.lock().await;
+    let versions = oneclient_core::get_version_ids(&mut metadata, &state.services.mc())
+        .await
+        .ok()?;
+    versions
+        .into_iter()
+        .filter(|v| v.kind == GameVersionKind::Release)
+        .max_by_key(|v| v.released)
+        .map(|v| v.id)
+}
+
+/// Imports the bundled jars through OneClient's own package store, so they show
+/// up (and can be toggled) on the instance's Mods page like any other mod.
+async fn install_rclient_mod(state: &Arc<LauncherState>, cluster: &Cluster) -> anyhow::Result<()> {
+    let marker = cluster.dir()?.join(format!(".rclient-installed-{}", fingerprint(MOD_JAR)));
+    if marker.exists() {
+        return Ok(());
+    }
+
+    let seed = std::env::temp_dir().join("rclient-seed");
+    std::fs::create_dir_all(&seed)?;
+    let jars: [(PathBuf, &[u8]); 1] = [(seed.join(MOD_JAR_NAME), MOD_JAR)];
+    for (path, bytes) in &jars {
+        std::fs::write(path, bytes)?;
+    }
+    let files: Vec<(PathBuf, ContentType)> =
+        jars.iter().map(|(p, _)| (p.clone(), ContentType::Mod)).collect();
+
+    let ctx = state.services.content();
+    remove_other_rclient_jars(state, cluster).await;
+
+    // Remove the previously installed Rclient jar (its hash is stored in the old marker) so an
+    // update never leaves two copies of the mod in the instance.
+    if let Ok(entries) = std::fs::read_dir(cluster.dir()?) {
+        for entry in entries.flatten() {
+            if !entry.file_name().to_string_lossy().starts_with(".rclient-installed-") {
+                continue;
+            }
+            if let Ok(old_hash) = std::fs::read_to_string(entry.path()) {
+                let old_hash = old_hash.trim();
+                if !old_hash.is_empty() && !old_hash.ends_with(".jar")
+                    && let Err(err) = oneclient_content::bundles::delete_artifact(cluster.id, old_hash, &ctx).await
+                {
+                    tracing::warn!("could not remove the old Rclient mod: {err:#}");
+                }
+            }
+        }
+    }
+
+    let report =
+        oneclient_content::packages::PackageStore::import_local_files(&files, cluster.id, &ctx).await?;
+    for row in &report.imported {
+        let _ = oneclient_content::packages::PackageStore::sync_live_content(cluster.id, row, &ctx).await;
+    }
+    if !report.failed.is_empty() {
+        anyhow::bail!("{} bundled jar(s) could not be imported", report.failed.len());
+    }
+
+    if let Some(parent) = marker.parent() {
+        std::fs::create_dir_all(parent)?;
+        if let Ok(entries) = std::fs::read_dir(parent) {
+            for entry in entries.flatten() {
+                if entry.file_name().to_string_lossy().starts_with(".rclient-installed-") {
+                    let _ = std::fs::remove_file(entry.path());
+                }
+            }
+        }
+    }
+    // remember which artifact we installed, so the next update can remove it
+    let installed = report.imported.first().map(|row| row.hash.clone()).unwrap_or_default();
+    std::fs::write(&marker, installed)?;
+    tracing::info!(cluster_id = cluster.id, "installed the Rclient mod");
+    Ok(())
+}
+
+fn fingerprint(bytes: &[u8]) -> String {
+    // FNV-1a: enough to notice a rebuilt mod jar.
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for b in bytes {
+        hash ^= u64::from(*b);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{hash:016x}")
+}

@@ -1,0 +1,681 @@
+// Solar Client API (Supabase edge function "rclient"; internal name kept for compatibility).
+// Auth: requests carry the player's Minecraft access token (X-MC-Token); it is resolved with
+// Mojang's profile endpoint, so a player can only ever act as their own Minecraft account.
+// Playtime is counted here from heartbeats (max 150 s per beat), never trusted from the client.
+// Public actions: "lookup" (which cape/tags a list of players has), "news" and "announcements_active".
+// Admin actions (admin_*): only for accounts in rclient.admins.
+import postgres from "npm:postgres@3.4.5";
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
+const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
+const BUCKET = "rclient-updates";
+const IMAGE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
+const HEARTBEAT_MAX_GAP = 150;
+const REDEEM_WINDOW_DAYS = 7;
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+// Cape ids are stable (stored per player); names are what players see.
+const CAPES = [
+  { id: "classic", name: "Sunset", hours: 0, invites: 0 },
+  { id: "bronze", name: "Dawn", hours: 5, invites: 0 },
+  { id: "silver", name: "Moonlight", hours: 25, invites: 0 },
+  { id: "gold", name: "Solar Flare", hours: 50, invites: 0 },
+  { id: "reaper", name: "Eclipse", hours: 100, invites: 0 },
+  { id: "legend", name: "Supernova", hours: 250, invites: 0 },
+  { id: "recruiter", name: "Twin Suns", hours: 0, invites: 3 },
+  { id: "ambassador", name: "Sun Crown", hours: 0, invites: 15 },
+];
+
+// ---------------- cosmetics store ----------------
+// Solar coins: 10 per hour played + 100 per invited player who played 1 h + admin gifts / bought packs
+// (coin_bonus) - coins_spent. Earned coins are derived from playtime, so they can't be double counted.
+const COINS_PER_HOUR = 10;
+const COINS_PER_INVITE = 100;
+const SLOTS = ["cape", "hat", "aura", "boots"] as const;
+type Slot = (typeof SLOTS)[number];
+const STORE: { id: string; slot: Slot; name: string; price: number; description: string }[] = [
+  { id: "aurora", slot: "cape", name: "Aurora", price: 500, description: "Northern lights in green and violet." },
+  { id: "ember", slot: "cape", name: "Ember", price: 400, description: "Glowing coals on black." },
+  { id: "ocean", slot: "cape", name: "Ocean Tide", price: 400, description: "Deep blue waves." },
+  { id: "nebula", slot: "cape", name: "Nebula", price: 700, description: "A purple star cloud." },
+  { id: "sakura", slot: "cape", name: "Sakura", price: 600, description: "Cherry blossoms on pink." },
+  { id: "obsidian", slot: "cape", name: "Obsidian", price: 800, description: "Dark glass with a gold edge." },
+  { id: "halo_sun", slot: "hat", name: "Sun Halo", price: 300, description: "A golden ring above your head." },
+  { id: "halo_frost", slot: "hat", name: "Frost Halo", price: 350, description: "A ring of snowflakes." },
+  { id: "crown_flame", slot: "hat", name: "Flame Crown", price: 450, description: "A crown of small flames." },
+  { id: "crown_star", slot: "hat", name: "Star Crown", price: 600, description: "Sparkling stars around your head." },
+  { id: "aura_sparks", slot: "aura", name: "Spark Aura", price: 500, description: "Electric sparks around you." },
+  { id: "aura_enchant", slot: "aura", name: "Arcane Aura", price: 400, description: "Enchanting runes float around you." },
+  { id: "aura_cherry", slot: "aura", name: "Blossom Aura", price: 600, description: "Cherry petals drift around you." },
+  { id: "boots_cloud", slot: "boots", name: "Cloud Steps", price: 250, description: "Little clouds where you walk." },
+  { id: "boots_flame", slot: "boots", name: "Fire Walk", price: 350, description: "A trail of flames." },
+  { id: "boots_snow", slot: "boots", name: "Snow Trail", price: 300, description: "Snowflakes behind you." },
+];
+
+type Profile = { uuid: string; name: string };
+const profileCache = new Map<string, { p: Profile; until: number }>();
+
+class UserError extends Error {}
+
+async function sha(s: string) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function profileOf(token: string): Promise<Profile | null> {
+  const key = await sha(token);
+  const hit = profileCache.get(key);
+  if (hit && hit.until > Date.now()) return hit.p;
+  const r = await fetch("https://api.minecraftservices.com/minecraft/profile", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!r.ok) return null;
+  const j = await r.json();
+  if (!j?.id || !j?.name) return null;
+  const p = { uuid: String(j.id).replace(/-/g, "").toLowerCase(), name: String(j.name) };
+  profileCache.set(key, { p, until: Date.now() + 10 * 60_000 });
+  return p;
+}
+
+function newCode() {
+  const b = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(b, (x) => CODE_ALPHABET[x % CODE_ALPHABET.length]).join("");
+}
+
+async function ensurePlayer(p: Profile) {
+  for (let i = 0; i < 5; i++) {
+    try {
+      await sql`
+        insert into rclient.players (uuid, name, invite_code) values (${p.uuid}, ${p.name}, ${newCode()})
+        on conflict (uuid) do update set name = excluded.name`;
+      return;
+    } catch (e) {
+      if (String(e).includes("invite_code")) continue;
+      throw e;
+    }
+  }
+  throw new Error("could not allocate invite code");
+}
+
+const hours = (s: number | string | bigint) => Math.round((Number(s) / 3600) * 10) / 10;
+
+async function isAdmin(uuid: string) {
+  const [r] = await sql`select 1 as ok from rclient.admins where uuid = ${uuid}`;
+  return !!r;
+}
+
+async function summary(uuid: string) {
+  const [me] = await sql`select uuid, name, invite_code, invited_by, total_seconds, created_at, tags from rclient.players where uuid = ${uuid}`;
+  const inviter = me.invited_by
+    ? (await sql`select name, total_seconds from rclient.players where uuid = ${me.invited_by}`)[0]
+    : null;
+  const invitees = await sql`select name, total_seconds from rclient.players where invited_by = ${uuid} order by total_seconds desc`;
+  const [team] = await sql`select team_seconds, invites from rclient.team_stats where uuid = ${uuid}`;
+  const [rh] = await sql`select count(*) + 1 as r from rclient.team_stats where team_seconds > ${team.team_seconds}`;
+  const [ri] = await sql`select count(*) + 1 as r from rclient.team_stats where invites > ${team.invites}`;
+  const canRedeem = !me.invited_by && Date.now() - new Date(me.created_at).getTime() < REDEEM_WINDOW_DAYS * 86400_000;
+  return {
+    me: { name: me.name, code: me.invite_code, hours: hours(me.total_seconds) },
+    inviter: inviter ? { name: inviter.name, hours: hours(inviter.total_seconds) } : null,
+    invitees: invitees.map((i) => ({ name: i.name, hours: hours(i.total_seconds) })),
+    team: { hours: hours(team.team_seconds), invites: Number(team.invites), rankHours: Number(rh.r), rankInvites: Number(ri.r) },
+    canRedeem,
+    isAdmin: await isAdmin(uuid),
+    tags: me.tags ?? [],
+  };
+}
+
+async function leaderboard() {
+  const byHours = await sql`select name, team_seconds, invites from rclient.team_stats order by team_seconds desc, name limit 25`;
+  const byInvites = await sql`select name, team_seconds, invites from rclient.team_stats where invites > 0 order by invites desc, team_seconds desc limit 25`;
+  const row = (r: any) => ({ name: r.name, hours: hours(r.team_seconds), invites: Number(r.invites) });
+  return { byHours: byHours.map(row), byInvites: byInvites.map(row) };
+}
+
+async function redeem(uuid: string, rawCode: string) {
+  const code = String(rawCode ?? "").trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) return { error: "That is not a valid invite code." };
+  const [me] = await sql`select invited_by, created_at from rclient.players where uuid = ${uuid}`;
+  if (me.invited_by) return { error: "You already used an invite code." };
+  if (Date.now() - new Date(me.created_at).getTime() > REDEEM_WINDOW_DAYS * 86400_000)
+    return { error: `Invite codes only work in your first ${REDEEM_WINDOW_DAYS} days.` };
+  const [inviter] = await sql`select uuid from rclient.players where invite_code = ${code}`;
+  if (!inviter) return { error: "No player has that invite code." };
+  if (inviter.uuid === uuid) return { error: "You can't use your own code." };
+  const [loop] = await sql`
+    with recursive up(uuid, invited_by, depth) as (
+      select uuid, invited_by, 0 from rclient.players where uuid = ${inviter.uuid}
+      union all
+      select p.uuid, p.invited_by, up.depth + 1 from rclient.players p join up on p.uuid = up.invited_by where up.depth < 1000
+    ) select 1 as hit from up where uuid = ${uuid} limit 1`;
+  if (loop) return { error: "That player joined through you, so you can't use their code." };
+  await sql`update rclient.players set invited_by = ${inviter.uuid}, invited_at = now() where uuid = ${uuid} and invited_by is null`;
+  return { ok: true };
+}
+
+async function heartbeat(uuid: string) {
+  const [r] = await sql`
+    update rclient.players set
+      total_seconds = total_seconds + case
+        when last_heartbeat is not null and now() - last_heartbeat <= make_interval(secs => ${HEARTBEAT_MAX_GAP})
+        then greatest(0, extract(epoch from now() - last_heartbeat))::bigint else 0 end,
+      last_heartbeat = now()
+    where uuid = ${uuid} returning total_seconds`;
+  return { hours: hours(r.total_seconds) };
+}
+
+async function progress(uuid: string) {
+  const [p] = await sql`select total_seconds, equipped_cape, granted_capes from rclient.players where uuid = ${uuid}`;
+  const [t] = await sql`select invites from rclient.team_stats where uuid = ${uuid}`;
+  return {
+    hours: Number(p.total_seconds) / 3600,
+    invites: Number(t.invites),
+    equipped: p.equipped_cape as string,
+    granted: (p.granted_capes ?? []) as string[],
+  };
+}
+
+function unlocked(c: (typeof CAPES)[number], p: { hours: number; invites: number; granted: string[] }) {
+  return p.granted.includes(c.id) || (p.hours >= c.hours && p.invites >= c.invites);
+}
+
+async function cosmetics(uuid: string) {
+  const p = await progress(uuid);
+  return {
+    equipped: p.equipped,
+    hours: Math.round(p.hours * 10) / 10,
+    invites: p.invites,
+    capes: CAPES.map((c) => ({
+      id: c.id,
+      name: c.name,
+      requirement: p.granted.includes(c.id)
+        ? "Gift"
+        : c.invites > 0 ? `${c.invites} invites` : c.hours > 0 ? `${c.hours} h played` : "Everyone",
+      unlocked: unlocked(c, p),
+    })),
+  };
+}
+
+async function equip(uuid: string, id: string) {
+  const cape = CAPES.find((c) => c.id === id);
+  const storeCape = STORE.find((i) => i.id === id && i.slot === "cape");
+  if (id !== "none" && !cape && !storeCape) return { error: "Unknown cape." };
+  const p = await progress(uuid);
+  if (cape && !unlocked(cape, p)) return { error: "You haven't unlocked that cape yet." };
+  if (storeCape && !(await owns(uuid, id))) return { error: "Buy that cape in the Cosmetics Store first." };
+  await sql`update rclient.players set equipped_cape = ${id} where uuid = ${uuid}`;
+  return { ok: true };
+}
+
+async function lookup(raw: unknown) {
+  const empty = { capes: {}, tags: {}, hats: {}, auras: {}, boots: {}, solar: [] as string[] };
+  if (!Array.isArray(raw)) return empty;
+  const uuids = [...new Set(raw.slice(0, 200).map((u) => String(u).replace(/-/g, "").toLowerCase()))]
+    .filter((u) => /^[0-9a-f]{32}$/.test(u));
+  if (uuids.length === 0) return empty;
+  const rows = await sql`
+    select uuid, equipped_cape, equipped_hat, equipped_aura, equipped_boots, tags
+    from rclient.players where uuid = any(${uuids})`;
+  const pick = (col: string) =>
+    Object.fromEntries(rows.filter((r) => r[col] && r[col] !== "none").map((r) => [r.uuid, r[col]]));
+  return {
+    capes: pick("equipped_cape"),
+    tags: Object.fromEntries(rows.filter((r) => (r.tags ?? []).length > 0).map((r) => [r.uuid, r.tags])),
+    hats: pick("equipped_hat"),
+    auras: pick("equipped_aura"),
+    boots: pick("equipped_boots"),
+    // everyone among them who uses Solar Client (shown with the Solar logo in the tab list and name tags)
+    solar: rows.map((r) => r.uuid),
+  };
+}
+
+async function owns(uuid: string, item: string) {
+  const [r] = await sql`select 1 as ok from rclient.owned_items where uuid = ${uuid} and item_id = ${item}`;
+  return !!r;
+}
+
+async function balance(uuid: string) {
+  const [r] = await sql`
+    select p.total_seconds, p.coin_bonus, p.coins_spent,
+           (select count(*) from rclient.players i where i.invited_by = p.uuid and i.total_seconds >= 3600) as good_invites
+    from rclient.players p where p.uuid = ${uuid}`;
+  const earned = Math.floor(Number(r.total_seconds) / (3600 / COINS_PER_HOUR)) + Number(r.good_invites) * COINS_PER_INVITE;
+  return { coins: earned + Number(r.coin_bonus) - Number(r.coins_spent), earned, bonus: Number(r.coin_bonus), spent: Number(r.coins_spent) };
+}
+
+async function store(uuid: string) {
+  const [p] = await sql`select equipped_cape, equipped_hat, equipped_aura, equipped_boots from rclient.players where uuid = ${uuid}`;
+  const owned = new Set((await sql`select item_id from rclient.owned_items where uuid = ${uuid}`).map((r) => r.item_id as string));
+  const b = await balance(uuid);
+  return {
+    coins: b.coins,
+    coinsPerHour: COINS_PER_HOUR,
+    coinsPerInvite: COINS_PER_INVITE,
+    equipped: { cape: p.equipped_cape, hat: p.equipped_hat, aura: p.equipped_aura, boots: p.equipped_boots },
+    items: STORE.map((i) => ({ ...i, owned: owned.has(i.id) })),
+  };
+}
+
+async function buy(uuid: string, id: string) {
+  const item = STORE.find((i) => i.id === id);
+  if (!item) throw new UserError("Unknown item.");
+  // one purchase at a time per player: lock the player row, then check balance and ownership
+  await sql.begin(async (tx) => {
+    await tx`select uuid from rclient.players where uuid = ${uuid} for update`;
+    const [have] = await tx`select 1 as ok from rclient.owned_items where uuid = ${uuid} and item_id = ${id}`;
+    if (have) throw new UserError("You already own that.");
+    const [r] = await tx`
+      select p.total_seconds, p.coin_bonus, p.coins_spent,
+             (select count(*) from rclient.players i where i.invited_by = p.uuid and i.total_seconds >= 3600) as good_invites
+      from rclient.players p where p.uuid = ${uuid}`;
+    const coins = Math.floor(Number(r.total_seconds) / (3600 / COINS_PER_HOUR)) + Number(r.good_invites) * COINS_PER_INVITE
+      + Number(r.coin_bonus) - Number(r.coins_spent);
+    if (coins < item.price) throw new UserError(`Not enough Solar coins (you have ${coins}, it costs ${item.price}).`);
+    await tx`insert into rclient.owned_items (uuid, item_id, price) values (${uuid}, ${id}, ${item.price})`;
+    await tx`update rclient.players set coins_spent = coins_spent + ${item.price} where uuid = ${uuid}`;
+    await tx`insert into rclient.coin_log (uuid, amount, reason) values (${uuid}, ${-item.price}, ${"buy " + id})`;
+  });
+  return store(uuid);
+}
+
+async function equipItem(uuid: string, slot: unknown, id: unknown) {
+  const s = String(slot ?? "") as Slot;
+  if (!SLOTS.includes(s)) throw new UserError("Unknown slot.");
+  const item = String(id ?? "none");
+  if (s === "cape") {
+    const r = await equip(uuid, item);
+    if (r.error) throw new UserError(r.error);
+    return store(uuid);
+  }
+  if (item !== "none") {
+    if (!STORE.some((i) => i.id === item && i.slot === s)) throw new UserError("Unknown item.");
+    if (!(await owns(uuid, item))) throw new UserError("Buy it in the Cosmetics Store first.");
+  }
+  if (s === "hat") await sql`update rclient.players set equipped_hat = ${item} where uuid = ${uuid}`;
+  if (s === "aura") await sql`update rclient.players set equipped_aura = ${item} where uuid = ${uuid}`;
+  if (s === "boots") await sql`update rclient.players set equipped_boots = ${item} where uuid = ${uuid}`;
+  return store(uuid);
+}
+
+async function news() {
+  const rows = await sql`select id, title, body, author, created_at from rclient.news order by created_at desc limit 20`;
+  return { news: rows.map((r) => ({ id: Number(r.id), title: r.title, body: r.body, author: r.author, createdAt: r.created_at })) };
+}
+
+async function announcements(since: unknown) {
+  const after = Number.isFinite(Number(since)) ? Number(since) : 0;
+  const rows = await sql`
+    select id, message, author, created_at from rclient.announcements
+    where expires_at > now() and id > ${after} order by id desc limit 5`;
+  return { announcements: rows.map((r) => ({ id: Number(r.id), message: r.message, author: r.author, createdAt: r.created_at })) };
+}
+
+/** Public: every announcement that hasn't expired (shown on Home, with Markdown and images). */
+async function activeAnnouncements() {
+  const rows = await sql`
+    select id, message, author, created_at from rclient.announcements
+    where expires_at > now() order by id desc limit 5`;
+  return { announcements: rows.map((r) => ({ id: Number(r.id), message: r.message, author: r.author, createdAt: r.created_at })) };
+}
+
+// ---------------- partners: pinned modpacks and servers on Home ----------------
+
+async function featured(all = false) {
+  const rows = all
+    ? await sql`select id, kind, title, value, description, pinned from rclient.featured order by created_at`
+    : await sql`select id, kind, title, value, description, pinned from rclient.featured where pinned order by created_at`;
+  return { featured: rows.map((r) => ({ id: Number(r.id), kind: r.kind, title: r.title, value: r.value, description: r.description, pinned: r.pinned })) };
+}
+
+// ---------------- staged releases ----------------
+// release.ps1 uploads a build and registers it as "staged". An admin releases it to everyone, to admins,
+// to players with a tag (e.g. "Beta tester") or to one player. Launchers ask "update" with their
+// Minecraft token; each gets the newest release meant for them. "everyone" also refreshes latest.json
+// and the stable download links, which launchers from before 1.0.13 and the website use.
+
+function semver(v: string) {
+  return String(v).split(".").map((x) => parseInt(x, 10) || 0);
+}
+function newer(a: string, b: string) {
+  const x = semver(a), y = semver(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+  }
+  return false;
+}
+
+async function updateFor(params: URLSearchParams, token: string) {
+  const target = (params.get("target") ?? "").toLowerCase();
+  const arch = (params.get("arch") ?? "").toLowerCase();
+  const current = params.get("current_version") ?? "0.0.0";
+  let uuid: string | null = null;
+  let admin = false;
+  let tags: string[] = [];
+  if (token.length >= 20) {
+    const profile = await profileOf(token);
+    if (profile) {
+      uuid = profile.uuid;
+      admin = await isAdmin(uuid);
+      const [p] = await sql`select tags from rclient.players where uuid = ${uuid}`;
+      tags = ((p?.tags ?? []) as string[]).map((t) => t.toLowerCase());
+    }
+  }
+  const rows = await sql`select version, notes, pub_date, platforms, audience, audience_value from rclient.releases where status = 'released'`;
+  const visible = rows.filter((r) => {
+    switch (r.audience) {
+      case "everyone": return true;
+      case "admins": return admin;
+      case "tag": return tags.includes(String(r.audience_value ?? "").toLowerCase());
+      case "player": return !!uuid && uuid === r.audience_value;
+      default: return false;
+    }
+  });
+  visible.sort((a, b) => (newer(a.version, b.version) ? -1 : newer(b.version, a.version) ? 1 : 0));
+  const key = `${target}-${arch}`;
+  const best = visible.find((r) => r.platforms?.[key]);
+  if (!best || !newer(best.version, current)) return null;
+  return {
+    version: best.version,
+    notes: best.notes,
+    pub_date: new Date(best.pub_date).toISOString().replace(/\.\d{3}Z$/, "Z"),
+    platforms: { [key]: best.platforms[key] },
+  };
+}
+
+async function listReleases() {
+  const rows = await sql`
+    select version, notes, status, audience, audience_value, released_by, created_at, released_at, platforms
+    from rclient.releases order by created_at desc limit 30`;
+  const names = new Map<string, string>();
+  for (const r of rows) {
+    if (r.audience === "player" && r.audience_value) {
+      const [p] = await sql`select name from rclient.players where uuid = ${r.audience_value}`;
+      if (p) names.set(r.audience_value, p.name);
+    }
+  }
+  return {
+    releases: rows.map((r) => ({
+      version: r.version,
+      notes: r.notes,
+      status: r.status,
+      audience: r.audience ?? null,
+      audienceValue: r.audience === "player" ? names.get(r.audience_value) ?? r.audience_value : r.audience_value ?? null,
+      releasedBy: r.released_by ?? null,
+      createdAt: r.created_at,
+      platforms: Object.keys(r.platforms ?? {}),
+    })),
+  };
+}
+
+/** Points latest.json and the stable download names at this version (copies inside the bucket). */
+async function publishToEveryone(r: { version: string; notes: string; pub_date: Date; platforms: Record<string, any> }) {
+  const manifest = {
+    version: r.version,
+    notes: r.notes,
+    pub_date: new Date(r.pub_date).toISOString().replace(/\.\d{3}Z$/, "Z"),
+    platforms: r.platforms,
+  };
+  const up = await storage.from(BUCKET).upload("latest.json", new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" }), {
+    upsert: true,
+    contentType: "application/json",
+    cacheControl: "0",
+  });
+  if (up.error) throw new Error(`latest.json upload failed: ${up.error.message}`);
+  const copies: [string, string[]][] = [];
+  if (r.platforms["windows-x86_64"]) copies.push([`SolarClient-${r.version}-setup.exe`, ["SolarClient-Setup.exe", "Rclient-Setup.exe"]]);
+  if (r.platforms["linux-x86_64"]) copies.push([`SolarClient-${r.version}-x86_64.AppImage`, ["SolarClient-x86_64.AppImage"]]);
+  for (const [from, targets] of copies) {
+    for (const to of targets) {
+      await storage.from(BUCKET).remove([to]);
+      const c = await storage.from(BUCKET).copy(from, to);
+      if (c.error) throw new Error(`copy ${from} -> ${to} failed: ${c.error.message}`);
+    }
+  }
+}
+
+// ---------------- admin ----------------
+
+async function playerByName(name: unknown) {
+  const n = String(name ?? "").trim();
+  if (!/^[A-Za-z0-9_]{1,16}$/.test(n)) throw new UserError("Enter a valid Minecraft name.");
+  const [p] = await sql`select uuid, name from rclient.players where lower(name) = lower(${n})`;
+  if (!p) throw new UserError(`${n} hasn't used Solar Client yet.`);
+  return p as { uuid: string; name: string };
+}
+
+async function adminStats() {
+  const rows = await sql`
+    select p.uuid, p.name, p.total_seconds, p.equipped_cape, p.tags, p.granted_capes, p.created_at, p.last_heartbeat,
+           p.coin_bonus, p.coins_spent,
+           (select count(*) from rclient.players i where i.invited_by = p.uuid and i.total_seconds >= 3600) as good_invites,
+           t.invites, (a.uuid is not null) as admin,
+           (p.last_heartbeat is not null and p.last_heartbeat > now() - interval '3 minutes') as online
+    from rclient.players p
+    join rclient.team_stats t on t.uuid = p.uuid
+    left join rclient.admins a on a.uuid = p.uuid
+    order by p.total_seconds desc`;
+  const players = rows.map((r) => ({
+    name: r.name,
+    hours: hours(r.total_seconds),
+    invites: Number(r.invites),
+    cape: r.equipped_cape,
+    tags: r.tags ?? [],
+    granted: r.granted_capes ?? [],
+    admin: !!r.admin,
+    online: !!r.online,
+    joined: r.created_at,
+    coins: Math.floor(Number(r.total_seconds) / (3600 / COINS_PER_HOUR)) + Number(r.good_invites) * COINS_PER_INVITE
+      + Number(r.coin_bonus) - Number(r.coins_spent),
+  }));
+  return {
+    players,
+    totals: {
+      players: players.length,
+      online: players.filter((p) => p.online).length,
+      hours: Math.round(players.reduce((s, p) => s + p.hours, 0) * 10) / 10,
+    },
+    capes: CAPES.map((c) => ({ id: c.id, name: c.name })),
+  };
+}
+
+function cleanText(v: unknown, max: number, what: string) {
+  const s = String(v ?? "").trim();
+  if (!s) throw new UserError(`${what} can't be empty.`);
+  if (s.length > max) throw new UserError(`${what} is too long (max ${max} characters).`);
+  return s;
+}
+
+async function admin(action: string, body: any, me: Profile) {
+  switch (action) {
+    case "admin_stats":
+      return adminStats();
+    case "admin_news_post": {
+      const title = cleanText(body.title, 120, "Title");
+      const text = cleanText(body.body, 4000, "Text");
+      await sql`insert into rclient.news (title, body, author) values (${title}, ${text}, ${me.name})`;
+      return news();
+    }
+    case "admin_news_delete":
+      await sql`delete from rclient.news where id = ${Number(body.id) || 0}`;
+      return news();
+    case "admin_announce": {
+      const message = cleanText(body.message, 1000, "Announcement");
+      const h = Math.min(168, Math.max(1, Number(body.hours) || 24));
+      await sql`insert into rclient.announcements (message, author, expires_at)
+                values (${message}, ${me.name}, now() + make_interval(hours => ${h}))`;
+      // every announcement also stays in News
+      await sql`insert into rclient.news (title, body, author) values (${"Announcement"}, ${message}, ${me.name})`;
+      return { ok: true };
+    }
+    case "admin_announce_delete":
+      await sql`delete from rclient.announcements where id = ${Number(body.id) || 0}`;
+      return activeAnnouncements();
+    case "admin_image_upload": {
+      // One-time signed upload URL for an image used in news/announcements (public bucket, news/<random>.<ext>).
+      const ext = String(body.ext ?? "").toLowerCase();
+      const type = IMAGE_TYPES[ext];
+      if (!type) throw new UserError("Images must be PNG, JPG, GIF or WEBP.");
+      const path = `news/${crypto.randomUUID()}.${ext}`;
+      const { data, error } = await storage.from(BUCKET).createSignedUploadUrl(path);
+      if (error || !data) throw new Error(`sign failed: ${error?.message}`);
+      const publicUrl = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/${BUCKET}/${path}`;
+      return { uploadUrl: data.signedUrl, publicUrl, contentType: type };
+    }
+    case "admin_featured":
+      return featured(true);
+    case "admin_featured_add": {
+      const kind = String(body.kind ?? "");
+      if (kind !== "modpack" && kind !== "server") throw new UserError("Choose modpack or server.");
+      const title = cleanText(body.title, 60, "Name");
+      let value = cleanText(body.value, 200, kind === "server" ? "Server address" : "Modrinth link");
+      if (kind === "server") {
+        if (!/^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(value)) throw new UserError("Enter a server address like play.example.com or play.example.com:25565.");
+      } else {
+        // accept a Modrinth link or the project's slug/id
+        const m = value.match(/modrinth\.com\/modpack\/([A-Za-z0-9_-]+)/);
+        value = m ? m[1] : value;
+        if (!/^[A-Za-z0-9_-]{2,64}$/.test(value)) throw new UserError("Paste a Modrinth modpack link, e.g. https://modrinth.com/modpack/fabulously-optimized");
+      }
+      const description = String(body.description ?? "").trim().slice(0, 200);
+      await sql`insert into rclient.featured (kind, title, value, description, added_by) values (${kind}, ${title}, ${value}, ${description}, ${me.name})`;
+      return featured(true);
+    }
+    case "admin_featured_pin":
+      await sql`update rclient.featured set pinned = ${!!body.pinned} where id = ${Number(body.id) || 0}`;
+      return featured(true);
+    case "admin_featured_delete":
+      await sql`delete from rclient.featured where id = ${Number(body.id) || 0}`;
+      return featured(true);
+    case "admin_releases":
+      return listReleases();
+    case "admin_release": {
+      const version = String(body.version ?? "");
+      const audience = String(body.audience ?? "");
+      if (!["everyone", "admins", "tag", "player"].includes(audience)) throw new UserError("Choose who gets the update.");
+      const [r] = await sql`select version, notes, pub_date, platforms from rclient.releases where version = ${version}`;
+      if (!r) throw new UserError("Unknown version.");
+      let value: string | null = null;
+      if (audience === "tag") {
+        value = String(body.value ?? "").trim();
+        if (!value) throw new UserError("Enter the tag (e.g. Beta tester).");
+      }
+      if (audience === "player") value = (await playerByName(body.value)).uuid;
+      if (audience === "everyone") await publishToEveryone(r as any);
+      await sql`update rclient.releases set status = 'released', audience = ${audience}, audience_value = ${value},
+                released_by = ${me.name}, released_at = now() where version = ${version}`;
+      return listReleases();
+    }
+    case "admin_unrelease": {
+      const version = String(body.version ?? "");
+      const [r] = await sql`select audience from rclient.releases where version = ${version}`;
+      if (!r) throw new UserError("Unknown version.");
+      if (r.audience === "everyone") throw new UserError("A release for everyone can't be taken back (launchers already installed it). Release a newer version instead.");
+      await sql`update rclient.releases set status = 'staged', audience = null, audience_value = null where version = ${version}`;
+      return listReleases();
+    }
+    case "admin_give_coins": {
+      const p = await playerByName(body.name);
+      const amount = Math.trunc(Number(body.amount));
+      if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 100000) throw new UserError("Enter an amount between -100000 and 100000.");
+      await sql`update rclient.players set coin_bonus = coin_bonus + ${amount} where uuid = ${p.uuid}`;
+      await sql`insert into rclient.coin_log (uuid, amount, reason) values (${p.uuid}, ${amount}, ${"admin " + me.name})`;
+      return adminStats();
+    }
+    case "admin_give_cape": {
+      const p = await playerByName(body.name);
+      const cape = String(body.cape ?? "");
+      if (!CAPES.some((c) => c.id === cape)) throw new UserError("Unknown cape.");
+      if (body.remove) {
+        await sql`update rclient.players set granted_capes = array_remove(granted_capes, ${cape}) where uuid = ${p.uuid}`;
+      } else {
+        await sql`update rclient.players set granted_capes = array_append(array_remove(granted_capes, ${cape}), ${cape}) where uuid = ${p.uuid}`;
+      }
+      return adminStats();
+    }
+    case "admin_set_tags": {
+      const p = await playerByName(body.name);
+      const raw: unknown[] = Array.isArray(body.tags) ? body.tags : [];
+      const tags = [...new Set(raw.map((t) => String(t).trim()).filter(Boolean))];
+      if (tags.length > 5) throw new UserError("At most 5 tags per player.");
+      for (const t of tags) if (t.length > 20) throw new UserError(`Tag "${t}" is too long (max 20).`);
+      await sql`update rclient.players set tags = ${tags} where uuid = ${p.uuid}`;
+      return adminStats();
+    }
+    case "admin_set_admin": {
+      const p = await playerByName(body.name);
+      if (body.admin) {
+        await sql`insert into rclient.admins (uuid, added_by) values (${p.uuid}, ${me.name}) on conflict (uuid) do nothing`;
+      } else {
+        const [c] = await sql`select count(*)::int as n from rclient.admins`;
+        if (c.n <= 1) throw new UserError("You can't remove the last admin.");
+        await sql`delete from rclient.admins where uuid = ${p.uuid}`;
+      }
+      return adminStats();
+    }
+    default:
+      throw new UserError("unknown admin action");
+  }
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+Deno.serve(async (req) => {
+  // launcher update check (cargo-packager-updater does a GET; 204 = no update for you)
+  if (req.method === "GET") {
+    const url = new URL(req.url);
+    if (url.searchParams.get("action") !== "update") return json({ error: "unknown action" }, 400);
+    try {
+      const update = await updateFor(url.searchParams, req.headers.get("X-MC-Token") ?? "");
+      return update ? json(update) : new Response(null, { status: 204 });
+    } catch (e) {
+      console.error(e);
+      return new Response(null, { status: 204 });
+    }
+  }
+  if (req.method !== "POST") return json({ error: "POST only" }, 405);
+  let body: any = {};
+  try { body = await req.json(); } catch { /* empty body */ }
+  try {
+    if (body.action === "lookup") return json(await lookup(body.uuids));
+    if (body.action === "news") return json(await news());
+    if (body.action === "announcements_active") return json(await activeAnnouncements());
+    if (body.action === "featured") return json(await featured());
+
+    const token = req.headers.get("X-MC-Token") ?? "";
+    if (token.length < 20) return json({ error: "Sign in with a Minecraft account first." }, 401);
+    const profile = await profileOf(token);
+    if (!profile) return json({ error: "Your Minecraft login expired. Sign in again in the launcher." }, 401);
+    await ensurePlayer(profile);
+
+    const action = String(body.action ?? "");
+    if (action.startsWith("admin_")) {
+      if (!(await isAdmin(profile.uuid))) return json({ error: "Admins only." }, 403);
+      return json(await admin(action, body, profile));
+    }
+    switch (action) {
+      case "me": return json(await summary(profile.uuid));
+      case "leaderboard": return json(await leaderboard());
+      case "announcements": return json(await announcements(body.since));
+      case "redeem": {
+        const r = await redeem(profile.uuid, body.code);
+        return r.error ? json(r, 400) : json(await summary(profile.uuid));
+      }
+      case "heartbeat": return json(await heartbeat(profile.uuid));
+      case "cosmetics": return json(await cosmetics(profile.uuid));
+      case "store": return json(await store(profile.uuid));
+      case "buy": return json(await buy(profile.uuid, String(body.item ?? "")));
+      case "equip_item": return json(await equipItem(profile.uuid, body.slot, body.item));
+      case "equip": {
+        const r = await equip(profile.uuid, String(body.cape ?? ""));
+        return r.error ? json(r, 400) : json(await cosmetics(profile.uuid));
+      }
+      default: return json({ error: "unknown action" }, 400);
+    }
+  } catch (e) {
+    if (e instanceof UserError) return json({ error: e.message }, 400);
+    console.error(e);
+    return json({ error: "Server error, try again later." }, 500);
+  }
+});

@@ -1,0 +1,5 @@
+// Run `gradle dist` -> dist/RclientLauncher.jar + dist/builds/rclient-<mcversion>.jar
+tasks.register('dist') {
+    group = 'rclient'
+    dependsOn ':launcher:dist', ':launcher:app'
+}

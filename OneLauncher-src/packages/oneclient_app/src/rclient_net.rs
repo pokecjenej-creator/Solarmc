@@ -1,0 +1,627 @@
+//! Rclient playtime + referral client.
+//!
+//! Talks to the Rclient server function (Supabase). Every request carries the default
+//! account's Minecraft access token; the server checks it with Mojang, so a player can only
+//! act as their own account. Playtime is counted server-side from heartbeats sent while a
+//! game started from this launcher is running.
+
+use std::time::Duration;
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::launcher;
+
+const API: &str = "https://ovuqtzkvkpfdubvoejvx.supabase.co/functions/v1/rclient";
+const HEARTBEAT_EVERY: Duration = Duration::from_secs(60);
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct PlayerHours {
+    pub name: String,
+    pub hours: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Me {
+    pub name: String,
+    pub code: String,
+    pub hours: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Team {
+    pub hours: f64,
+    pub invites: u32,
+    pub rank_hours: u32,
+    pub rank_invites: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Summary {
+    pub me: Me,
+    pub inviter: Option<PlayerHours>,
+    pub invitees: Vec<PlayerHours>,
+    pub team: Team,
+    pub can_redeem: bool,
+    #[serde(default)]
+    pub is_admin: bool,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct BoardRow {
+    pub name: String,
+    pub hours: f64,
+    pub invites: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Leaderboard {
+    pub by_hours: Vec<BoardRow>,
+    pub by_invites: Vec<BoardRow>,
+}
+
+async fn call(action: &str, extra: Value) -> Result<Value, String> {
+    let state = launcher::state().map_err(|e| e.to_string())?;
+    let account = state
+        .auth
+        .default_account_for_launch()
+        .await
+        .map_err(|e| e.to_string())?
+        .filter(|a| a.is_microsoft() && !a.access_token.is_empty())
+        .ok_or_else(|| "Sign in with a Microsoft (Minecraft) account to use referrals.".to_string())?;
+    if account.is_demo() {
+        return Err("This needs a Minecraft account that owns the game (yours plays the Demo).".to_string());
+    }
+
+    let mut body = json!({ "action": action });
+    if let (Value::Object(b), Value::Object(e)) = (&mut body, extra) {
+        b.extend(e);
+    }
+
+    let response = state
+        .services
+        .requester
+        .http()
+        .post(API)
+        .header("X-MC-Token", account.access_token)
+        .json(&body)
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|_| "Can't reach the Solar Client server. Check your internet connection.".to_string())?;
+
+    let ok = response.status().is_success();
+    let value: Value = response
+        .json()
+        .await
+        .map_err(|_| "The Solar Client server sent an unexpected answer.".to_string())?;
+    if ok {
+        Ok(value)
+    } else {
+        Err(value
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("Request failed.")
+            .to_string())
+    }
+}
+
+fn parse<T: for<'de> Deserialize<'de>>(v: Value) -> Result<T, String> {
+    serde_json::from_value(v).map_err(|e| format!("Unexpected server data: {e}"))
+}
+
+pub async fn summary() -> Result<Summary, String> {
+    launcher::off_ui(async { parse(call("me", json!({})).await?) }).await
+}
+
+pub async fn leaderboard() -> Result<Leaderboard, String> {
+    launcher::off_ui(async { parse(call("leaderboard", json!({})).await?) }).await
+}
+
+pub async fn redeem(code: String) -> Result<Summary, String> {
+    launcher::off_ui(async move { parse(call("redeem", json!({ "code": code })).await?) }).await
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Cape {
+    pub id: String,
+    pub name: String,
+    pub requirement: String,
+    pub unlocked: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Cosmetics {
+    pub equipped: String,
+    pub hours: f64,
+    pub invites: u32,
+    pub capes: Vec<Cape>,
+}
+
+pub async fn cosmetics() -> Result<Cosmetics, String> {
+    launcher::off_ui(async { parse(call("cosmetics", json!({})).await?) }).await
+}
+
+/// `cape` is a cape id, or "none" to wear no Rclient cape.
+pub async fn equip(cape: String) -> Result<Cosmetics, String> {
+    launcher::off_ui(async move { parse(call("equip", json!({ "cape": cape })).await?) }).await
+}
+
+// ---------------- cosmetics store (Solar coins) ----------------
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct StoreItem {
+    pub id: String,
+    /// "cape", "hat", "aura" or "boots"
+    pub slot: String,
+    pub name: String,
+    pub price: u32,
+    pub description: String,
+    pub owned: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Equipped {
+    pub cape: String,
+    pub hat: String,
+    pub aura: String,
+    pub boots: String,
+}
+
+impl Equipped {
+    pub fn get(&self, slot: &str) -> &str {
+        match slot {
+            "cape" => &self.cape,
+            "hat" => &self.hat,
+            "aura" => &self.aura,
+            _ => &self.boots,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Store {
+    pub coins: i64,
+    pub coins_per_hour: u32,
+    pub coins_per_invite: u32,
+    pub equipped: Equipped,
+    pub items: Vec<StoreItem>,
+}
+
+pub async fn store() -> Result<Store, String> {
+    launcher::off_ui(async { parse(call("store", json!({})).await?) }).await
+}
+
+pub async fn buy(item: String) -> Result<Store, String> {
+    launcher::off_ui(async move { parse(call("buy", json!({ "item": item })).await?) }).await
+}
+
+/// `item` is an item id, or "none" to take the slot off.
+pub async fn equip_item(slot: String, item: String) -> Result<Store, String> {
+    launcher::off_ui(async move { parse(call("equip_item", json!({ "slot": slot, "item": item })).await?) }).await
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Release {
+    pub version: String,
+    pub notes: String,
+    /// "staged" (nobody has it) or "released"
+    pub status: String,
+    /// "everyone", "admins", "tag" or "player"
+    pub audience: Option<String>,
+    /// the tag, or the player's name
+    pub audience_value: Option<String>,
+    pub released_by: Option<String>,
+    pub platforms: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct ReleaseList {
+    releases: Vec<Release>,
+}
+
+pub async fn admin_releases() -> Result<Vec<Release>, String> {
+    launcher::off_ui(async { parse::<ReleaseList>(call("admin_releases", json!({})).await?).map(|l| l.releases) }).await
+}
+
+/// `audience`: "everyone", "admins", "tag" (value = tag) or "player" (value = Minecraft name).
+pub async fn admin_release(version: String, audience: String, value: String) -> Result<Vec<Release>, String> {
+    launcher::off_ui(async move {
+        parse::<ReleaseList>(
+            call("admin_release", json!({ "version": version, "audience": audience, "value": value })).await?,
+        )
+        .map(|l| l.releases)
+    })
+    .await
+}
+
+pub async fn admin_unrelease(version: String) -> Result<Vec<Release>, String> {
+    launcher::off_ui(async move {
+        parse::<ReleaseList>(call("admin_unrelease", json!({ "version": version })).await?).map(|l| l.releases)
+    })
+    .await
+}
+
+// ---------------- partners: pinned modpacks and servers ----------------
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Featured {
+    pub id: i64,
+    /// "modpack" (value = Modrinth slug) or "server" (value = address)
+    pub kind: String,
+    pub title: String,
+    pub value: String,
+    pub description: String,
+    pub pinned: bool,
+}
+
+#[derive(Deserialize)]
+struct FeaturedList {
+    featured: Vec<Featured>,
+}
+
+/// Public: the pinned partner modpacks and servers shown on Home.
+pub async fn featured() -> Result<Vec<Featured>, String> {
+    launcher::off_ui(async { parse::<FeaturedList>(call_public("featured").await?).map(|l| l.featured) }).await
+}
+
+pub async fn admin_featured() -> Result<Vec<Featured>, String> {
+    launcher::off_ui(async { parse::<FeaturedList>(call("admin_featured", json!({})).await?).map(|l| l.featured) }).await
+}
+
+pub async fn admin_featured_add(kind: String, title: String, value: String, description: String) -> Result<Vec<Featured>, String> {
+    launcher::off_ui(async move {
+        parse::<FeaturedList>(
+            call("admin_featured_add", json!({ "kind": kind, "title": title, "value": value, "description": description })).await?,
+        )
+        .map(|l| l.featured)
+    })
+    .await
+}
+
+pub async fn admin_featured_pin(id: i64, pinned: bool) -> Result<Vec<Featured>, String> {
+    launcher::off_ui(async move {
+        parse::<FeaturedList>(call("admin_featured_pin", json!({ "id": id, "pinned": pinned })).await?).map(|l| l.featured)
+    })
+    .await
+}
+
+pub async fn admin_featured_delete(id: i64) -> Result<Vec<Featured>, String> {
+    launcher::off_ui(async move {
+        parse::<FeaturedList>(call("admin_featured_delete", json!({ "id": id })).await?).map(|l| l.featured)
+    })
+    .await
+}
+
+pub async fn admin_give_coins(name: String, amount: i64) -> Result<AdminStats, String> {
+    launcher::off_ui(async move { parse(call("admin_give_coins", json!({ "name": name, "amount": amount })).await?) }).await
+}
+
+// ---------------- skins (straight to Mojang, like the official launcher) ----------------
+
+async fn minecraft_token() -> Result<String, String> {
+    let state = launcher::state().map_err(|e| e.to_string())?;
+    state
+        .auth
+        .default_account_for_launch()
+        .await
+        .map_err(|e| e.to_string())?
+        .filter(|a| a.is_microsoft() && !a.access_token.is_empty())
+        .map(|a| a.access_token)
+        .ok_or_else(|| "Sign in with a Microsoft (Minecraft) account to change your skin.".to_string())
+}
+
+/// Uploads a 64x64 / 64x32 skin PNG from disk as the account's Minecraft skin.
+pub async fn upload_skin_file(path: std::path::PathBuf, slim: bool) -> Result<(), String> {
+    launcher::off_ui(async move {
+        let png = std::fs::read(&path).map_err(|e| format!("Couldn't read the file: {e}"))?;
+        if png.len() < 8 || &png[1..4] != b"PNG" {
+            return Err("That file isn't a PNG skin.".to_string());
+        }
+        let token = minecraft_token().await?;
+        let state = launcher::state().map_err(|e| e.to_string())?;
+        let variant = if slim { oneclient_mc::SkinVariant::Slim } else { oneclient_mc::SkinVariant::Classic };
+        oneclient_mc::upload_skin(&state.services.requester, &token, png, variant)
+            .await
+            .map(|_| ())
+            .map_err(|e| format!("Mojang refused the skin: {e}"))
+    })
+    .await
+}
+
+/// Copies another player's current skin onto the signed-in account.
+pub async fn copy_skin_from(name: String, slim: bool) -> Result<(), String> {
+    launcher::off_ui(async move {
+        let state = launcher::state().map_err(|e| e.to_string())?;
+        let client = &state.services.requester;
+        let (uuid, _) = oneclient_mc::resolve_username(client, &name)
+            .await
+            .map_err(|_| format!("No Minecraft player is called {name}."))?;
+        let profile = oneclient_mc::fetch_player_profile(client, &uuid)
+            .await
+            .map_err(|e| e.to_string())?;
+        let url = profile.skin_url.ok_or_else(|| format!("{name} uses the default skin."))?;
+        let token = minecraft_token().await?;
+        let variant = if slim || profile.is_slim { oneclient_mc::SkinVariant::Slim } else { oneclient_mc::SkinVariant::Classic };
+        oneclient_mc::set_skin_from_url(client, &token, &url, variant)
+            .await
+            .map(|_| ())
+            .map_err(|e| format!("Mojang refused the skin: {e}"))
+    })
+    .await
+}
+
+// ---------------- news, announcements, admin ----------------
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewsItem {
+    pub id: i64,
+    pub title: String,
+    pub body: String,
+    pub author: String,
+    pub created_at: String,
+}
+
+#[derive(Deserialize)]
+struct NewsList {
+    news: Vec<NewsItem>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Announcement {
+    pub id: i64,
+    pub message: String,
+    pub author: String,
+}
+
+#[derive(Deserialize)]
+struct AnnouncementList {
+    announcements: Vec<Announcement>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct AdminPlayer {
+    pub name: String,
+    pub hours: f64,
+    pub invites: u32,
+    pub cape: String,
+    pub tags: Vec<String>,
+    pub granted: Vec<String>,
+    pub admin: bool,
+    pub online: bool,
+    #[serde(default)]
+    pub coins: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct AdminTotals {
+    pub players: u32,
+    pub online: u32,
+    pub hours: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct CapeName {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct AdminStats {
+    pub players: Vec<AdminPlayer>,
+    pub totals: AdminTotals,
+    pub capes: Vec<CapeName>,
+}
+
+/// Public: no sign-in needed to read news.
+async fn call_public(action: &str) -> Result<Value, String> {
+    let state = launcher::state().map_err(|e| e.to_string())?;
+    let response = state
+        .services
+        .requester
+        .http()
+        .post(API)
+        .json(&json!({ "action": action }))
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|_| "Can't reach the Solar Client server.".to_string())?;
+    response.json().await.map_err(|_| "The Solar Client server sent an unexpected answer.".to_string())
+}
+
+pub async fn news() -> Result<Vec<NewsItem>, String> {
+    launcher::off_ui(async { parse::<NewsList>(call_public("news").await?).map(|l| l.news) }).await
+}
+
+pub async fn admin_stats() -> Result<AdminStats, String> {
+    launcher::off_ui(async { parse(call("admin_stats", json!({})).await?) }).await
+}
+
+pub async fn admin_news_post(title: String, body: String) -> Result<Vec<NewsItem>, String> {
+    launcher::off_ui(async move {
+        parse::<NewsList>(call("admin_news_post", json!({ "title": title, "body": body })).await?).map(|l| l.news)
+    })
+    .await
+}
+
+pub async fn admin_news_delete(id: i64) -> Result<Vec<NewsItem>, String> {
+    launcher::off_ui(async move { parse::<NewsList>(call("admin_news_delete", json!({ "id": id })).await?).map(|l| l.news) })
+        .await
+}
+
+pub async fn admin_announce(message: String, hours: u32) -> Result<(), String> {
+    launcher::off_ui(async move { call("admin_announce", json!({ "message": message, "hours": hours })).await.map(|_| ()) })
+        .await
+}
+
+pub async fn admin_give_cape(name: String, cape: String, remove: bool) -> Result<AdminStats, String> {
+    launcher::off_ui(async move {
+        parse(call("admin_give_cape", json!({ "name": name, "cape": cape, "remove": remove })).await?)
+    })
+    .await
+}
+
+pub async fn admin_set_tags(name: String, tags: Vec<String>) -> Result<AdminStats, String> {
+    launcher::off_ui(async move { parse(call("admin_set_tags", json!({ "name": name, "tags": tags })).await?) }).await
+}
+
+pub async fn admin_set_admin(name: String, admin: bool) -> Result<AdminStats, String> {
+    launcher::off_ui(async move { parse(call("admin_set_admin", json!({ "name": name, "admin": admin })).await?) }).await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ImageUpload {
+    upload_url: String,
+    public_url: String,
+    content_type: String,
+}
+
+/// Uploads an image for news/announcements to the public bucket and returns its public URL.
+pub async fn admin_upload_image(path: std::path::PathBuf) -> Result<String, String> {
+    launcher::off_ui(async move {
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let bytes = tokio::fs::read(&path).await.map_err(|e| format!("Can't read the image: {e}"))?;
+        if bytes.len() > 8 * 1024 * 1024 {
+            return Err("The image is too big (max 8 MB).".into());
+        }
+        let up: ImageUpload = parse(call("admin_image_upload", json!({ "ext": ext })).await?)?;
+        let state = launcher::state().map_err(|e| e.to_string())?;
+        let response = state
+            .services
+            .requester
+            .http()
+            .put(&up.upload_url)
+            .header("Content-Type", up.content_type)
+            .body(bytes)
+            .timeout(Duration::from_secs(120))
+            .send()
+            .await
+            .map_err(|_| "Image upload failed. Check your internet connection.".to_string())?;
+        if !response.status().is_success() {
+            return Err(format!("Image upload failed ({}).", response.status()));
+        }
+        Ok(up.public_url)
+    })
+    .await
+}
+
+/// Discord-style text -> Markdown the launcher renders: every line break counts, and `-# text` is small print.
+pub fn discord_markdown(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 16);
+    let mut in_code = false;
+    for line in text.lines() {
+        if line.trim_start().starts_with("```") {
+            in_code = !in_code;
+            out.push_str(line);
+        } else if in_code || line.trim().is_empty() {
+            out.push_str(line);
+        } else if let Some(small) = line.strip_prefix("-# ") {
+            out.push_str(&format!("*{}*  ", small.trim()));
+        } else {
+            out.push_str(line);
+            out.push_str("  ");
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// Markdown -> plain text for notifications (images become "[image]").
+pub fn plain_text(text: &str) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        let mut l = line.trim_start_matches(['#', '>']).trim_start().to_string();
+        l = l.strip_prefix("-# ").map(str::to_string).unwrap_or(l);
+        while let Some(start) = l.find("![") {
+            let Some(end) = l[start..].find(')') else { break };
+            l.replace_range(start..start + end + 1, "[image]");
+        }
+        for mark in ["**", "__", "~~", "`", "*"] {
+            l = l.replace(mark, "");
+        }
+        if !l.trim().is_empty() {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(l.trim());
+        }
+    }
+    out
+}
+
+fn last_announcement_file() -> Option<std::path::PathBuf> {
+    oneclient_common::paths::data_dir().ok().map(|d| d.join("solar-last-announcement"))
+}
+
+/// Shows new admin announcements as notifications (once each), checking every minute.
+pub fn spawn_announcements() {
+    tokio::spawn(async {
+        let mut tick = tokio::time::interval(Duration::from_secs(60));
+        loop {
+            tick.tick().await;
+            let Ok(state) = launcher::state() else { continue };
+            let file = last_announcement_file();
+            let since: i64 = file
+                .as_ref()
+                .and_then(|f| std::fs::read_to_string(f).ok())
+                .and_then(|s| s.trim().parse().ok())
+                .unwrap_or(0);
+            let Ok(value) = call("announcements", json!({ "since": since })).await else { continue };
+            let Ok(list) = parse::<AnnouncementList>(value) else { continue };
+            let mut newest = since;
+            for a in list.announcements.iter().rev() {
+                state
+                    .services
+                    .events
+                    .notify(format!("Announcement from {}", a.author))
+                    .body(plain_text(&a.message))
+                    .send();
+                newest = newest.max(a.id);
+            }
+            if newest > since
+                && let Some(f) = &file
+            {
+                let _ = std::fs::write(f, newest.to_string());
+            }
+        }
+    });
+}
+
+/// Sends a heartbeat every minute while any game launched from Rclient is running.
+pub fn spawn_heartbeat() {
+    tokio::spawn(async {
+        let mut tick = tokio::time::interval(HEARTBEAT_EVERY);
+        loop {
+            tick.tick().await;
+            let Ok(state) = launcher::state() else { continue };
+            if state.games.running_ids().is_empty() {
+                continue;
+            }
+            if let Err(err) = call("heartbeat", json!({})).await {
+                tracing::debug!("rclient heartbeat failed: {err}");
+            }
+        }
+    });
+}
+
+pub fn format_hours(hours: f64) -> String {
+    if hours < 1.0 {
+        format!("{} min", (hours * 60.0).round() as i64)
+    } else {
+        format!("{hours:.1} h")
+    }
+}

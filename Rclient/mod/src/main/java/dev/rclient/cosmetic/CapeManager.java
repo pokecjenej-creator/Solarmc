@@ -1,0 +1,205 @@
+package dev.rclient.cosmetic;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.rclient.RClient;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.player.Player;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Rclient capes: asks the Rclient service which of the players around you have an Rclient cape
+ * equipped and caches uuid -> cape id. All network calls are asynchronous (never on the render thread).
+ */
+public final class CapeManager {
+    private CapeManager() {}
+
+    private static final String ENDPOINT = "https://ovuqtzkvkpfdubvoejvx.supabase.co/functions/v1/rclient";
+    private static final Set<String> KNOWN_CAPES = Set.of(
+            "classic", "bronze", "silver", "gold", "reaper", "legend", "recruiter", "ambassador",
+            // Cosmetics Store capes
+            "aurora", "ember", "ocean", "nebula", "sakura", "obsidian");
+    private static final long REFRESH_MS = 30_000;
+    private static final int MAX_PER_REQUEST = 200;
+
+    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    private static final Map<UUID, String> CAPES = new ConcurrentHashMap<>();
+    /** Cosmetics Store effects per player: hat (halo/crown), aura and boots trail ids. */
+    private static final Map<UUID, String> HATS = new ConcurrentHashMap<>();
+    private static final Map<UUID, String> AURAS = new ConcurrentHashMap<>();
+    private static final Map<UUID, String> BOOTS = new ConcurrentHashMap<>();
+    /** Players the server reports as Solar Client users (lookup reply "solar": [uuid without dashes, ...]). */
+    private static final Set<UUID> SOLAR = ConcurrentHashMap.newKeySet();
+    private static final Set<UUID> asked = ConcurrentHashMap.newKeySet();
+    private static volatile boolean inFlight;
+    private static long lastRefresh;
+    private static boolean wasConnected;
+
+    /** Dev/testing only: -Drclient.testCape=gold gives your own player that cape locally. */
+    private static final String TEST_CAPE = System.getProperty("rclient.testCape");
+
+    /** Cape id for this player, or null. */
+    public static String capeFor(UUID uuid) {
+        return CAPES.get(uuid);
+    }
+
+    public static String hatFor(UUID uuid) { return testOr(uuid, "rclient.testHat", HATS); }
+    public static String auraFor(UUID uuid) { return testOr(uuid, "rclient.testAura", AURAS); }
+    public static String bootsFor(UUID uuid) { return testOr(uuid, "rclient.testBoots", BOOTS); }
+
+    /**
+     * True if this player uses Solar Client (shows the Solar badge next to their name). You always do; others when the
+     * server lookup lists them. Dev/testing only: -Drclient.testSolar=uuid1,uuid2 marks extra players.
+     */
+    public static boolean isSolar(UUID uuid) {
+        if (uuid == null) return false;
+        var self = Minecraft.getInstance().player;
+        if (self != null && self.getUUID().equals(uuid)) return true;
+        if (SOLAR.contains(uuid)) return true;
+        String test = System.getProperty("rclient.testSolar");
+        return test != null && test.contains(uuid.toString());
+    }
+
+    /**
+     * Dev/testing only: -Drclient.testHat=halo_sun / -Drclient.testAura=aura_enchant / -Drclient.testBoots=boots_flame
+     * show that item on your own player locally (read on every call so a game test can switch items).
+     */
+    private static String testOr(UUID uuid, String property, Map<UUID, String> map) {
+        String test = System.getProperty(property);
+        if (test != null && !test.isEmpty()) {
+            var self = Minecraft.getInstance().player;
+            if (self != null && self.getUUID().equals(uuid)) return test;
+        }
+        return map.get(uuid);
+    }
+
+    /** Called every client tick while the "Rclient Capes" module is enabled. */
+    public static void tick() {
+        Minecraft mc = Minecraft.getInstance();
+        boolean connected = mc.getConnection() != null && mc.level != null && mc.player != null;
+        if (!connected) {
+            if (wasConnected) clear();
+            wasConnected = false;
+            return;
+        }
+        wasConnected = true;
+        if (TEST_CAPE != null && KNOWN_CAPES.contains(TEST_CAPE)) CAPES.put(mc.player.getUUID(), TEST_CAPE);
+
+        Set<UUID> present = new HashSet<>();
+        present.add(mc.player.getUUID());
+        for (Player p : mc.level.players()) present.add(p.getUUID());
+
+        long now = System.currentTimeMillis();
+        boolean newcomer = !asked.containsAll(present);
+        if (inFlight || (!newcomer && now - lastRefresh < REFRESH_MS)) return;
+        lastRefresh = now;
+        lookup(new ArrayList<>(present));
+    }
+
+    public static void clear() {
+        CAPES.clear();
+        HATS.clear();
+        AURAS.clear();
+        BOOTS.clear();
+        SOLAR.clear();
+        asked.clear();
+        lastRefresh = 0;
+    }
+
+    private static void lookup(List<UUID> uuids) {
+        if (uuids.size() > MAX_PER_REQUEST) uuids = uuids.subList(0, MAX_PER_REQUEST);
+        asked.addAll(uuids);
+        JsonArray ids = new JsonArray();
+        for (UUID u : uuids) ids.add(u.toString().replace("-", ""));
+        JsonObject body = new JsonObject();
+        body.addProperty("action", "lookup");
+        body.add("uuids", ids);
+
+        HttpRequest req = HttpRequest.newBuilder(URI.create(ENDPOINT))
+                .timeout(Duration.ofSeconds(15))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+                .build();
+        final List<UUID> requested = uuids;
+        inFlight = true;
+        HTTP.sendAsync(req, HttpResponse.BodyHandlers.ofString()).whenComplete((res, err) -> {
+            inFlight = false;
+            if (err != null || res.statusCode() != 200) {
+                RClient.LOG.debug("Rclient cape lookup failed: {}", err != null ? err.toString() : "HTTP " + res.statusCode());
+                return;
+            }
+            try {
+                JsonObject capes = JsonParser.parseString(res.body()).getAsJsonObject().getAsJsonObject("capes");
+                Map<UUID, String> found = new HashMap<>();
+                if (capes != null) {
+                    for (Map.Entry<String, JsonElement> e : capes.entrySet()) {
+                        String id = e.getValue().getAsString();
+                        UUID u = parse(e.getKey());
+                        if (u != null && KNOWN_CAPES.contains(id)) found.put(u, id);
+                    }
+                }
+                JsonObject root = JsonParser.parseString(res.body()).getAsJsonObject();
+                Map<UUID, String> hats = readMap(root, "hats");
+                Map<UUID, String> auras = readMap(root, "auras");
+                Map<UUID, String> boots = readMap(root, "boots");
+                Set<UUID> solar = new HashSet<>();
+                if (root.has("solar") && root.get("solar").isJsonArray()) {
+                    for (JsonElement e : root.getAsJsonArray("solar")) {
+                        UUID u = e.isJsonPrimitive() ? parse(e.getAsString()) : null;
+                        if (u != null) solar.add(u);
+                    }
+                }
+                for (UUID u : requested) {
+                    // anyone with a store item is a Solar user too (older servers without the "solar" field)
+                    boolean isSolar = solar.contains(u) || found.containsKey(u) || hats.containsKey(u)
+                            || auras.containsKey(u) || boots.containsKey(u);
+                    if (isSolar) SOLAR.add(u); else SOLAR.remove(u);
+                    put(HATS, u, hats.get(u));
+                    put(AURAS, u, auras.get(u));
+                    put(BOOTS, u, boots.get(u));
+                }
+                // players we asked about but who are not in the reply have no Rclient cape (anymore)
+                for (UUID u : requested) {
+                    if (TEST_CAPE != null && Minecraft.getInstance().player != null && u.equals(Minecraft.getInstance().player.getUUID())) continue;
+                    String id = found.get(u);
+                    if (id == null) CAPES.remove(u); else CAPES.put(u, id);
+                }
+            } catch (Exception ex) {
+                RClient.LOG.debug("Bad Rclient cape reply", ex);
+            }
+        });
+    }
+
+    private static Map<UUID, String> readMap(JsonObject root, String key) {
+        Map<UUID, String> out = new HashMap<>();
+        JsonObject obj = root.has(key) && root.get(key).isJsonObject() ? root.getAsJsonObject(key) : null;
+        if (obj == null) return out;
+        for (Map.Entry<String, JsonElement> e : obj.entrySet()) {
+            UUID u = parse(e.getKey());
+            if (u != null && e.getValue().isJsonPrimitive()) out.put(u, e.getValue().getAsString());
+        }
+        return out;
+    }
+
+    private static void put(Map<UUID, String> map, UUID u, String id) {
+        if (id == null) map.remove(u); else map.put(u, id);
+    }
+
+    private static UUID parse(String s) {
+        try {
+            if (s.length() == 32) s = s.replaceFirst("(\\w{8})(\\w{4})(\\w{4})(\\w{4})(\\w{12})", "$1-$2-$3-$4-$5");
+            return UUID.fromString(s);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+}

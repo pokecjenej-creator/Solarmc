@@ -1,0 +1,145 @@
+"""Generates the Cosmetics Store model textures (src/main/resources/assets/rclient/textures/cosmetics/<id>.png).
+
+Each texture is 64x64 and holds 8 swatches of 32x16 pixels (swatch i at u=(i%2)*32, v=(i//2)*16). Every cube of a
+cosmetic model (CosmeticModels.java) points its box-UV at one swatch, so a swatch is a small pixel-art material
+(noisy colour, gradient, rune glyphs, ...) rather than a hand-painted UV map. Run: python tools/gen_cosmetic_textures.py
+"""
+import os
+import random
+from PIL import Image
+
+OUT = os.path.join(os.path.dirname(__file__), "..", "src", "main", "resources", "assets", "rclient", "textures", "cosmetics")
+
+
+def hexc(s, a=255):
+    s = s.lstrip("#")
+    return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16), a)
+
+
+def clamp(v):
+    return max(0, min(255, int(v)))
+
+
+def shade(c, f):
+    return (clamp(c[0] * f), clamp(c[1] * f), clamp(c[2] * f), c[3])
+
+
+def mix(a, b, t):
+    return tuple(clamp(a[i] + (b[i] - a[i]) * t) for i in range(4))
+
+
+def noise(img, ox, oy, base, amount=0.12, rng=None):
+    """Base colour with per-pixel brightness noise and a lighter top edge (pixel-art 'material')."""
+    for y in range(16):
+        for x in range(32):
+            f = 1 + rng.uniform(-amount, amount)
+            if y < 2:
+                f += 0.10
+            img.putpixel((ox + x, oy + y), shade(base, f))
+
+
+def gradient(img, ox, oy, top, bottom, rng, amount=0.06):
+    """Vertical gradient (texture v grows downwards, i.e. towards the bottom of a cube's side faces)."""
+    for y in range(16):
+        c = mix(top, bottom, y / 15)
+        for x in range(32):
+            img.putpixel((ox + x, oy + y), shade(c, 1 + rng.uniform(-amount, amount)))
+
+
+def runes(img, ox, oy, base, glyph, rng):
+    """Dark tile with bright rune strokes (enchanting-table style glyphs, made up)."""
+    noise(img, ox, oy, base, 0.08, rng)
+    for gx in range(0, 32, 4):
+        for gy in range(0, 16, 4):
+            pattern = rng.randrange(1, 15)
+            cells = [(0, 0), (1, 0), (0, 1), (1, 1)]
+            for i, (cx, cy) in enumerate(cells):
+                if pattern >> i & 1:
+                    img.putpixel((ox + gx + 1 + cx, oy + gy + 1 + cy), glyph)
+
+
+def sparkle(img, ox, oy, base, spark, density=0.10, rng=None):
+    noise(img, ox, oy, base, 0.10, rng)
+    for y in range(16):
+        for x in range(32):
+            if rng.random() < density:
+                img.putpixel((ox + x, oy + y), spark)
+
+
+def make(name, swatches):
+    rng = random.Random(name)
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    for i, s in enumerate(swatches):
+        ox, oy = (i % 2) * 32, (i // 2) * 16
+        kind, *args = s
+        if kind == "noise":
+            noise(img, ox, oy, *args, rng=rng)
+        elif kind == "grad":
+            gradient(img, ox, oy, *args, rng=rng)
+        elif kind == "runes":
+            runes(img, ox, oy, *args, rng=rng)
+        elif kind == "sparkle":
+            sparkle(img, ox, oy, *args, rng=rng)
+    os.makedirs(OUT, exist_ok=True)
+    img.save(os.path.join(OUT, name + ".png"))
+
+
+make("halo_sun", [
+    ("noise", hexc("FFC83A"), 0.10),            # 0 gold ring
+    ("noise", hexc("FFF07A"), 0.06),            # 1 bright rays
+    ("noise", hexc("FF9A1F"), 0.10),            # 2 orange
+    ("noise", hexc("FFFBD8"), 0.04),            # 3 white-hot core
+])
+make("halo_frost", [
+    ("sparkle", hexc("9FE6FF", 210), hexc("FFFFFF", 230), 0.08),  # 0 ice ring
+    ("noise", hexc("F0FCFF", 235), 0.05),                         # 1 snow-white icicles
+    ("noise", hexc("4FA8E8", 225), 0.10),                         # 2 deep-blue crystals
+])
+make("crown_flame", [
+    ("noise", hexc("B87A14"), 0.12),                    # 0 dark gold band
+    ("noise", hexc("F2B53A"), 0.08),                    # 1 gold rim
+    ("grad", hexc("FFB43A"), hexc("FF5A14")),            # 2 flame body (orange)
+    ("grad", hexc("FFF6B0"), hexc("FFC83A")),            # 3 flame tip (yellow)
+    ("noise", hexc("E0242E"), 0.10),                    # 4 ruby
+    ("grad", hexc("FF7A1A"), hexc("D8281A")),            # 5 flame base (red)
+])
+make("crown_star", [
+    ("noise", hexc("E0A830"), 0.12),            # 0 gold band
+    ("noise", hexc("FFE08A"), 0.08),            # 1 light gold rim / points
+    ("noise", hexc("FFFBE0"), 0.03),            # 2 star white
+    ("noise", hexc("3A6CFF"), 0.10),            # 3 sapphire
+])
+make("aura_sparks", [
+    ("noise", hexc("3FC8FF", 200), 0.10),       # 0 electric shard
+    ("noise", hexc("E8FAFF"), 0.04),            # 1 white-hot core
+    ("noise", hexc("2A6CFF", 220), 0.10),       # 2 deep blue
+])
+make("aura_enchant", [
+    ("noise", hexc("A64DFF", 200), 0.10),                     # 0 purple
+    ("runes", hexc("4A1690", 215), hexc("F0D0FF")),           # 1 rune tile
+    ("noise", hexc("E2B8FF", 220), 0.06),                     # 2 light violet
+])
+make("aura_cherry", [
+    ("grad", hexc("FFC4DC", 235), hexc("F27AAE", 235)),       # 0 petal
+    ("noise", hexc("FFE4EF", 235), 0.05),                     # 1 petal tip
+    ("noise", hexc("D85C94", 235), 0.08),                     # 2 petal base
+])
+make("boots_cloud", [
+    ("noise", hexc("F8FBFF"), 0.04),            # 0 cloud white
+    ("noise", hexc("DCE7F2"), 0.05),            # 1 soft grey-blue
+    ("noise", hexc("B8C6D6"), 0.05),            # 2 shadow
+])
+make("boots_flame", [
+    ("noise", hexc("3A1A12"), 0.14),                    # 0 charred boot
+    ("noise", hexc("C8321A"), 0.12),                    # 1 ember sole
+    ("grad", hexc("FFB43A"), hexc("FF5A14")),            # 2 flame body
+    ("grad", hexc("FFF6B0"), hexc("FFC83A")),            # 3 flame tip
+])
+make("boots_snow", [
+    ("noise", hexc("F4F8FF"), 0.04),            # 0 white boot
+    ("noise", hexc("8CCBF0"), 0.08),            # 1 ice sole
+    ("noise", hexc("7FA6C8"), 0.08),            # 2 toe cap
+    ("sparkle", hexc("E4F4FF"), hexc("FFFFFF"), 0.12),  # 3 fur cuff
+    ("noise", hexc("BFEFFF", 230), 0.05),       # 4 ice crystal
+])
+print("wrote", sorted(os.listdir(OUT)))

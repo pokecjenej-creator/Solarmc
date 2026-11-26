@@ -1,0 +1,35 @@
+package dev.rclient;
+
+import dev.rclient.cosmetic.CapeManager;
+import dev.rclient.cosmetic.CosmeticLayer;
+import dev.rclient.oneconfig.Rconfig;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Solar Client (internal id "rclient"): branding (loading screen, title screen, window title), capes, and the
+ * "SolarConfig" skin for
+ * OneConfig. Right Shift opens OneConfig's menu (OneConfig's own default key); the HUD and mods come from the
+ * launcher's OneClient bundles (VanillaHUD, EvergreenHUD, PolyCrosshair, PolySprint, ...).
+ */
+public class RClient implements ClientModInitializer {
+    public static final String NAME = "Solar Client";
+    public static final String VERSION = "1.2.0";
+    public static final String OWNER = "LilReaper6";
+    public static final Logger LOG = LoggerFactory.getLogger("Solar Client");
+
+    @Override
+    public void onInitializeClient() {
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+        CosmeticLayer.register(); // Cosmetics Store hats, auras and boots as 3D models on players
+        LOG.info("{} {} loaded (by {})", NAME, VERSION, OWNER);
+    }
+
+    private void tick(Minecraft mc) {
+        CapeManager.tick();   // also ticks while disconnected so the cache is cleared on leaving a server
+        Rconfig.tick();       // applies the SolarConfig skin as soon as OneConfig is ready (also on the title screen)
+    }
+}

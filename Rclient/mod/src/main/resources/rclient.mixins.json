@@ -1,0 +1,18 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.rclient.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "SplashOverlayMixin",
+    "TitleScreenMixin",
+    "MinecraftClientMixin",
+    "PlayerSkinMixin",
+    "TabListBadgeMixin",
+    "NameTagBadgeMixin",
+    "LanguageMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

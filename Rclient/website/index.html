@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solar Client</title>
+<meta name="description" content="Solar Client is a free Minecraft launcher: performance mods preinstalled, a clean HUD, zoom, and capes, halos and auras you earn by playing. No cheats.">
+<meta property="og:title" content="Solar Client">
+<meta property="og:description" content="A free Minecraft launcher with performance mods preinstalled and cosmetics you earn by playing. No cheats.">
+<meta property="og:image" content="assets/icon.png">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#1A0F1C">
+<link rel="icon" href="assets/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,700;12..96,800&display=swap" rel="stylesheet">
+<style>
+@font-face { font-family: Minecraft; src: url(assets/fonts/Minecraft-Regular.otf); font-display: swap; }
+
+:root {
+  --night: #1A0F1C;   /* sky before sunrise, page background */
+  --dusk: #2A1626;    /* raised surfaces */
+  --ember: #FF7A1A;   /* horizon glow */
+  --sun: #FFC400;     /* brand yellow */
+  --light: #FFF3C4;   /* text */
+  --ash: #B3A57F;     /* secondary text */
+  --line: #FFC40026;
+  --max: 1120px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--night); color: var(--light);
+  font: 400 17px/1.6 "Bricolage Grotesque", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; }
+img { max-width: 100%; display: block; }
+.wrap { max-width: var(--max); margin: 0 auto; padding: 0 16px; }
+.px { font-family: Minecraft, monospace; letter-spacing: .03em; }
+:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; border-radius: 4px; }
+
+/* nav */
+nav { position: fixed; inset: 0 0 auto; z-index: 20; transition: background .3s, border-color .3s; border-bottom: 1px solid transparent; }
+nav.solid { background: #1A0F1Ce6; backdrop-filter: blur(10px); border-color: var(--line); }
+nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 68px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 19px; letter-spacing: -.01em; }
+.brand img { width: 34px; height: 34px; }
+nav .links { display: flex; align-items: center; gap: 26px; font-weight: 500; font-size: 15px; }
+nav .links a:not(.btn) { text-decoration: none; color: var(--ash); transition: color .15s; }
+nav .links a:not(.btn):hover { color: var(--light); }
+
+/* buttons: blocky, like a Minecraft button that got a sunrise */
+.btn {
+  display: inline-flex; align-items: center; gap: 12px; text-decoration: none; cursor: pointer;
+  font: 700 17px/1 "Bricolage Grotesque", sans-serif; padding: 16px 24px; border: 0;
+  border-radius: 4px; transition: transform .12s, box-shadow .12s, background .15s;
+}
+.btn-sun { background: var(--sun); color: #2A1400; box-shadow: inset 0 -5px 0 #D98E00, 0 0 0 0 #FFC40000; }
+.btn-sun:hover { transform: translateY(-2px); box-shadow: inset 0 -5px 0 #D98E00, 0 14px 40px -8px #FFC400aa; }
+.btn-sun:active { transform: translateY(1px); box-shadow: inset 0 -2px 0 #D98E00; }
+.btn-sun svg { width: 20px; height: 20px; }
+.btn-ghost { color: var(--light); box-shadow: inset 0 0 0 2px #FFF3C440; background: #1A0F1C66; }
+.btn-ghost:hover { box-shadow: inset 0 0 0 2px var(--light); }
+.btn-sm { padding: 10px 16px; font-size: 15px; box-shadow: inset 0 -3px 0 #D98E00; }
+.btn small { display: block; font-weight: 500; font-size: 12.5px; opacity: .75; margin-top: 4px; }
+
+/* hero: the sunrise */
+.hero { position: relative; overflow: hidden; }
+#sky { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.hero .wrap { position: relative; z-index: 2; min-height: 100svh; display: flex; flex-direction: column; justify-content: center; padding-top: 110px; padding-bottom: 30vh; }
+.hero h1 {
+  font-size: clamp(40px, min(7vw, 9.5vh), 96px); line-height: .95; font-weight: 800; letter-spacing: -.035em;
+  margin: 0 0 22px; max-width: 13ch; text-wrap: balance;
+  text-shadow: 0 4px 30px #1A0F1C80;
+}
+.hero p.lead { font-size: clamp(17px, 1.6vw, 20px); max-width: 44ch; color: #FFF3C4dd; margin: 0 0 34px; text-shadow: 0 2px 16px #1A0F1C; }
+.cta { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+.reqs { margin-top: 22px; font-size: 14px; color: #FFF3C4b0; display: flex; gap: 18px; flex-wrap: wrap; }
+
+/* load sequence: text follows the sun up */
+.rise { opacity: 0; transform: translateY(24px); transition: opacity .9s ease, transform .9s cubic-bezier(.2,.8,.2,1); }
+.up .rise { opacity: 1; transform: none; }
+.up .rise:nth-child(2) { transition-delay: .12s; }
+.up .rise:nth-child(3) { transition-delay: .24s; }
+.up .rise:nth-child(4) { transition-delay: .36s; }
+
+.scroll-hint { position: absolute; z-index: 2; left: 50%; bottom: 22px; transform: translateX(-50%); color: var(--ash); font-size: 13px; text-decoration: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.scroll-hint i { width: 2px; height: 26px; background: linear-gradient(var(--sun), transparent); animation: drip 1.8s ease-in-out infinite; }
+@keyframes drip { 0%,100% { transform: scaleY(.4); transform-origin: top; } 50% { transform: scaleY(1); } }
+
+/* sections */
+section { padding: 120px 0; position: relative; }
+h2 { font-size: clamp(32px, 4.6vw, 56px); line-height: 1.02; font-weight: 800; letter-spacing: -.03em; margin: 0 0 18px; max-width: 16ch; text-wrap: balance; }
+.sub { color: var(--ash); font-size: 18px; max-width: 56ch; margin: 0 0 56px; }
+
+/* what's inside: rows, not cards */
+.inside { display: grid; grid-template-columns: 1fr 1fr; gap: 0 72px; }
+.row { padding: 26px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 44px 1fr; gap: 18px; }
+.row svg { width: 30px; height: 30px; color: var(--sun); margin-top: 3px; }
+.row h3 { margin: 0 0 4px; font-size: 21px; font-weight: 700; letter-spacing: -.01em; }
+.row p { margin: 0; color: var(--ash); }
+/* pointer glow over the feature list */
+#inside { overflow-x: clip; }
+.inside { position: relative; }
+.inside::before { content: ""; position: absolute; inset: -40px; pointer-events: none; opacity: 0; transition: opacity .3s;
+  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), #FFC4001c, transparent 70%); }
+.inside:hover::before { opacity: 1; }
+.row svg { transition: transform .3s cubic-bezier(.2,.8,.2,1), filter .3s; }
+.row:hover svg { transform: scale(1.15) rotate(-6deg); filter: drop-shadow(0 0 10px #FFC40099); }
+
+/* preinstalled mods: endless strip */
+.marquee { margin-top: 72px; border-block: 1px solid var(--line); overflow: hidden; padding: 22px 0;
+  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
+.track { display: flex; gap: 48px; width: max-content; animation: slide 36s linear infinite; }
+.marquee:hover .track { animation-play-state: paused; }
+.track span { white-space: nowrap; font-size: 20px; color: var(--ash); }
+.track b { font-family: Minecraft, monospace; font-weight: 400; color: var(--sun); margin-right: 10px; font-size: 22px; }
+@keyframes slide { to { transform: translateX(-50%); } }
+
+/* features showcase: the game screen tilts upright as it scrolls in */
+.show { overflow: hidden; }
+.show-grid { display: grid; grid-template-columns: 340px 1fr; gap: 48px; align-items: center; }
+.tabs { display: grid; gap: 6px; }
+.tabs button { position: relative; text-align: left; background: none; border: 0; color: var(--ash); cursor: pointer; padding: 16px 18px 18px; border-radius: 4px; font: inherit; overflow: hidden; transition: background .2s, color .2s; }
+.tabs button:hover { background: #2A162680; }
+.tabs b { display: block; font-size: 20px; font-weight: 700; color: var(--light); letter-spacing: -.01em; }
+.tabs span { display: block; font-size: 15px; line-height: 1.45; max-height: 0; opacity: 0; transition: max-height .35s, opacity .35s, margin .35s; }
+.tabs [aria-selected="true"] { background: var(--dusk); }
+.tabs [aria-selected="true"] b { color: var(--sun); }
+.tabs [aria-selected="true"] span { max-height: 60px; opacity: 1; margin-top: 4px; }
+.tabs i { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--sun); }
+.tabs [aria-selected="true"] i { animation: fill var(--dur, 6s) linear forwards; }
+.tabs.paused [aria-selected="true"] i { animation: none; width: 100%; }
+@keyframes fill { to { width: 100%; } }
+.screen-wrap { perspective: 1400px; }
+.screen {
+  position: relative; border-radius: 10px; padding: 10px; background: linear-gradient(160deg, #3A2A1A, #120A10);
+  box-shadow: 0 0 0 1px #FFC40033, 0 50px 100px -30px #000, 0 0 120px -30px #FF7A1A66;
+  transform: rotateX(var(--tilt, 22deg)) rotateY(var(--turn, -8deg)) scale(var(--zoom, .9));
+  transform-origin: 50% 100%; transition: transform .2s ease-out;
+}
+.screen img { width: 100%; height: auto; border-radius: 4px; image-rendering: auto; }
+.screen img.in { animation: shotIn .5s cubic-bezier(.2,.8,.2,1); }
+@keyframes shotIn { from { opacity: 0; transform: scale(1.04); filter: blur(6px) brightness(1.6); } }
+.glare { position: absolute; inset: 10px; border-radius: 4px; pointer-events: none;
+  background: linear-gradient(115deg, transparent 35%, #FFF3C414 45%, transparent 55%); }
+
+/* download button sheen */
+.btn-sun { position: relative; overflow: hidden; }
+.btn-sun::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 30%, #FFFFFF80 45%, transparent 60%); transform: translateX(-120%); animation: sheen 5s ease-in-out 3s infinite; }
+@keyframes sheen { 0%, 70% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
+
+/* capes: the interactive moment */
+.capes-sec { background: linear-gradient(180deg, var(--night), #24121F 40%, var(--night)); overflow: hidden; }
+.capes { display: grid; grid-template-columns: 1fr 1.1fr; gap: 64px; align-items: center; }
+.stage { position: relative; height: 520px; display: grid; place-items: center; perspective: 900px; }
+.stage::before { content: ""; position: absolute; width: 380px; height: 380px; border-radius: 50%; background: radial-gradient(closest-side, #FFC40040, #FF7A1A14 60%, transparent); }
+.stage::after { content: ""; position: absolute; bottom: 36px; width: 220px; height: 22px; border-radius: 50%; background: #00000066; filter: blur(8px); }
+.cape3d { position: relative; width: 200px; height: 320px; transform-style: preserve-3d; transition: transform .25s ease-out; }
+.cape3d .sway { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 50% 0; animation: sway 5s ease-in-out infinite; }
+.cape3d .face { position: absolute; inset: 0; backface-visibility: hidden; background-size: cover; image-rendering: pixelated; border-radius: 2px; }
+.cape3d .front { transform: translateZ(7px); box-shadow: 0 30px 60px -20px #000; }
+.cape3d .back { transform: rotateY(180deg) translateZ(7px); filter: brightness(.45) saturate(.6); }
+.cape3d .edge { position: absolute; top: 0; width: 14px; height: 100%; left: calc(50% - 7px); background: #7A4A00; }
+.cape3d .edge.l { transform: rotateY(-90deg) translateZ(100px); }
+.cape3d .edge.r { transform: rotateY(90deg) translateZ(100px); }
+.cape3d .swap { animation: swap .5s cubic-bezier(.2,.8,.2,1); }
+@keyframes sway { 0%,100% { transform: rotateX(8deg) rotateY(-16deg); } 50% { transform: rotateX(14deg) rotateY(16deg); } }
+@keyframes swap { from { transform: rotateY(-180deg) scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
+.cape-name { font-size: clamp(30px, 3.4vw, 42px); font-weight: 800; letter-spacing: -.02em; margin: 0; }
+.cape-req { color: var(--sun); margin: 4px 0 28px; font-size: 16px; }
+.cape-list { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 0; padding: 0; list-style: none; max-width: 380px; }
+.cape-list button {
+  width: 100%; aspect-ratio: 3/4; padding: 8px; background: var(--dusk); border: 2px solid transparent; border-radius: 4px;
+  cursor: pointer; display: grid; place-items: center; transition: border-color .15s, background .15s;
+}
+.cape-list button:hover { background: #351C2F; }
+.cape-list button[aria-pressed="true"] { border-color: var(--sun); background: #3A2414; }
+.cape-list img { height: 100%; width: auto; image-rendering: pixelated; }
+.cape-note { color: var(--ash); font-size: 15px; margin-top: 24px; max-width: 46ch; }
+
+/* steps: a real sequence */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; counter-reset: s; margin: 0; padding: 0; list-style: none; }
+.steps li { position: relative; padding-top: 72px; }
+.steps li::before {
+  counter-increment: s; content: counter(s); position: absolute; top: 0; left: 0;
+  font: 400 44px/1 Minecraft, monospace; color: var(--sun);
+}
+.steps li:not(:last-child)::after { content: ""; position: absolute; top: 22px; left: 56px; right: -20px; height: 2px; background: repeating-linear-gradient(90deg, var(--line) 0 8px, transparent 8px 14px); }
+.steps h3 { margin: 0 0 6px; font-size: 21px; font-weight: 700; }
+.steps p { margin: 0; color: var(--ash); }
+
+/* faq */
+.faq { max-width: 760px; }
+details { border-top: 1px solid var(--line); }
+details:last-child { border-bottom: 1px solid var(--line); }
+summary { cursor: pointer; list-style: none; padding: 22px 0; font-weight: 700; font-size: 19px; display: flex; justify-content: space-between; gap: 20px; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "+"; font-family: Minecraft, monospace; color: var(--sun); font-size: 22px; transition: transform .2s; }
+details[open] summary::after { transform: rotate(45deg); }
+details p { margin: -6px 0 22px; color: var(--ash); max-width: 64ch; }
+
+/* sunset outro */
+.outro { text-align: center; padding: 140px 0 0; overflow: hidden; }
+.outro h2 { margin: 0 auto 14px; }
+.outro .sub { margin: 0 auto 36px; }
+.outro .cta { justify-content: center; }
+.set { position: relative; height: 240px; margin-top: 90px; }
+.set .disc { position: absolute; left: 50%; bottom: -150px; width: 300px; height: 300px; margin-left: -150px; border-radius: 50%; background: radial-gradient(circle, #FFE066, var(--sun) 55%, #FF9A1A); box-shadow: 0 0 120px 40px #FF7A1A55; }
+.set .sea { position: absolute; inset: auto 0 0; height: 90px; background: var(--night); }
+.set .sea i { position: absolute; height: 6px; background: var(--sun); border-radius: 0; animation: glint 4s ease-in-out infinite; }
+@keyframes glint { 0%,100% { opacity: .9; transform: translateX(0); } 50% { opacity: .35; transform: translateX(10px); } }
+
+footer { border-top: 1px solid var(--line); padding: 30px 0 40px; font-size: 14px; color: var(--ash); }
+footer .wrap { display: flex; justify-content: space-between; gap: 16px 32px; flex-wrap: wrap; }
+footer a { color: var(--ash); }
+
+@media (max-width: 860px) {
+  nav .links a:not(.btn) { display: none; }
+  .inside, .capes, .show-grid { grid-template-columns: 1fr; }
+  .show-grid { gap: 28px; }
+  .screen-wrap { order: -1; }
+  .tabs { grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+  .tabs span { display: none; }
+  .tabs button { padding: 12px 16px 14px; }
+  .tabs b { font-size: 16px; }
+  .stage { height: 360px; order: 2; }
+  .capes { gap: 0; }
+  .steps { grid-template-columns: 1fr; gap: 28px; }
+  .steps li { padding: 0 0 0 64px; }
+  .steps li::before { top: -4px; }
+  .steps li::after { display: none; }
+  section { padding: 88px 0; }
+  .hero .wrap { justify-content: flex-start; padding-top: 104px; padding-bottom: 46vh; }
+}
+@media (max-width: 480px) {
+  .cape-list { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .btn { width: 100%; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .rise { opacity: 1; transform: none; }
+  html { scroll-behavior: auto; }
+}
+</style>
+</head>
+<body>
+
+<nav id="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="assets/icon.png" alt="">Solar Client</a>
+    <div class="links">
+      <a href="#features">Features</a>
+      <a href="#inside">What's inside</a>
+      <a href="#capes">Capes</a>
+      <a href="#faq">FAQ</a>
+      <a class="btn btn-sun btn-sm js-download" href="#">Download</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <h1 class="rise">Faster Minecraft. Nothing that gets you banned.</h1>
+    <p class="lead rise">Solar Client is a free launcher with performance mods already installed, a clean HUD, zoom, and capes you unlock by playing.</p>
+    <div class="cta rise">
+      <a class="btn btn-sun js-download" href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
+        <span>Download for Windows<small class="js-version">Latest version, about 26 MB</small></span>
+      </a>
+      <a class="btn btn-ghost" href="https://discord.gg/E5XSaURdcv" rel="noopener">Join the Discord</a>
+    </div>
+    <div class="reqs rise"><span>Windows 10 or 11</span><span>Minecraft Java 1.21.11</span><span>Sign in with Microsoft</span></div>
+  </div>
+  <a class="scroll-hint" href="#inside" aria-label="Scroll to what's inside"><i></i></a>
+</header>
+
+<main>
+<section class="show" id="features">
+  <div class="wrap">
+    <h2>See it in game</h2>
+    <p class="sub">Real screenshots from Solar Client on Minecraft 1.21.11. Pick a feature, or let it play.</p>
+    <div class="show-grid">
+      <div class="tabs" role="tablist" aria-label="Features" id="tabs">
+        <button role="tab" type="button" data-shot="menu"><b>SolarConfig</b><span>Every mod's settings in one menu. Press Right Shift in game.</span><i></i></button>
+        <button role="tab" type="button" data-shot="hud"><b>HUD editor</b><span>Drag FPS, armor, keystrokes and more anywhere on screen.</span><i></i></button>
+        <button role="tab" type="button" data-shot="crosshair"><b>Custom crosshair</b><span>Shape, color, scale and blending, separate for every situation.</span><i></i></button>
+        <button role="tab" type="button" data-shot="themes"><b>Themes</b><span>Solar Client's yellow and black, or pick another look.</span><i></i></button>
+        <button role="tab" type="button" data-shot="cape"><b>Your cape in game</b><span>Other Solar Client players see the cape you earned.</span><i></i></button>
+      </div>
+      <div class="screen-wrap">
+        <div class="screen" id="screen">
+          <img id="shot" src="assets/shots/menu.jpg" alt="SolarConfig menu in game" width="854" height="480">
+          <div class="glare" aria-hidden="true"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="inside">
+  <div class="wrap">
+    <h2>Everything for a smoother game, set up for you</h2>
+    <p class="sub">Install once and press Play. The launcher keeps the mods updated, and you never touch a mods folder.</p>
+    <div class="inside">
+      <div class="row">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+        <div><h3>More FPS out of the box</h3><p>Sodium, Lithium, FerriteCore and other tested performance mods come preinstalled.</p></div>
+      </div>
+      <div class="row">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/><path d="m9 12 2 2 4-4"/></svg>
+        <div><h3>Legit by design</h3><p>No reach, no aim assist, no autoclicker. Only visual and performance mods that servers already allow.</p></div>
+      </div>
+      <div class="row">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="1"/><path d="M7 21h10M7 9h4M7 13h7"/></svg>
+        <div><h3>SolarConfig, one key away</h3><p>Press Right Shift in game to move your HUD, change the crosshair and set up zoom.</p></div>
+      </div>
+      <div class="row">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <div><h3>Solar Client, Fabric or Vanilla</h3><p>Pick a mode on the home screen. Need another version? Make a new instance in two clicks.</p></div>
+      </div>
+      <div class="row">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l-1 18-5-3-5 3z"/></svg>
+        <div><h3>Cosmetics everyone can see</h3><p>Capes, halos, auras and boot trails. Every Solar Client player on your server sees them, your cape on your elytra too.</p></div>
+      </div>
+      <div class="row">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .6 3.2 2.6 3.5 5.5"/></svg>
+        <div><h3>Bring your friends</h3><p>Share your invite code from the Referral tab. Invites unlock two exclusive capes.</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="marquee" aria-label="Preinstalled mods">
+    <div class="track">
+      <span><b>Sodium</b>rendering</span><span><b>Lithium</b>game logic</span><span><b>FerriteCore</b>memory</span>
+      <span><b>EntityCulling</b>hidden entities</span><span><b>ImmediatelyFast</b>text and UI</span>
+      <span><b>ModernFix</b>load times</span><span><b>Iris</b>shaders</span><span><b>C2ME</b>chunk loading</span>
+    </div>
+  </div>
+</section>
+
+<section class="capes-sec" id="capes">
+  <div class="wrap capes">
+    <div class="stage" id="stage">
+      <div class="cape3d" id="cape3d">
+        <div class="sway" id="sway">
+          <div class="edge l"></div><div class="edge r"></div>
+          <div class="face back" id="capeBack"></div>
+          <div class="face front" id="capeFront"></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <h2>Capes you earn by playing</h2>
+      <p class="sub" style="margin-bottom:36px">Unlock capes by hours played or by inviting friends. Playing also earns Solar coins for the Cosmetics Store: more capes, halos, auras and boot trails. Pick one to try it on.</p>
+      <p class="cape-name" id="capeName" aria-live="polite">Sunset</p>
+      <p class="cape-req" id="capeReq">Everyone gets this one</p>
+      <ul class="cape-list" id="capeList"></ul>
+      <p class="cape-note">Equip unlocked capes in the launcher's Wardrobe, store items in the Cosmetics Store.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Playing in three steps</h2>
+    <p class="sub">You need Minecraft: Java Edition. No copy yet? A free Microsoft account plays the official Minecraft Demo.</p>
+    <ol class="steps">
+      <li><h3>Download the installer</h3><p>Run SolarClient-Setup.exe. If Windows SmartScreen shows a warning, choose More info, then Run anyway.</p></li>
+      <li><h3>Sign in with Microsoft</h3><p>Use the same account you play Minecraft with, just like the official launcher.</p></li>
+      <li><h3>Press Play</h3><p>The first start downloads the game and mods. After that it opens straight into Minecraft.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap faq">
+    <h2>Questions</h2>
+    <details><summary>Is Solar Client free?</summary><p>Yes. The launcher and the in-game mod are free. Capes unlock by playing, and Cosmetics Store items cost Solar coins, which you earn by playing (10 per hour) and inviting friends (100 each).</p></details>
+    <details><summary>I don't own Minecraft. Can I try it?</summary><p>Yes, sign in with any Microsoft account and press Play Demo: Mojang's official free Minecraft Demo. For the full game, buy Minecraft: Java Edition at minecraft.net.</p></details>
+    <details><summary>Can I get banned for using it?</summary><p>Solar Client only has performance and visual mods: HUD, zoom, crosshair and capes. There's no aim assist, reach, autoclicker or anything like it. Those mods are allowed on most servers, but check a server's own rules to be sure.</p></details>
+    <details><summary>Does it work on Mac or Linux?</summary><p>Windows only for now. Linux and macOS versions are being worked on.</p></details>
+    <details><summary>Which Minecraft versions work?</summary><p>The Solar Client mode runs 1.21.11. Fabric and Vanilla use the latest release, and you can create instances for other versions.</p></details>
+    <details><summary>Who sees my cape and cosmetics?</summary><p>Every Solar Client player on the same server. Players without Solar Client see your normal Minecraft cape and no effects.</p></details>
+    <details><summary>Is it open source?</summary><p>Yes. The launcher is a modified version of OneClient by Polyfrost and is licensed under GPL-3.0, like the original.</p></details>
+  </div>
+</section>
+
+<section class="outro">
+  <div class="wrap">
+    <h2>Catch the next sunrise</h2>
+    <p class="sub">Download the launcher, sign in and press Play.</p>
+    <div class="cta">
+      <a class="btn btn-sun js-download" href="#">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
+        <span>Download for Windows<small class="js-version">Latest version, about 26 MB</small></span>
+      </a>
+    </div>
+  </div>
+  <div class="set" aria-hidden="true"><div class="disc"></div><div class="sea" id="sea"></div></div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© <span id="year">2026</span> Solar Client by LilReaper6. Not affiliated with Mojang or Microsoft.</span>
+    <a href="https://discord.gg/E5XSaURdcv" rel="noopener">Discord</a>
+  </div>
+</footer>
+
+<script>
+// Where the Download buttons point: the installer in the Supabase bucket the launcher's updater also uses.
+const DOWNLOAD_URL = "https://ovuqtzkvkpfdubvoejvx.supabase.co/storage/v1/object/public/rclient-updates/SolarClient-Setup.exe";
+document.querySelectorAll(".js-download").forEach(a => a.href = DOWNLOAD_URL);
+// show the version that is live for everyone (the same manifest older launchers update from)
+fetch("https://ovuqtzkvkpfdubvoejvx.supabase.co/storage/v1/object/public/rclient-updates/latest.json", { cache: "no-store" })
+  .then(r => r.ok ? r.json() : null)
+  .then(m => { if (m && m.version) document.querySelectorAll(".js-version").forEach(e => e.textContent = `Version ${m.version}, about 26 MB`); })
+  .catch(() => {});
+document.getElementById("year").textContent = new Date().getFullYear();
+
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const nav = document.getElementById("nav");
+addEventListener("scroll", () => nav.classList.toggle("solid", scrollY > 40), { passive: true });
+
+/* ---------- Hero: a pixel sunrise over blocky hills and a shimmering sea ---------- */
+(() => {
+  const cv = document.getElementById("sky"), g = cv.getContext("2d");
+  const PX = 5;                 // screen pixels per scene pixel
+  let W, H, hills, clouds, embers = [], start = performance.now();
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const mix = (c1, c2, t) => c1.map((v, i) => Math.round(lerp(v, c2[i], t)));
+  const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+  const ease = t => 1 - Math.pow(1 - t, 3);
+  // seeded random so the hills don't jump on resize
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+  function build() {
+    W = Math.ceil(innerWidth / PX); H = Math.ceil(cv.clientHeight / PX);
+    cv.width = W; cv.height = H;
+    seed = 7; hills = [];
+    for (let layer = 0; layer < 3; layer++) {
+      const cols = []; let h = 0.5;
+      for (let x = 0; x < W; x += 3 + layer) { h = Math.max(0, Math.min(1, h + (rnd() - .5) * .5)); cols.push([x, h]); }
+      hills.push(cols);
+    }
+    // on phones the text fills the upper sky, so clouds stay just above the hills
+    const narrow = innerWidth < 860, y0 = narrow ? .56 : .04, yr = narrow ? .1 : .33;
+    clouds = Array.from({ length: Math.max(3, W / 40 | 0) }, () => ({ x: rnd() * W, y: H * (y0 + rnd() * yr), w: 10 + rnd() * 22 | 0, s: .02 + rnd() * .04 }));
+  }
+
+  function frame(now) {
+    const t = reduce ? 1 : ease(Math.min(1, (now - start) / 2600));   // sunrise progress
+    const sc = Math.min(1, scrollY / innerHeight);                      // sun sinks as you scroll
+    const horizon = H * .72 | 0;
+
+    // sky in hard bands (pixel dithering look), brighter as the sun comes up
+    const top = mix([16, 8, 22], [42, 18, 46], t), low = mix([60, 20, 40], [255, 122, 26], t);
+    const bands = 14;
+    for (let i = 0; i < bands; i++) {
+      const k = i / (bands - 1);
+      g.fillStyle = rgb(mix(top, low, Math.pow(k, 1.8)));
+      g.fillRect(0, (horizon * i / bands) | 0, W, Math.ceil(horizon / bands) + 1);
+    }
+
+    // stars fade out
+    if (t < 1) { g.fillStyle = `rgba(255,243,196,${(1 - t) * .8})`; seed = 99; for (let i = 0; i < W / 3; i++) g.fillRect(rnd() * W | 0, rnd() * horizon * .7 | 0, 1, 1); }
+
+    // sun
+    const sx = W * (innerWidth < 860 ? .5 : .68) | 0;
+    const r = Math.max(14, Math.min(W, H) * .16 | 0);
+    const sy = (lerp(horizon + r * 1.2, horizon - r * .25, t) + sc * r * 1.4) | 0;
+    // rays: chunky wedges like the logo, slowly turning
+    const rot = reduce ? 0 : now / 22000;
+    g.fillStyle = `rgba(255,224,102,${.28 * t})`;
+    for (let i = 0; i < 12; i++) {
+      const a = rot + i * Math.PI / 6, a2 = a + .14, R = r * 3.2;
+      g.beginPath(); g.moveTo(sx, sy);
+      g.lineTo(sx + Math.cos(a) * R, sy + Math.sin(a) * R); g.lineTo(sx + Math.cos(a2) * R, sy + Math.sin(a2) * R);
+      g.fill();
+    }
+    // glow and disc
+    for (let k = 3; k >= 1; k--) { g.fillStyle = `rgba(255,170,40,${.12 * t})`; g.beginPath(); g.arc(sx, sy, r + k * 5, 0, 7); g.fill(); }
+    g.fillStyle = "#FFC400"; g.beginPath(); g.arc(sx, sy, r, 0, 7); g.fill();
+    g.fillStyle = "#FFE066"; g.beginPath(); g.arc(sx - r * .25, sy - r * .25, r * .55, 0, 7); g.fill();
+
+    // clouds drift
+    clouds.forEach(c => {
+      c.x = reduce ? c.x : (c.x + c.s) % (W + c.w);
+      g.fillStyle = rgb(mix([70, 30, 60], [255, 190, 120], t));
+      const x = (c.x - c.w) | 0, y = c.y | 0;
+      g.fillRect(x, y, c.w, 3); g.fillRect(x + 3, y - 2, c.w * .5 | 0, 2);
+    });
+
+    // blocky hills, three layers, far to near
+    const hillCol = [[mix([40, 14, 34], [120, 50, 40], t)], [mix([30, 10, 26], [70, 28, 34], t)], [[26, 15, 28]]];
+    hills.forEach((cols, li) => {
+      g.fillStyle = rgb(hillCol[li][0]);
+      const base = horizon - (2 - li) * 2, amp = [10, 7, 4][li] * (H / 120);
+      const par = sc * (li + 1) * 6;
+      cols.forEach(([x, h], i) => {
+        const w = (cols[i + 1] ? cols[i + 1][0] : W) - x;
+        const top = (base - h * amp + par) | 0;
+        g.fillRect(x, top, w, horizon - top + 1);
+      });
+    });
+
+    // sea with the sun's reflection streaks (like the logo)
+    g.fillStyle = "#1A0F1C"; g.fillRect(0, horizon, W, H - horizon);
+    seed = 3;
+    for (let row = horizon + 2; row < H; row += 3) {
+      const d = (row - horizon) / (H - horizon);
+      const half = r * (1.1 - d * .4) * t;
+      const wob = reduce ? 0 : Math.sin(now / 600 + row) * 2;
+      const len = half * (.5 + rnd() * .9);
+      g.fillStyle = `rgba(255,${196 - d * 60 | 0},0,${(.95 - d * .6) * t})`;
+      g.fillRect((sx - len + wob) | 0, row, (len * 2) | 0, 1);
+    }
+
+    // embers drifting up from the sun
+    if (!reduce && t > .3) {
+      if (embers.length < 40 && Math.random() < .5) embers.push({ x: sx + (Math.random() - .5) * r * 2, y: sy, vx: (Math.random() - .5) * .15, vy: -.12 - Math.random() * .25, life: 1 });
+      embers = embers.filter(e => (e.life -= .004) > 0 && e.y > 0);
+      embers.forEach(e => {
+        e.x += e.vx + Math.sin(now / 700 + e.y) * .05; e.y += e.vy;
+        g.fillStyle = `rgba(255,${180 + e.life * 60 | 0},60,${e.life * .9})`;
+        g.fillRect(e.x | 0, e.y | 0, 1, 1);
+      });
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  build(); addEventListener("resize", build);
+  requestAnimationFrame(frame);
+  // headline follows the sun up
+  setTimeout(() => document.querySelector(".hero").classList.add("up"), reduce ? 0 : 500);
+})();
+
+/* ---------- Features showcase: tabs auto-play, the screen straightens as it scrolls in ---------- */
+(() => {
+  const tabs = document.getElementById("tabs"), btns = [...tabs.querySelectorAll("button")],
+        shot = document.getElementById("shot"), screen = document.getElementById("screen");
+  const DUR = 6000; let cur = 0, timer = null, userPicked = false;
+  tabs.style.setProperty("--dur", DUR + "ms");
+  // preload so switching never flashes
+  btns.forEach(b => { const i = new Image(); i.src = `assets/shots/${b.dataset.shot}.jpg`; });
+  function show(i) {
+    cur = i;
+    btns.forEach((b, k) => { b.setAttribute("aria-selected", k === i); b.tabIndex = k === i ? 0 : -1; });
+    shot.src = `assets/shots/${btns[i].dataset.shot}.jpg`;
+    shot.alt = btns[i].querySelector("b").textContent + " in game";
+    shot.classList.remove("in"); void shot.offsetWidth; shot.classList.add("in");
+    // restart the progress bar
+    const bar = btns[i].querySelector("i"); bar.style.animation = "none"; void bar.offsetWidth; bar.style.animation = "";
+    clearTimeout(timer);
+    if (!userPicked && !reduce) timer = setTimeout(() => show((cur + 1) % btns.length), DUR);
+  }
+  tabs.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    userPicked = true; tabs.classList.add("paused"); show(btns.indexOf(b));
+  });
+  tabs.addEventListener("keydown", e => {
+    const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return;
+    e.preventDefault(); userPicked = true; tabs.classList.add("paused");
+    show((cur + d + btns.length) % btns.length); btns[cur].focus();
+  });
+  if (reduce) tabs.classList.add("paused");
+  // start auto-play only once the section is on screen
+  new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { show(0); o.disconnect(); } }, { threshold: .3 }).observe(screen);
+  btns.forEach((b, k) => b.setAttribute("aria-selected", k === 0));
+
+  if (!reduce) {
+    const tilt = () => {
+      const r = screen.getBoundingClientRect();
+      const p = Math.max(0, Math.min(1, (innerHeight - r.top) / (innerHeight * .75)));   // 0 = just entering, 1 = in view
+      screen.style.setProperty("--tilt", (22 * (1 - p)).toFixed(2) + "deg");
+      screen.style.setProperty("--turn", (-8 * (1 - p)).toFixed(2) + "deg");
+      screen.style.setProperty("--zoom", (.9 + .1 * p).toFixed(3));
+    };
+    addEventListener("scroll", tilt, { passive: true }); tilt();
+  } else screen.style.cssText = "--tilt:0deg;--turn:0deg;--zoom:1";
+})();
+
+/* ---------- Feature list: soft sun glow follows the pointer; mod strip loops ---------- */
+(() => {
+  const grid = document.querySelector(".inside");
+  grid.addEventListener("pointermove", e => {
+    const b = grid.getBoundingClientRect();
+    grid.style.setProperty("--mx", (e.clientX - b.left + 40) + "px");
+    grid.style.setProperty("--my", (e.clientY - b.top + 40) + "px");
+  });
+  const track = document.querySelector(".track");
+  track.innerHTML += track.innerHTML.replace(/<span>/g, '<span aria-hidden="true">');
+})();
+
+/* ---------- Capes: pick one, it swaps onto the 3D cape that follows your pointer ---------- */
+(() => {
+  // Same catalog as the server (Supabase edge function "rclient", CAPES).
+  const CAPES = [
+    ["classic", "Sunset", "Everyone gets this one"],
+    ["bronze", "Dawn", "Unlocks at 5 hours played"],
+    ["silver", "Moonlight", "Unlocks at 25 hours played"],
+    ["gold", "Solar Flare", "Unlocks at 50 hours played"],
+    ["reaper", "Eclipse", "Unlocks at 100 hours played"],
+    ["legend", "Supernova", "Unlocks at 250 hours played"],
+    ["recruiter", "Twin Suns", "Unlocks at 3 invited friends"],
+    ["ambassador", "Sun Crown", "Unlocks at 15 invited friends"],
+    // Cosmetics Store capes (Solar coins: 10 per hour played, 100 per invited friend)
+    ["aurora", "Aurora", "Cosmetics Store, 500 Solar coins"],
+    ["ember", "Ember", "Cosmetics Store, 400 Solar coins"],
+    ["ocean", "Ocean Tide", "Cosmetics Store, 400 Solar coins"],
+    ["nebula", "Nebula", "Cosmetics Store, 700 Solar coins"],
+    ["sakura", "Sakura", "Cosmetics Store, 600 Solar coins"],
+    ["obsidian", "Obsidian", "Cosmetics Store, 800 Solar coins"],
+  ];
+  const list = document.getElementById("capeList"), front = document.getElementById("capeFront"),
+        back = document.getElementById("capeBack"), sway = document.getElementById("sway"),
+        name = document.getElementById("capeName"), req = document.getElementById("capeReq");
+  list.innerHTML = CAPES.map(([id, n], i) =>
+    `<li><button type="button" data-i="${i}" aria-pressed="${i === 0}" aria-label="${n}"><img src="assets/capes/${id}.png" alt="" loading="lazy"></button></li>`).join("");
+  function pick(i) {
+    const [id, n, r] = CAPES[i];
+    front.style.backgroundImage = back.style.backgroundImage = `url(assets/capes/${id}.png)`;
+    name.textContent = n; req.textContent = r;
+    list.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.i == i));
+    const cape = document.getElementById("cape3d");
+    cape.classList.remove("swap"); void cape.offsetWidth; cape.classList.add("swap");
+  }
+  list.addEventListener("click", e => { const b = e.target.closest("button"); if (b) pick(+b.dataset.i); });
+  pick(3);
+
+  // tilt toward the pointer
+  const stage = document.getElementById("stage"), cape = document.getElementById("cape3d");
+  if (!reduce) {
+    stage.addEventListener("pointermove", e => {
+      const b = stage.getBoundingClientRect();
+      const x = (e.clientX - b.left) / b.width - .5, y = (e.clientY - b.top) / b.height - .5;
+      cape.style.transform = `rotateY(${x * 50}deg) rotateX(${-y * 20}deg)`;
+    });
+    stage.addEventListener("pointerleave", () => cape.style.transform = "");
+  }
+})();
+
+/* ---------- Outro: glints on the water under the setting sun ---------- */
+(() => {
+  const sea = document.getElementById("sea");
+  const rows = [[8, 46, 0], [22, 60, .6], [36, 38, 1.2], [50, 70, .3], [64, 30, 1.8]];
+  sea.innerHTML = rows.map(([top, w, d]) => `<i style="top:${top}px;left:calc(50% - ${w / 2}%);width:${w}%;animation-delay:${d}s;opacity:${1 - top / 90}"></i>`).join("");
+})();
+</script>
+</body>
+</html>

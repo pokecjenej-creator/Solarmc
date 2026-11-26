@@ -1,0 +1,14 @@
+{
+  "name": "Rclient Light",
+  "colors": {
+    "light": true,
+    "page": "#F6EDC8",
+    "page_elevated": "#FAF2D3",
+    "card": "#FDF6DD",
+    "component": "#FFF9E6",
+    "border": "#8A6D0040",
+    "text": "#141108",
+    "text_secondary": "#5E5435",
+    "accent": "#E0A800"
+  }
+}

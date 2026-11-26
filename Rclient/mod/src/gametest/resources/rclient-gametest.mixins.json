@@ -1,0 +1,8 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.rclient.gametest.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["NoFocusWindowMixin"],
+  "injectors": { "defaultRequire": 0 }
+}

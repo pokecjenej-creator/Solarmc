@@ -1,0 +1,211 @@
+//! Solar Client left sidebar: the main navigation, with a refresh and a collapse button.
+//! New pages are added by appending to `items()`.
+
+use freya::prelude::*;
+use freya::router::{RouterContext, use_route};
+
+use crate::Route;
+use crate::components::{Icon, IconType};
+use crate::theme::{self, colors, rounded, text_size};
+
+pub const SIDEBAR_WIDE_PX: f32 = 196.;
+pub const SIDEBAR_NARROW_PX: f32 = 64.;
+
+#[derive(Clone, Copy)]
+struct SidebarCollapsed(State<bool>);
+
+#[derive(Clone, Copy)]
+struct AdminFlag(State<bool>);
+
+pub fn use_sidebar_collapsed() -> State<bool> {
+    GlobalContexts::get()
+        .get_context_or_insert(|| SidebarCollapsed(State::create_global(false)))
+        .0
+}
+
+/// True once the server says the signed-in account is a Solar Client admin.
+pub fn use_is_admin() -> State<bool> {
+    GlobalContexts::get()
+        .get_context_or_insert(|| AdminFlag(State::create_global(false)))
+        .0
+}
+
+pub fn sidebar_width(collapsed: bool) -> f32 {
+    if collapsed { SIDEBAR_NARROW_PX } else { SIDEBAR_WIDE_PX }
+}
+
+struct Item {
+    icon: IconType,
+    label: &'static str,
+    target: Route,
+    active: bool,
+}
+
+fn items(route: &Route, admin: bool) -> Vec<Item> {
+    let mut list = vec![
+        Item { icon: IconType::Play, label: "Home", target: Route::Home {}, active: *route == Route::Home {} },
+        Item {
+            icon: IconType::LayersThree01,
+            label: "Versions",
+            target: Route::Clusters {},
+            active: matches!(route, Route::Clusters {})
+                || format!("{route:?}").starts_with("Cluster"),
+        },
+        Item { icon: IconType::Brush01, label: "Wardrobe", target: Route::Wardrobe {}, active: *route == Route::Wardrobe {} },
+        Item { icon: IconType::Colors, label: "Cosmetics Store", target: Route::CosmeticsStore {}, active: *route == Route::CosmeticsStore {} },
+        Item { icon: IconType::LineChartUp01, label: "Playtime", target: Route::Stats {}, active: *route == Route::Stats {} },
+        Item { icon: IconType::Users01, label: "Referral", target: Route::Referral {}, active: *route == Route::Referral {} },
+    ];
+    if admin {
+        list.push(Item { icon: IconType::Key01, label: "Admin", target: Route::Admin {}, active: *route == Route::Admin {} });
+    }
+    list.push(Item {
+        icon: IconType::Settings01,
+        label: "Settings",
+        target: Route::SettingsLauncher {},
+        active: format!("{route:?}").starts_with("Settings"),
+    });
+    list
+}
+
+#[derive(PartialEq)]
+pub struct Sidebar;
+
+impl Component for Sidebar {
+    fn render(&self) -> impl IntoElement {
+        let route = use_route::<Route>();
+        let mut collapsed = use_sidebar_collapsed();
+        let mut admin = use_is_admin();
+        let mut refreshing = use_state(|| false);
+
+        use_hook(move || {
+            spawn(async move {
+                if let Ok(summary) = crate::rclient_net::summary().await {
+                    admin.set(summary.is_admin);
+                }
+            });
+        });
+
+        let narrow = *collapsed.read();
+        let width = sidebar_width(narrow);
+
+        let mut nav = rect().vertical().width(Size::fill()).spacing(4.);
+        for item in items(&route, *admin.read()) {
+            nav = nav.child(SidebarButton {
+                icon: item.icon,
+                label: item.label,
+                target: item.target,
+                active: item.active,
+                narrow,
+            });
+        }
+
+        let bottom = rect()
+            .width(Size::fill())
+            .spacing(6.)
+            .cross_align(Alignment::Center)
+            .main_align(if narrow { Alignment::Center } else { Alignment::SpaceBetween })
+            .direction(if narrow { Direction::Vertical } else { Direction::Horizontal })
+            .child(round_button(
+                IconType::RefreshCw01,
+                "Refresh",
+                *refreshing.read(),
+                move || {
+                    let mut refreshing = refreshing;
+                    let mut admin = admin;
+                    refreshing.set(true);
+                    spawn(async move {
+                        crate::hooks::invalidate_cluster_queries().await;
+                        if let Ok(summary) = crate::rclient_net::summary().await {
+                            admin.set(summary.is_admin);
+                        }
+                        refreshing.set(false);
+                    });
+                },
+            ))
+            .child(round_button(
+                if narrow { IconType::ChevronsRight } else { IconType::ChevronsLeft },
+                if narrow { "Expand" } else { "Collapse" },
+                false,
+                move || {
+                    let mut collapsed = collapsed;
+                    let next = !*collapsed.peek();
+                    collapsed.set(next);
+                },
+            ));
+
+        rect()
+            .vertical()
+            .width(Size::px(width))
+            .height(Size::fill())
+            .position(Position::new_absolute().top(theme::NAVBAR_HEIGHT_PX).left(0.))
+            .layer(Layer::OverlayLevel(1))
+            .padding(Gaps::new(8., 10., 70. + 16., 10.))
+            .background(colors::with_alpha(colors::page_elevated(), 235))
+            .border(Border::new().width(BorderWidth { right: 1., ..Default::default() }).fill(colors::component_border()))
+            .child(rect().vertical().width(Size::fill()).height(Size::flex(1.0)).child(nav))
+            .child(bottom)
+    }
+}
+
+#[derive(PartialEq)]
+struct SidebarButton {
+    icon: IconType,
+    label: &'static str,
+    target: Route,
+    active: bool,
+    narrow: bool,
+}
+
+impl Component for SidebarButton {
+    fn render(&self) -> impl IntoElement {
+        let mut hovering = use_state(|| false);
+        let target = self.target.clone();
+        let fg = if self.active { colors::on_brand() } else { colors::fg_primary() };
+        let bg = if self.active {
+            colors::brand()
+        } else if *hovering.read() {
+            colors::component_bg_hover()
+        } else {
+            Color::TRANSPARENT
+        };
+
+        let mut row = rect()
+            .horizontal()
+            .width(Size::fill())
+            .height(Size::px(40.))
+            .padding(Gaps::new_symmetric(0., 12.))
+            .spacing(12.)
+            .cross_align(Alignment::Center)
+            .main_align(if self.narrow { Alignment::Center } else { Alignment::Start })
+            .corner_radius(rounded(10.))
+            .background(bg)
+            .on_pointer_enter(move |_| hovering.set(true))
+            .on_pointer_leave(move |_| hovering.set(false))
+            .on_press(move |_| {
+                let _ = RouterContext::get().push(target.clone());
+            })
+            .child(Icon::new(self.icon).size(18.).color(fg));
+        if !self.narrow {
+            row = row.child(
+                label()
+                    .text(self.label)
+                    .font_size(text_size(15.))
+                    .font_weight(if self.active { FontWeight::SEMI_BOLD } else { FontWeight::NORMAL })
+                    .color(fg),
+            );
+        }
+        row
+    }
+}
+
+fn round_button(icon: IconType, tooltip: &'static str, spinning: bool, on_press: impl Fn() + 'static) -> Element {
+    crate::components::Button::new()
+        .ghost()
+        .icon()
+        .tooltip(tooltip)
+        .enabled(!spinning)
+        .on_press(move |_| on_press())
+        .child(Icon::new(icon).size(18.).color(colors::fg_primary()))
+        .into_element()
+}

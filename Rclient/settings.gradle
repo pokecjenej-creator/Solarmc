@@ -1,0 +1,10 @@
+pluginManagement {
+    repositories {
+        maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+rootProject.name = 'Rclient'
+include 'launcher'
+// The mod is its own multi-version build in mod/ (Stonecutter): cd mod, then gradlew distAll

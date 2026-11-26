@@ -1,0 +1,27 @@
+# Solar Client: one repository for the launcher (OneClient fork), mod, server, website and release scripts.
+
+# build output and caches
+target/
+build/
+.gradle/
+.kotlin/
+.tools/
+run/
+devmods/
+node_modules/
+*.iml
+.idea/
+.vscode/
+
+# installers live on Supabase Storage, not in git
+Rclient/dist/
+*.exe
+*.AppImage
+*.msi
+
+# never commit release secrets (they live in %USERPROFILE%\.rclient-release)
+*.key
+*.password
+release.token
+.env
+.env.*

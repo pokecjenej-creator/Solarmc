@@ -1,0 +1,14 @@
+{
+  "name": "Rclient Dark",
+  "colors": {
+    "light": false,
+    "page": "#0A0907",
+    "page_elevated": "#110F0A",
+    "card": "#18150C",
+    "component": "#1E1A0E",
+    "border": "#FFC40024",
+    "text": "#FFF3C4",
+    "text_secondary": "#8F8664",
+    "accent": "#FFC400"
+  }
+}

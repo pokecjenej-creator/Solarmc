@@ -1,0 +1,403 @@
+package dev.rclient.cosmetic;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import dev.rclient.compat.Gfx;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.CubeDeformation;
+import net.minecraft.client.model.geom.builders.CubeListBuilder;
+import net.minecraft.client.model.geom.builders.LayerDefinition;
+import net.minecraft.client.model.geom.builders.MeshDefinition;
+import net.minecraft.resources.ResourceLocation;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Cosmetics Store hats, auras and boots as blocky cuboid models (Blockbench style: ModelPart cubes with box UV).
+ * Everything here is version independent; {@link CosmeticLayer} attaches it to the player model on each Minecraft
+ * version and supplies the {@link Out} that actually draws a part.
+ *
+ * <p>Units are model pixels (1/16 block), y grows downwards like in Blockbench. Hats are drawn from the head pivot
+ * (head top at y=-8), auras from the model root (neck at y=0, feet at y=24), boots from each leg pivot (foot at y=12).
+ * Each texture (textures/cosmetics/&lt;id&gt;.png, made by tools/gen_cosmetic_textures.py) is 64x64 with 8 swatches of
+ * 32x16; a cube's box UV points at one swatch. Purely visual: nothing here touches gameplay.
+ */
+public final class CosmeticModels {
+    private CosmeticModels() {}
+
+    /** Draws one model part with the current pose. glow = full bright (unaffected by world light). */
+    public interface Out {
+        void draw(PoseStack ps, ModelPart part, ResourceLocation tex, boolean glow, int argb);
+    }
+
+    private static final float PX = 1f / 16f;
+    private static final int WHITE = 0xFFFFFFFF;
+    private static final Map<String, ResourceLocation> TEXTURES = new HashMap<>();
+    private static Parts parts;
+
+    /** Draws the hat, aura and boots this player has equipped. root may be null (1.21.1 has no model root). */
+    public static void render(PoseStack ps, UUID uuid, float t, HumanoidModel<?> model, ModelPart root, Out out) {
+        String hat = CapeManager.hatFor(uuid);
+        String aura = CapeManager.auraFor(uuid);
+        String boots = CapeManager.bootsFor(uuid);
+        if (hat == null && aura == null && boots == null) return;
+        if (parts == null) parts = new Parts();
+
+        if (hat != null && model.head.visible) {
+            ps.pushPose();
+            if (root != null) root.translateAndRotate(ps);
+            model.head.translateAndRotate(ps);
+            hat(hat, ps, out, t);
+            ps.popPose();
+        }
+        if (aura != null) {
+            ps.pushPose();
+            if (root != null) root.translateAndRotate(ps);
+            aura(aura, ps, out, t);
+            ps.popPose();
+        }
+        if (boots != null) {
+            for (int i = 0; i < 2; i++) {
+                ModelPart leg = i == 0 ? model.rightLeg : model.leftLeg;
+                if (!leg.visible) continue;
+                ps.pushPose();
+                if (root != null) root.translateAndRotate(ps);
+                leg.translateAndRotate(ps);
+                boots(boots, ps, out, t, i);
+                ps.popPose();
+            }
+        }
+    }
+
+    private static ResourceLocation tex(String id) {
+        return TEXTURES.computeIfAbsent(id, k -> Gfx.id("rclient", "textures/cosmetics/" + k + ".png"));
+    }
+
+    // ---------------------------------------------------------------- hats
+
+    private static void hat(String id, PoseStack ps, Out out, float t) {
+        Parts p = parts;
+        ResourceLocation tex = tex(id);
+        switch (id) {
+            case "halo_sun" -> {
+                ps.translate(0, (-11.5f + (float) Math.sin(t * 0.08f) * 0.5f) * PX, 0);
+                ps.mulPose(Axis.XP.rotationDegrees(8));
+                ps.mulPose(Axis.YP.rotationDegrees(t * 2.5f));
+                out.draw(ps, p.sunHalo, tex, true, WHITE);
+            }
+            case "halo_frost" -> {
+                ps.translate(0, (-11.8f + (float) Math.sin(t * 0.07f + 1f) * 0.5f) * PX, 0);
+                ps.mulPose(Axis.XP.rotationDegrees(6));
+                ps.mulPose(Axis.YP.rotationDegrees(-t * 1.5f));
+                out.draw(ps, p.frostHalo, tex, true, WHITE);
+            }
+            case "crown_flame" -> {
+                out.draw(ps, p.flameCrown, tex, false, WHITE);
+                for (int side = 0; side < 4; side++) {
+                    for (int j = -1; j <= 1; j++) {
+                        float s = j == 0 ? 1.15f : 0.8f;
+                        float flick = 1f + 0.18f * (float) Math.sin(t * 0.45f + side * 1.7f + j * 2.3f);
+                        ps.pushPose();
+                        ps.mulPose(Axis.YP.rotationDegrees(side * 90));
+                        ps.translate(j * 3.2f * PX, -9.6f * PX, -4.8f * PX);
+                        ps.scale(s, s * flick, s);
+                        out.draw(ps, p.crownFlame, tex, true, WHITE);
+                        ps.popPose();
+                    }
+                }
+            }
+            case "crown_star" -> {
+                out.draw(ps, p.starCrown, tex, false, WHITE);
+                for (int side = 0; side < 4; side++) {
+                    float twinkle = 1f + 0.12f * (float) Math.sin(t * 0.3f + side * 1.57f);
+                    ps.pushPose();
+                    ps.mulPose(Axis.YP.rotationDegrees(side * 90));
+                    ps.translate(0, -12.6f * PX, -4.8f * PX);
+                    ps.scale(twinkle, twinkle, 1f);
+                    out.draw(ps, p.star, tex, true, WHITE);
+                    ps.popPose();
+                }
+            }
+            default -> {}
+        }
+    }
+
+    // ---------------------------------------------------------------- auras (models, no particles)
+
+    private static void aura(String id, PoseStack ps, Out out, float t) {
+        Parts p = parts;
+        ResourceLocation tex = tex(id);
+        switch (id) {
+            case "aura_sparks" -> {
+                for (int i = 0; i < 6; i++) {
+                    float y = 5f + (i % 3) * 6.5f + (float) Math.sin(t * 0.12f + i) * 1.5f;
+                    int alpha = 150 + (int) (105 * Math.abs(Math.sin(t * 0.6f + i * 1.3f)));
+                    ps.pushPose();
+                    ps.mulPose(Axis.YP.rotationDegrees(t * 3.5f + i * 60));
+                    ps.translate(0, y * PX, -12f * PX);
+                    ps.mulPose(Axis.YP.rotationDegrees(t * 12f + i * 30));
+                    ps.mulPose(Axis.ZP.rotationDegrees(20f + 12f * (float) Math.sin(t * 0.2f + i)));
+                    out.draw(ps, p.shard, tex, true, alpha << 24 | 0xFFFFFF);
+                    ps.popPose();
+                }
+            }
+            case "aura_enchant" -> {
+                ps.pushPose();
+                ps.translate(0, (22.8f + (float) Math.sin(t * 0.1f) * 0.4f) * PX, 0);
+                ps.mulPose(Axis.YP.rotationDegrees(t * 1.2f));
+                out.draw(ps, p.runeRingOuter, tex, true, WHITE);
+                ps.popPose();
+
+                ps.pushPose();
+                ps.translate(0, (11f + (float) Math.sin(t * 0.1f + 2f) * 0.6f) * PX, 0);
+                ps.mulPose(Axis.YP.rotationDegrees(-t * 1.8f));
+                out.draw(ps, p.runeRingInner, tex, true, 0xD8FFFFFF);
+                ps.popPose();
+
+                for (int i = 0; i < 3; i++) {
+                    ps.pushPose();
+                    ps.mulPose(Axis.YP.rotationDegrees(t * 2.4f + i * 120));
+                    ps.translate(0, (6f + (float) Math.sin(t * 0.15f + i * 2.1f) * 2f) * PX, -10f * PX);
+                    ps.mulPose(Axis.YP.rotationDegrees(t * 6f));
+                    ps.mulPose(Axis.XP.rotationDegrees(45));
+                    out.draw(ps, p.runeOrb, tex, true, WHITE);
+                    ps.popPose();
+                }
+            }
+            case "aura_cherry" -> {
+                for (int i = 0; i < 10; i++) {
+                    float phase = (t * 0.006f + i / 10f) % 1f;           // 0 = top, 1 = feet
+                    float y = 1f + phase * 22f;
+                    float r = 10f + 2f * (float) Math.sin(i * 1.7f + t * 0.05f);
+                    float fade = Math.min(1f, Math.min(phase * 6f, (1f - phase) * 6f));
+                    int alpha = (int) (235 * fade);
+                    if (alpha < 8) continue;
+                    ps.pushPose();
+                    ps.mulPose(Axis.YP.rotationDegrees(t * 2f + i * 36 + phase * 90));
+                    ps.translate(0, y * PX, -r * PX);
+                    ps.mulPose(Axis.XP.rotationDegrees(t * 4f + i * 40));
+                    ps.mulPose(Axis.ZP.rotationDegrees(t * 3f + i * 25));
+                    out.draw(ps, p.petal, tex, false, alpha << 24 | 0xFFFFFF);
+                    ps.popPose();
+                }
+            }
+            default -> {}
+        }
+    }
+
+    // ---------------------------------------------------------------- boots
+
+    private static void boots(String id, PoseStack ps, Out out, float t, int leg) {
+        Parts p = parts;
+        ResourceLocation tex = tex(id);
+        switch (id) {
+            case "boots_cloud" -> {
+                float puff = 1f + 0.035f * (float) Math.sin(t * 0.15f + leg * 1.6f);
+                ps.translate(0, 11f * PX, 0);
+                ps.scale(puff, puff, puff);
+                ps.translate(0, -11f * PX, 0);
+                out.draw(ps, p.cloudBoot, tex, false, WHITE);
+            }
+            case "boots_flame" -> {
+                out.draw(ps, p.flameBoot, tex, false, WHITE);
+                out.draw(ps, p.flameBootSole, tex, true, WHITE);
+                float[][] spots = {{-1.7f, -1.7f, 0.65f}, {1.7f, -1.7f, 0.65f}, {-1.7f, 1.7f, 0.75f}, {1.7f, 1.7f, 0.75f}, {0f, 2.1f, 0.95f}};
+                for (int i = 0; i < spots.length; i++) {
+                    float s = spots[i][2];
+                    float flick = 1f + 0.22f * (float) Math.sin(t * 0.5f + i * 1.9f + leg * 3.1f);
+                    ps.pushPose();
+                    ps.translate(spots[i][0] * PX, 8.9f * PX, spots[i][1] * PX);
+                    ps.scale(s, s * flick, s);
+                    out.draw(ps, p.bootFlame, tex, true, WHITE);
+                    ps.popPose();
+                }
+            }
+            case "boots_snow" -> {
+                out.draw(ps, p.snowBoot, tex, false, WHITE);
+                int alpha = 170 + (int) (85 * Math.abs(Math.sin(t * 0.08f + leg)));
+                out.draw(ps, p.snowCrystals, tex, true, alpha << 24 | 0xFFFFFF);
+            }
+            default -> {}
+        }
+    }
+
+    // ---------------------------------------------------------------- model definitions
+
+    /** Builds one model part out of cubes (one child per cube so each cube can have its own pivot/rotation). */
+    private static final class B {
+        private final MeshDefinition mesh = new MeshDefinition();
+        private int n;
+
+        B box(int swatch, float x, float y, float z, float w, float h, float d) {
+            return box(swatch, x, y, z, w, h, d, 0, 0, 0, 0, 0, 0);
+        }
+
+        /** Cube at (x,y,z) size (w,h,d) relative to a pivot at (px,py,pz), rotated (degrees) about that pivot. */
+        B box(int swatch, float x, float y, float z, float w, float h, float d,
+              float px, float py, float pz, float rx, float ry, float rz) {
+            mesh.getRoot().addOrReplaceChild("c" + n++,
+                    CubeListBuilder.create().texOffs((swatch % 2) * 32, (swatch / 2) * 16)
+                            .addBox(x, y, z, w, h, d, new CubeDeformation(0)),
+                    PartPose.offsetAndRotation(px, py, pz, rad(rx), rad(ry), rad(rz)));
+            return this;
+        }
+
+        /** Square frame (crown band) of 4 cubes: outer half-size, top y, height, wall thickness. */
+        B frame(int swatch, float half, float y, float h, float wall) {
+            box(swatch, -half, y, -half, half * 2, h, wall);
+            box(swatch, -half, y, half - wall, half * 2, h, wall);
+            box(swatch, -half, y, -half + wall, wall, h, half * 2 - wall * 2);
+            box(swatch, half - wall, y, -half + wall, wall, h, half * 2 - wall * 2);
+            return this;
+        }
+
+        /** Ring of n flat segments at a radius (octagon-like circle made of cubes). */
+        B ring(int swatch, int count, float radius, float y, float height, float width) {
+            float len = (float) (2 * radius * Math.tan(Math.PI / count)) + 0.1f;
+            for (int k = 0; k < count; k++) {
+                box(swatch, -len / 2, y - height / 2, -radius - width / 2, len, height, width, 0, 0, 0, 0, k * 360f / count, 0);
+            }
+            return this;
+        }
+
+        ModelPart bake() {
+            return LayerDefinition.create(mesh, 64, 64).bakeRoot();
+        }
+
+        private static float rad(float deg) {
+            return deg * (float) Math.PI / 180f;
+        }
+    }
+
+    /** A flame tongue with its pivot at the bottom (grows upwards). */
+    private static ModelPart flame(int base, int body, int tip) {
+        return new B()
+                .box(base, -0.9f, -1.2f, -0.5f, 1.8f, 1.2f, 1.0f)
+                .box(body, -0.7f, -2.8f, -0.4f, 1.4f, 1.8f, 0.8f)
+                .box(tip, -0.4f, -3.9f, -0.3f, 0.8f, 1.3f, 0.6f)
+                .bake();
+    }
+
+    private static final class Parts {
+        // hats
+        final ModelPart sunHalo;
+        final ModelPart frostHalo;
+        final ModelPart flameCrown;
+        final ModelPart crownFlame;
+        final ModelPart starCrown;
+        final ModelPart star;
+        // auras
+        final ModelPart shard;
+        final ModelPart runeRingOuter;
+        final ModelPart runeRingInner;
+        final ModelPart runeOrb;
+        final ModelPart petal;
+        // boots
+        final ModelPart cloudBoot;
+        final ModelPart flameBoot;
+        final ModelPart flameBootSole;
+        final ModelPart bootFlame;
+        final ModelPart snowBoot;
+        final ModelPart snowCrystals;
+
+        Parts() {
+            // Golden ring with 8 sun rays and 4 white-hot nodes.
+            B sun = new B().ring(0, 8, 5f, 0, 1f, 1f);
+            for (int k = 0; k < 8; k++) sun.box(1, -0.4f, -0.4f, -7.4f, 0.8f, 0.8f, 1.7f, 0, 0, 0, 0, k * 45 + 22.5f, 0);
+            for (int k = 0; k < 4; k++) sun.box(3, -0.65f, -0.65f, -5.65f, 1.3f, 1.3f, 1.3f, 0, 0, 0, 0, k * 90, 0);
+            sunHalo = sun.bake();
+
+            // Icy ring with icicles hanging below and crystals pointing up.
+            B frost = new B().ring(0, 8, 5f, 0, 1f, 1f);
+            for (int k = 0; k < 4; k++) {
+                frost.box(1, -0.4f, 0.4f, -5.4f, 0.8f, 2.4f, 0.8f, 0, 0, 0, 0, k * 90 + 45, 0);
+                frost.box(1, -0.3f, 0.4f, -5.3f, 0.6f, 1.3f, 0.6f, 0, 0, 0, 0, k * 90 + 22.5f, 0);
+                frost.box(2, -0.5f, -2.6f, -5.5f, 1f, 2.2f, 1f, 0, 0, 0, 0, k * 90, 0);
+                frost.box(1, -0.3f, -3.4f, -5.3f, 0.6f, 0.9f, 0.6f, 0, 0, 0, 0, k * 90, 0);
+            }
+            frostHalo = frost.bake();
+
+            // Crown band (dark gold) with gold rims and a ruby on every side; flames are drawn on top.
+            B fc = new B().frame(0, 5.2f, -9.5f, 2f, 0.8f).frame(1, 5.4f, -9.9f, 0.5f, 1.2f).frame(1, 5.4f, -7.9f, 0.5f, 1.2f);
+            for (int k = 0; k < 4; k++) fc.box(4, -0.8f, -9.2f, -5.7f, 1.6f, 1.4f, 0.6f, 0, 0, 0, 0, k * 90, 0);
+            flameCrown = fc.bake();
+            crownFlame = flame(5, 2, 3);
+
+            // Gold crown with posts, corner points and sapphires; a 4-point star sits on every post.
+            B sc = new B().frame(0, 5.2f, -9.5f, 2f, 0.8f).frame(1, 5.4f, -9.9f, 0.5f, 1.2f).frame(1, 5.4f, -7.9f, 0.5f, 1.2f);
+            for (int k = 0; k < 4; k++) {
+                sc.box(3, -0.7f, -9.1f, -5.7f, 1.4f, 1.2f, 0.6f, 0, 0, 0, 0, k * 90, 0);
+                sc.box(1, -0.4f, -11.4f, -5.2f, 0.8f, 1.6f, 0.8f, 0, 0, 0, 0, k * 90, 0);
+                sc.box(1, -0.5f, -11.6f, -5.3f, 1f, 1.8f, 1f, 0, 0, 0, 0, k * 90 + 45, 0);
+            }
+            starCrown = sc.bake();
+            star = new B()
+                    .box(2, -0.9f, -0.9f, -0.3f, 1.8f, 1.8f, 0.6f, 0, 0, 0, 0, 0, 45)
+                    .box(2, -0.3f, -2f, -0.25f, 0.6f, 4f, 0.5f)
+                    .box(2, -2f, -0.3f, -0.25f, 4f, 0.6f, 0.5f)
+                    .box(1, -0.35f, -0.35f, -0.4f, 0.7f, 0.7f, 0.8f)
+                    .bake();
+
+            // Electric shard: translucent crystal with a white-hot core and blue tips.
+            shard = new B()
+                    .box(0, -0.6f, -2f, -0.6f, 1.2f, 4f, 1.2f, 0, 0, 0, 0, 45, 0)
+                    .box(1, -0.25f, -1.6f, -0.25f, 0.5f, 3.2f, 0.5f, 0, 0, 0, 0, 45, 0)
+                    .box(2, -0.35f, -3f, -0.35f, 0.7f, 1f, 0.7f, 0, 0, 0, 0, 45, 0)
+                    .box(2, -0.35f, 2f, -0.35f, 0.7f, 1f, 0.7f, 0, 0, 0, 0, 45, 0)
+                    .bake();
+
+            // Two flat rings of rune tiles and small floating rune cubes.
+            B outer = new B();
+            for (int k = 0; k < 12; k++) outer.box(1, -1.9f, -0.2f, -12.8f, 3.8f, 0.4f, 1.6f, 0, 0, 0, 0, k * 30, 0);
+            for (int k = 0; k < 12; k++) outer.box(2, -0.3f, -0.3f, -13.9f, 0.6f, 0.6f, 0.6f, 0, 0, 0, 0, k * 30 + 15, 0);
+            runeRingOuter = outer.bake();
+            B inner = new B();
+            for (int k = 0; k < 8; k++) inner.box(1, -1.6f, -0.2f, -8.9f, 3.2f, 0.4f, 1.4f, 0, 0, 0, 0, k * 45, 0);
+            runeRingInner = inner.bake();
+            runeOrb = new B().box(1, -0.8f, -0.8f, -0.8f, 1.6f, 1.6f, 1.6f).box(0, -0.5f, -0.5f, -0.5f, 1f, 1f, 1f).bake();
+
+            // Cherry petal: flat, rounded with a light tip.
+            petal = new B()
+                    .box(0, -1.2f, -0.2f, -0.8f, 2.4f, 0.4f, 1.6f)
+                    .box(1, 1.2f, -0.2f, -0.5f, 1.0f, 0.4f, 1.0f)
+                    .box(2, -1.8f, -0.15f, -0.4f, 0.6f, 0.3f, 0.8f)
+                    .bake();
+
+            // Cloud boots: puffy blocks around the foot.
+            cloudBoot = new B()
+                    .box(0, -2.6f, 9.6f, -2.6f, 5.2f, 2.6f, 5.2f)
+                    .box(1, -3.4f, 10.2f, -1.6f, 1.4f, 1.8f, 3.2f)
+                    .box(1, 2.0f, 10.0f, -1.2f, 1.4f, 2.0f, 2.6f)
+                    .box(0, -1.8f, 10.6f, -3.5f, 3.6f, 1.6f, 1.4f)
+                    .box(1, -2.0f, 10.0f, 2.2f, 4.0f, 2.0f, 1.4f)
+                    .box(0, -1.4f, 9.0f, -3.0f, 2.2f, 1.2f, 1.2f)
+                    .box(2, -2.4f, 12.0f, -2.4f, 4.8f, 0.4f, 4.8f)
+                    .bake();
+
+            // Fire boots: charred boot, glowing ember sole, flames drawn at the ankle.
+            flameBoot = new B()
+                    .box(0, -2.5f, 8.8f, -2.5f, 5f, 2.9f, 5f)
+                    .box(0, -2.0f, 10.4f, -3.1f, 4f, 1.3f, 0.6f)
+                    .bake();
+            flameBootSole = new B().box(1, -2.6f, 11.6f, -3.2f, 5.2f, 0.6f, 5.8f).bake();
+            bootFlame = flame(1, 2, 3);
+
+            // Snow boots: white boot, fluffy cuff, ice sole and glowing ice crystals.
+            snowBoot = new B()
+                    .box(0, -2.5f, 9.0f, -2.5f, 5f, 2.6f, 5f)
+                    .box(3, -2.9f, 8.0f, -2.9f, 5.8f, 1.4f, 5.8f)
+                    .box(1, -2.6f, 11.6f, -3.2f, 5.2f, 0.5f, 5.8f)
+                    .box(2, -2.0f, 10.4f, -3.1f, 4f, 1.3f, 0.6f)
+                    .bake();
+            snowCrystals = new B()
+                    .box(4, -0.5f, -0.5f, -0.5f, 1f, 1f, 1f, 2.9f, 10.2f, 0f, 45, 0, 45)
+                    .box(4, -0.5f, -0.5f, -0.5f, 1f, 1f, 1f, -2.9f, 10.2f, 0f, 45, 0, 45)
+                    .box(4, -0.4f, -0.4f, -0.4f, 0.8f, 0.8f, 0.8f, 0f, 10.0f, 2.9f, 45, 0, 45)
+                    .bake();
+        }
+    }
+}
