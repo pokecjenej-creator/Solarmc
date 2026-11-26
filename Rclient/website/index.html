@@ -191,6 +191,39 @@ h2 { font-size: clamp(32px, 4.6vw, 56px); line-height: 1.02; font-weight: 800; l
 .steps h3 { margin: 0 0 6px; font-size: 21px; font-weight: 700; }
 .steps p { margin: 0; color: var(--ash); }
 
+/* benchmarks: Solar Client vs another client on the same PC */
+.bench-sec { background: linear-gradient(180deg, var(--night), #201019 50%, var(--night)); }
+.versus { display: flex; align-items: center; justify-content: center; gap: clamp(20px, 6vw, 72px); margin: 0 0 14px; }
+.versus .side { text-align: center; }
+.versus .logo { width: 104px; height: 104px; margin: 0 auto 14px; display: grid; place-items: center; }
+.versus .logo img { width: 100%; height: 100%; }
+.versus .logo.other { border-radius: 22px; background: var(--dusk); box-shadow: inset 0 0 0 2px #FFF3C426; font: 400 30px/1 Minecraft, monospace; color: var(--ash); }
+.versus .fps { font-size: clamp(28px, 3.6vw, 40px); font-weight: 800; letter-spacing: -.02em; }
+.versus .side.solar .fps { color: var(--sun); }
+.versus .who { color: var(--ash); font-size: 15px; }
+.versus .vs { font: 400 clamp(30px, 4vw, 44px)/1 Minecraft, monospace; color: var(--light); }
+.bench-note { text-align: center; color: var(--ash); font-size: 14px; margin: 0 0 48px; }
+.bench-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.bench { background: #2A162699; border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px 20px; }
+.bench h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; font-size: 17px; font-weight: 700; }
+.bench h3 img { width: 26px; height: 26px; border-radius: 50%; image-rendering: pixelated; }
+.bar { display: grid; grid-template-columns: 30px 1fr 72px; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 14px; }
+.bar .tag { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; background: var(--dusk); color: var(--ash); font: 400 12px/1 Minecraft, monospace; }
+.bar .tag img { width: 26px; height: 26px; }
+.bar .track-b { height: 10px; border-radius: 5px; background: #FFF3C414; overflow: hidden; }
+.bar .fill { height: 100%; width: 0; border-radius: 5px; background: #8A7A6A; transition: width 1.1s cubic-bezier(.2,.8,.2,1); }
+.bar.solar .fill { background: linear-gradient(90deg, var(--ember), var(--sun)); }
+.bar b { text-align: right; font-weight: 500; color: var(--ash); }
+.bar.solar b { color: var(--light); }
+.bench dl { margin: 16px 0 0; display: grid; gap: 4px; font-size: 14px; color: var(--ash); }
+.bench dl div { display: flex; gap: 8px; }
+.bench dt { width: 38px; color: #B3A57F99; }
+.bench dd { margin: 0; }
+.bench-empty { max-width: 640px; margin: 0 auto; text-align: center; background: #2A162699; border: 1px dashed #FFC40055; border-radius: 10px; padding: 30px 26px; }
+.bench-empty h3 { margin: 0 0 8px; font-size: 22px; }
+.bench-empty p { margin: 0 0 20px; color: var(--ash); }
+@media (max-width: 860px) { .bench-grid { grid-template-columns: 1fr; } .versus .logo { width: 76px; height: 76px; } }
+
 /* faq */
 .faq { max-width: 760px; }
 details { border-top: 1px solid var(--line); }
@@ -253,6 +286,7 @@ footer a { color: var(--ash); }
     <div class="links">
       <a href="#features">Features</a>
       <a href="#inside">What's inside</a>
+      <a href="#benchmarks">Benchmarks</a>
       <a href="#capes">Capes</a>
       <a href="#faq">FAQ</a>
       <a class="btn btn-sun btn-sm js-download" href="#">Download</a>
@@ -337,6 +371,14 @@ footer a { color: var(--ash); }
       <span><b>EntityCulling</b>hidden entities</span><span><b>ImmediatelyFast</b>text and UI</span>
       <span><b>ModernFix</b>load times</span><span><b>Iris</b>shaders</span><span><b>C2ME</b>chunk loading</span>
     </div>
+  </div>
+</section>
+
+<section class="bench-sec" id="benchmarks">
+  <div class="wrap">
+    <h2 style="margin-inline:auto;text-align:center">How many FPS you get</h2>
+    <p class="sub" style="margin-inline:auto;text-align:center">Players ran the same world on the same PC with Solar Client and another client. These are their results.</p>
+    <div id="benchBody"></div>
   </div>
 </section>
 
@@ -642,6 +684,55 @@ addEventListener("scroll", () => nav.classList.toggle("solid", scrollY > 40), { 
     stage.addEventListener("pointerleave", () => cape.style.transform = "");
   }
 })();
+
+/* ---------- Benchmarks: read from benchmarks.json next to this page ----------
+   Only real results, measured on the same PC, same world, same settings. Format:
+   { "date": "Nov 2026", "video": "https://youtube.com/...",            (video optional)
+     "entries": [ { "name": "Shiny", "avatar": "https://mc-heads.net/avatar/Shiny/32",  (avatar optional)
+                    "solar": 800, "other": "Fabric + Sodium", "otherFps": 530,
+                    "cpu": "AMD Ryzen 7 2700X", "gpu": "AMD Radeon RX 580", "ram": "32 GB" } ] }
+   With no entries, the section asks players to send their own results on Discord. */
+function renderBenchmarks(data) {
+  const body = document.getElementById("benchBody");
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const list = (data && Array.isArray(data.entries) ? data.entries : []).filter(e => e.solar > 0 && e.otherFps > 0);
+  if (!list.length) {
+    body.innerHTML = `<div class="bench-empty"><h3>Benchmarks are on the way</h3>
+      <p>Run the same world with Solar Client and the client you use now, on the same PC and settings, and post both FPS numbers with your CPU, GPU and RAM in our Discord. The best ones go up here.</p>
+      <a class="btn btn-sun btn-sm" href="https://discord.gg/E5XSaURdcv" rel="noopener">Send your benchmark</a></div>`;
+    return;
+  }
+  const initials = n => esc(String(n).replace(/[^A-Za-z0-9 +]/g, "").split(/[\s+]+/).filter(Boolean).map(w => w[0]).join("").slice(0, 2).toUpperCase() || "?");
+  const avg = k => Math.round(list.reduce((s, e) => s + e[k], 0) / list.length);
+  const others = [...new Set(list.map(e => e.other))];
+  const otherLabel = others.length === 1 ? others[0] : "other clients";
+  const note = [`Average of ${list.length} benchmark${list.length > 1 ? "s" : ""} sent by players`,
+    data.video ? `, featured in <a href="${esc(data.video)}" rel="noopener">this video</a>` : "",
+    data.date ? `. Measured in ${esc(data.date)}.` : "."].join("");
+  const bar = (cls, tag, fps, max) => `<div class="bar ${cls}"><span class="tag">${tag}</span>
+      <span class="track-b"><span class="fill" data-w="${(fps / max * 100).toFixed(1)}"></span></span><b>${fps} FPS</b></div>`;
+  body.innerHTML = `
+    <div class="versus">
+      <div class="side solar"><div class="logo"><img src="assets/logo.svg" alt=""></div><div class="fps">~${avg("solar")} FPS</div><div class="who">Solar Client</div></div>
+      <div class="vs">VS</div>
+      <div class="side"><div class="logo other">${initials(otherLabel)}</div><div class="fps">~${avg("otherFps")} FPS</div><div class="who">${esc(otherLabel)}</div></div>
+    </div>
+    <p class="bench-note">${note}</p>
+    <div class="bench-grid">${list.map(e => {
+      const max = Math.max(e.solar, e.otherFps) * 1.08;
+      const spec = [["CPU", e.cpu], ["GPU", e.gpu], ["RAM", e.ram]].filter(s => s[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
+      return `<article class="bench"><h3>${e.avatar ? `<img src="${esc(e.avatar)}" alt="" loading="lazy">` : ""}${esc(e.name)}</h3>
+        ${bar("solar", '<img src="assets/logo.svg" alt="Solar Client">', e.solar, max)}
+        ${bar("", `<span title="${esc(e.other)}">${initials(e.other)}</span>`, e.otherFps, max)}
+        <p style="margin:-4px 0 0 40px;font-size:13px;color:var(--ash)">vs ${esc(e.other)}</p>
+        ${spec ? `<dl>${spec}</dl>` : ""}</article>`;
+    }).join("")}</div>`;
+  // bars grow when the section scrolls into view
+  const grow = () => body.querySelectorAll(".fill").forEach(f => f.style.width = f.dataset.w + "%");
+  if (reduce) grow();
+  else new IntersectionObserver((es, o) => { if (es.some(x => x.isIntersecting)) { grow(); o.disconnect(); } }, { threshold: .2 }).observe(body);
+}
+fetch("benchmarks.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null).then(renderBenchmarks);
 
 /* ---------- Outro: glints on the water under the setting sun ---------- */
 (() => {
