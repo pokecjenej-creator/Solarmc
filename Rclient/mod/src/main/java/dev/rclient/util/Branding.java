@@ -10,8 +10,10 @@ import net.minecraft.resources.ResourceLocation;
 public final class Branding {
     private Branding() {}
 
-    //? if >=1.21.9
-    /*private static java.util.concurrent.CompletableFuture<java.util.Optional<net.minecraft.world.entity.player.PlayerSkin>> lookup;*/
+    //? if >=1.21.9 {
+    /*private static java.util.concurrent.CompletableFuture<java.util.Optional<net.minecraft.world.entity.player.PlayerSkin>> lookup;
+    private static java.util.UUID lookupFor;
+    *///?}
 
     /** The account name of whoever is playing (not hard-coded). */
     public static String playerName() {
@@ -23,7 +25,12 @@ public final class Branding {
         Minecraft mc = Minecraft.getInstance();
         var profile = mc.getGameProfile();
         //? if >=1.21.9 {
-        /*if (lookup == null) lookup = mc.getSkinManager().get(profile);
+        /*// re-fetch after an in-game account switch
+        java.util.UUID id = mc.getUser().getProfileId();
+        if (lookup == null || !id.equals(lookupFor)) {
+            lookup = mc.getSkinManager().get(profile);
+            lookupFor = id;
+        }
         var loaded = lookup.getNow(java.util.Optional.empty());
         var skin = loaded.orElseGet(() -> DefaultPlayerSkin.get(profile));
         return skin.body().texturePath();
