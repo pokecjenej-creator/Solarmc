@@ -7,8 +7,10 @@
 <meta name="description" content="Solar Client is a free Minecraft launcher: performance mods preinstalled, a clean HUD, zoom, and capes, halos and auras you earn by playing. No cheats.">
 <meta property="og:title" content="Solar Client">
 <meta property="og:description" content="A free Minecraft launcher with performance mods preinstalled and cosmetics you earn by playing. No cheats.">
-<meta property="og:image" content="assets/icon.png">
+<meta property="og:image" content="https://solarmc.fun/assets/icon.png">
+<meta property="og:url" content="https://solarmc.fun/">
 <meta property="og:type" content="website">
+<link rel="canonical" href="https://solarmc.fun/">
 <meta name="theme-color" content="#1A0F1C">
 <link rel="icon" href="assets/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -233,6 +235,7 @@ summary::-webkit-details-marker { display: none; }
 summary::after { content: "+"; font-family: Minecraft, monospace; color: var(--sun); font-size: 22px; transition: transform .2s; }
 details[open] summary::after { transform: rotate(45deg); }
 details p { margin: -6px 0 22px; color: var(--ash); max-width: 64ch; }
+details p a { color: var(--sun); }
 
 /* sunset outro */
 .outro { text-align: center; padding: 140px 0 0; overflow: hidden; }
@@ -425,7 +428,8 @@ footer a { color: var(--ash); }
     <details><summary>Does it work on Mac or Linux?</summary><p>Windows only for now. Linux and macOS versions are being worked on.</p></details>
     <details><summary>Which Minecraft versions work?</summary><p>The Solar Client mode runs 1.21.11. Fabric and Vanilla use the latest release, and you can create instances for other versions.</p></details>
     <details><summary>Who sees my cape and cosmetics?</summary><p>Every Solar Client player on the same server. Players without Solar Client see your normal Minecraft cape and no effects.</p></details>
-    <details><summary>Is it open source?</summary><p>Yes. The launcher is a modified version of OneClient by Polyfrost and is licensed under GPL-3.0, like the original.</p></details>
+    <details><summary>Is it open source?</summary><p>Yes. The launcher is a modified version of OneClient by Polyfrost and is licensed under GPL-3.0, like the original. The source code is on <a href="https://github.com/pokecjenej-creator/Solarmc" rel="noopener">GitHub</a>.</p></details>
+    <details><summary>What data does Solar Client collect?</summary><p>Only what capes and the store need: your Minecraft name and ID, playtime, invites, coins and cosmetics. No passwords, no ads, no crash reports, nothing sold. Details are in the <a href="privacy.html">Privacy Policy</a>.</p></details>
   </div>
 </section>
 
@@ -447,7 +451,7 @@ footer a { color: var(--ash); }
 <footer>
   <div class="wrap">
     <span>© <span id="year">2026</span> Solar Client by LilReaper6. Not affiliated with Mojang or Microsoft.</span>
-    <a href="https://discord.gg/E5XSaURdcv" rel="noopener">Discord</a>
+    <span class="foot-links"><a href="privacy.html">Privacy Policy</a> · <a href="https://github.com/pokecjenej-creator/Solarmc" rel="noopener">GitHub</a> · <a href="https://discord.gg/E5XSaURdcv" rel="noopener">Discord</a></span>
   </div>
 </footer>
 
