@@ -1,0 +1,75 @@
+package dev.rclient.solar;
+
+import com.google.gson.JsonObject;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+
+/**
+ * Solar Client server calls used by the in-game menu (news, wardrobe). Authenticated actions send the game's
+ * Minecraft access token in X-MC-Token, exactly like the launcher; the token goes nowhere else and is never logged.
+ * All calls are asynchronous; callers apply results on the client thread.
+ */
+public final class SolarApi {
+    private SolarApi() {}
+
+    static final String ENDPOINT = "https://ovuqtzkvkpfdubvoejvx.supabase.co/functions/v1/rclient";
+    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+
+    /** A failed call; the message is meant for the player. */
+    public static final class Error extends RuntimeException {
+        public Error(String message) { super(message); }
+    }
+
+    public static CompletableFuture<List<Json.NewsItem>> news() {
+        return call("news", null, null).thenApply(Json::parseNews);
+    }
+
+    public static CompletableFuture<Json.Wardrobe> wardrobe(String mcToken) {
+        CompletableFuture<String> store = call("store", mcToken, null);
+        CompletableFuture<String> cosmetics = call("cosmetics", mcToken, null);
+        return store.thenCombine(cosmetics, Json::parseWardrobe);
+    }
+
+    /** Equips itemId ("none" to unequip) in slot cape/hat/aura/boots, then returns the fresh wardrobe. */
+    public static CompletableFuture<Json.Wardrobe> equip(String mcToken, String slot, String itemId) {
+        JsonObject extra = new JsonObject();
+        extra.addProperty("slot", slot);
+        extra.addProperty("item", itemId);
+        return call("equip_item", mcToken, extra).thenCompose(ignored -> wardrobe(mcToken));
+    }
+
+    private static CompletableFuture<String> call(String action, String mcToken, JsonObject extra) {
+        JsonObject body = extra == null ? new JsonObject() : extra.deepCopy();
+        body.addProperty("action", action);
+        HttpRequest.Builder req = HttpRequest.newBuilder(URI.create(ENDPOINT))
+                .timeout(Duration.ofSeconds(15))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString()));
+        if (mcToken != null) req.header("X-MC-Token", mcToken);
+        return HTTP.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString())
+                .handle((res, err) -> {
+                    if (err != null) throw new Error("Can't reach the Solar Client server.");
+                    return handle(res.statusCode(), res.body());
+                });
+    }
+
+    /** Returns the body of a successful reply, or throws {@link Error} with the server's message. */
+    static String handle(int status, String body) {
+        if (status >= 200 && status < 300) return body;
+        String message = Json.error(body);
+        throw new Error(message != null ? message : "The Solar Client server sent an unexpected answer.");
+    }
+
+    /** The player-facing message of a failed future. */
+    public static String message(Throwable t) {
+        Throwable c = t instanceof CompletionException && t.getCause() != null ? t.getCause() : t;
+        return c instanceof Error ? c.getMessage() : "Something went wrong.";
+    }
+}

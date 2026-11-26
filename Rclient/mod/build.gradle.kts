@@ -43,6 +43,16 @@ tasks.processResources {
     filesMatching("fabric.mod.json") { expand(props) }
 }
 
+// Unit tests (plain Java, no Minecraft classes): gradlew :1.21.4:test
+dependencies {
+    testImplementation("org.junit.jupiter:junit-jupiter:5.11.3")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.11.3")
+}
+sourceSets.named("test") {
+    java.setSrcDirs(listOf(rootProject.file("src/test/java")))
+}
+tasks.withType<Test>().configureEach { useJUnitPlatform() }
+
 // Dev-only client game test (src/gametest, not shipped): gradlew :<node>:runClientGameTest
 fabricApi {
     configureTests {
