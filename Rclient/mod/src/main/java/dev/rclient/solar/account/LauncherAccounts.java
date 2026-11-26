@@ -80,8 +80,10 @@ public final class LauncherAccounts {
             if (Files.isRegularFile(p)) return Optional.of(p);
         }
         for (Path base : appDataDirs()) {
-            Path p = base.resolve("com.solara.v3").resolve("auth.json");
-            if (Files.isRegularFile(p)) return Optional.of(p);
+            for (Path p : List.of(base.resolve("LilReaper6").resolve("Rclient").resolve("auth.json"),
+                    base.resolve("com.solara.v3").resolve("auth.json"))) {
+                if (Files.isRegularFile(p)) return Optional.of(p);
+            }
         }
         for (Path base : appDataDirs()) {
             if (!Files.isDirectory(base)) continue;
