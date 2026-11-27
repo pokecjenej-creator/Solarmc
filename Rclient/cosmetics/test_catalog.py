@@ -53,6 +53,12 @@ class CatalogTest(unittest.TestCase):
     def test_validate_reports_nothing(self):
         self.assertEqual(catalog.validate(self.items), [])
 
+    def test_server_catalog_matches(self):
+        ts = (HERE.parent / "server" / "rclient" / "catalog.ts").read_text(encoding="utf-8")
+        for i in self.items:
+            self.assertEqual(ts.count('"id": "%s"' % i["id"]), 1, i["id"])
+        self.assertEqual(ts, catalog.server_ts(self.items), "catalog.ts is stale: run python catalog.py server")
+
 
 if __name__ == "__main__":
     unittest.main()

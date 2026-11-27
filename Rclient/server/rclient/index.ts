@@ -6,6 +6,7 @@
 // Admin actions (admin_*): only for accounts in rclient.admins.
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { NEW_ITEMS } from "./catalog.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
@@ -32,9 +33,11 @@ const CAPES = [
 // (coin_bonus) - coins_spent. Earned coins are derived from playtime, so they can't be double counted.
 const COINS_PER_HOUR = 10;
 const COINS_PER_INVITE = 100;
-const SLOTS = ["cape", "hat", "aura", "boots"] as const;
-type Slot = (typeof SLOTS)[number];
-type Item = { id: string; slot: Slot; name: string; price: number; description: string; event?: string };
+// back = wings and backpacks (hide the cape), face = masks/glasses, pet = a companion, emote = owned, never equipped
+const SLOTS = ["cape", "hat", "aura", "boots", "back", "face", "pet", "emote"] as const;
+const EQUIP_SLOTS = ["cape", "hat", "aura", "boots", "back", "face", "pet"];
+export type Slot = (typeof SLOTS)[number];
+export type Item = { id: string; slot: Slot; name: string; price: number; description: string; event?: string };
 const STORE: Item[] = [
   { id: "aurora", slot: "cape", name: "Aurora", price: 500, description: "Northern lights in green and violet." },
   { id: "ember", slot: "cape", name: "Ember", price: 400, description: "Glowing coals on black." },
@@ -91,6 +94,8 @@ const STORE: Item[] = [
   { id: "boots_ninja", slot: "boots", name: "Ninja Tabi", price: 300, description: "Black split-toe boots with a red ribbon." },
   { id: "boots_crystal", slot: "boots", name: "Crystal Boots", price: 600, description: "Amethyst boots with glowing crystals." },
   { id: "boots_bunny", slot: "boots", name: "Bunny Slippers", price: 350, description: "Fluffy slippers with little ears." },
+  // 1.0.22: 200 more, generated from Rclient/cosmetics/catalog.json
+  ...NEW_ITEMS,
 ];
 
 // ---------------- player tags (shown after the name in the in-game tab list) ----------------
@@ -386,13 +391,13 @@ async function equip(uuid: string, id: string) {
 }
 
 async function lookup(raw: unknown) {
-  const empty = { capes: {}, tags: {}, tagColors: {}, hats: {}, auras: {}, boots: {}, solar: [] as string[] };
+  const empty = { capes: {}, tags: {}, tagColors: {}, hats: {}, auras: {}, boots: {}, backs: {}, faces: {}, pets: {}, solar: [] as string[] };
   if (!Array.isArray(raw)) return empty;
   const uuids = [...new Set(raw.slice(0, 200).map((u) => String(u).replace(/-/g, "").toLowerCase()))]
     .filter((u) => /^[0-9a-f]{32}$/.test(u));
   if (uuids.length === 0) return empty;
   const rows = await sql`
-    select uuid, equipped_cape, equipped_hat, equipped_aura, equipped_boots, tags
+    select uuid, equipped_cape, equipped_hat, equipped_aura, equipped_boots, equipped_back, equipped_face, equipped_pet, tags
     from rclient.players where uuid = any(${uuids})`;
   const pick = (col: string) =>
     Object.fromEntries(rows.filter((r) => r[col] && r[col] !== "none").map((r) => [r.uuid, r[col]]));
@@ -404,6 +409,9 @@ async function lookup(raw: unknown) {
     hats: pick("equipped_hat"),
     auras: pick("equipped_aura"),
     boots: pick("equipped_boots"),
+    backs: pick("equipped_back"),
+    faces: pick("equipped_face"),
+    pets: pick("equipped_pet"),
     // everyone among them who uses Solar Client (shown with the Solar logo in the tab list and name tags)
     solar: rows.map((r) => r.uuid),
   };
@@ -425,7 +433,8 @@ async function balance(uuid: string) {
 }
 
 async function store(uuid: string) {
-  const [p] = await sql`select equipped_cape, equipped_hat, equipped_aura, equipped_boots from rclient.players where uuid = ${uuid}`;
+  const [p] = await sql`select equipped_cape, equipped_hat, equipped_aura, equipped_boots, equipped_back, equipped_face, equipped_pet
+                        from rclient.players where uuid = ${uuid}`;
   const owned = new Set((await sql`select item_id from rclient.owned_items where uuid = ${uuid}`).map((r) => r.item_id as string));
   const b = await balance(uuid);
   const unlocked = (await eventState()).ids;
@@ -433,7 +442,10 @@ async function store(uuid: string) {
     coins: b.coins,
     coinsPerHour: COINS_PER_HOUR,
     coinsPerInvite: COINS_PER_INVITE,
-    equipped: { cape: p.equipped_cape, hat: p.equipped_hat, aura: p.equipped_aura, boots: p.equipped_boots },
+    equipped: {
+      cape: p.equipped_cape, hat: p.equipped_hat, aura: p.equipped_aura, boots: p.equipped_boots,
+      back: p.equipped_back ?? "none", face: p.equipped_face ?? "none", pet: p.equipped_pet ?? "none",
+    },
     // event items appear once the community unlocked them, free for everyone
     items: [...STORE.map((i) => ({ ...i, owned: owned.has(i.id) })),
       ...EVENT_ITEMS.filter((i) => unlocked.has(i.id)).map((i) => ({ ...i, owned: true }))],
@@ -465,7 +477,8 @@ async function buy(uuid: string, id: string) {
 
 async function equipItem(uuid: string, slot: unknown, id: unknown) {
   const s = String(slot ?? "") as Slot;
-  if (!SLOTS.includes(s)) throw new UserError("Unknown slot.");
+  if (s === "emote") throw new UserError("Emotes are played in game, not equipped.");
+  if (!EQUIP_SLOTS.includes(s)) throw new UserError("Unknown slot.");
   const item = String(id ?? "none");
   if (s === "cape") {
     const r = await equip(uuid, item);
@@ -479,7 +492,45 @@ async function equipItem(uuid: string, slot: unknown, id: unknown) {
   if (s === "hat") await sql`update rclient.players set equipped_hat = ${item} where uuid = ${uuid}`;
   if (s === "aura") await sql`update rclient.players set equipped_aura = ${item} where uuid = ${uuid}`;
   if (s === "boots") await sql`update rclient.players set equipped_boots = ${item} where uuid = ${uuid}`;
+  if (s === "back") await sql`update rclient.players set equipped_back = ${item} where uuid = ${uuid}`;
+  if (s === "face") await sql`update rclient.players set equipped_face = ${item} where uuid = ${uuid}`;
+  if (s === "pet") await sql`update rclient.players set equipped_pet = ${item} where uuid = ${uuid}`;
   return store(uuid);
+}
+
+// ---------------- emotes shared with Solar players on the same game server ----------------
+// The mod sends a SHA-256 of the server address (never the address); others on that server poll "emotes" every
+// 1.5 s while a Solar player is in view and play what started in the last 10 s.
+const EMOTE_MAX_AGE_S = 10;
+const SERVER_HASH = /^[0-9a-f]{64}$/;
+
+async function emote(uuid: string, body: any) {
+  const id = String(body.emote ?? "");
+  const server = String(body.server ?? "");
+  if (!SERVER_HASH.test(server)) throw new UserError("Bad server.");
+  if (!STORE.some((i) => i.id === id && i.slot === "emote")) throw new UserError("Unknown emote.");
+  if (!(await owns(uuid, id))) throw new UserError("Get this emote in the Cosmetics Store first.");
+  const [recent] = await sql`select 1 as hit from rclient.recent_emotes
+                             where uuid = ${uuid} and started_at > now() - interval '2 seconds' limit 1`;
+  if (recent) return { ok: true, throttled: true };
+  await sql`insert into rclient.recent_emotes (uuid, emote, server) values (${uuid}, ${id}, ${server})`;
+  // keep the table tiny
+  await sql`delete from rclient.recent_emotes where started_at < now() - interval '1 minute'`;
+  return { ok: true };
+}
+
+async function emotes(body: any) {
+  const server = String(body.server ?? "");
+  if (!SERVER_HASH.test(server)) return { now: new Date().toISOString(), emotes: [] };
+  const [t] = await sql`select now() as now`;
+  const rows = await sql`
+    select uuid, emote, started_at from rclient.recent_emotes
+    where server = ${server} and started_at > now() - make_interval(secs => ${EMOTE_MAX_AGE_S})
+    order by started_at desc limit 50`;
+  return {
+    now: new Date(t.now).toISOString(),
+    emotes: rows.map((r) => ({ uuid: r.uuid, emote: r.emote, startedAt: new Date(r.started_at).toISOString() })),
+  };
 }
 
 async function news() {
@@ -884,6 +935,7 @@ Deno.serve(async (req) => {
     if (body.action === "news") return json(await news());
     if (body.action === "announcements_active") return json(await activeAnnouncements());
     if (body.action === "featured") return json(await featured());
+    if (body.action === "emotes") return json(await emotes(body));
     if (body.action === "event") {
       // public; with a valid token it also returns your own hours
       const t = req.headers.get("X-MC-Token") ?? "";
@@ -912,6 +964,7 @@ Deno.serve(async (req) => {
       }
       case "heartbeat": return json(await heartbeat(profile.uuid));
       case "server_ping": return json(await serverPing(profile.uuid, body.server));
+      case "emote": return json(await emote(profile.uuid, body));
       case "cosmetics": return json(await cosmetics(profile.uuid));
       case "store": return json(await store(profile.uuid));
       case "buy": return json(await buy(profile.uuid, String(body.item ?? "")));
