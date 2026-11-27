@@ -1,5 +1,10 @@
 # Solar Client changelog
 
+## 1.0.19 (2026-11-27)
+
+### New
+- Event launch switch, event coin rewards, update news with banner, animated capes.
+
 ## 1.0.18 (2026-11-27)
 
 ### New
