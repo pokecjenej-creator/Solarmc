@@ -111,7 +111,8 @@ of 250-1300 coins; emotes 200-600).
 ### Server, launcher, website
 
 - `rclient` function: new slots in `SLOTS`, new `equipped_back`, `equipped_face`, `equipped_pet` columns, the
-  200 items in `STORE`, `lookup` returns the new slots, new `emote` action. Emotes are owned items with
+  200 items in `STORE`, `lookup` returns the new slots, new `emote` and public `emotes` actions and the
+  `rclient.recent_emotes` table. Emotes are owned items with
   slot `emote` and can't be equipped.
 - Launcher store: tabs for the new slots (Wings & Backpacks, Pets, Face, Emotes), 3D icons for all new items,
   the store grid handles ~250 items (search box and slot tabs).
