@@ -17,12 +17,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Wardrobe: equip your cape, hat, aura and boots without leaving the game (buying stays in the launcher). Hovering an
+ * Wardrobe: equip your cape, hat, aura, boots, wings, pet and face item, and play emotes, without leaving the game (buying stays in the launcher). Hovering an
  * item previews it on your player: live 3D in a world, a flat skin view on the title screen.
  */
 public class WardrobeScreen extends Screen {
-    private static final String[] SLOTS = {"cape", "hat", "aura", "boots"};
-    private static final String[] SLOT_NAMES = {"Cape", "Hat", "Aura", "Boots"};
+    private static final String[] SLOTS = {"cape", "hat", "aura", "boots", "back", "pet", "face", "emote"};
+    private static final String[] SLOT_NAMES = {"Cape", "Hat", "Aura", "Boots", "Wings", "Pet", "Face", "Emotes"};
+    private static final int TABS_PER_ROW = 4;
     private static final int PANEL_W = 360;
 
     /** One choice in the current slot. */
@@ -80,11 +81,12 @@ public class WardrobeScreen extends Screen {
             return;
         }
         if (wardrobe == null) return;
-        int tw = (PANEL_W - 130 - 3 * 4) / 4;
+        int tw = (PANEL_W - 130 - 3 * 4) / TABS_PER_ROW;
         for (int i = 0; i < SLOTS.length; i++) {
             int t = i;
             String label = (i == tab ? "» " : "") + SLOT_NAMES[i];
-            addRenderableWidget(new SolarButton(gridX + i * (tw + 4), 40, tw, 18, Component.literal(label), () -> {
+            int tx = gridX + (i % TABS_PER_ROW) * (tw + 4), ty = 40 + (i / TABS_PER_ROW) * 20;
+            addRenderableWidget(new SolarButton(tx, ty, tw, 18, Component.literal(label), () -> {
                 tab = t;
                 CapeManager.clearPreview();
                 rebuildWidgets();
@@ -92,11 +94,12 @@ public class WardrobeScreen extends Screen {
         }
         String slot = SLOTS[tab];
         String equipped = wardrobe.equipped().getOrDefault(slot, "none");
-        int y = 64, colW = (PANEL_W - 130 - 4) / 2;
+        int y = 40 + ((SLOTS.length + TABS_PER_ROW - 1) / TABS_PER_ROW) * 20 + 4, colW = (PANEL_W - 130 - 4) / 2;
         int col = 0;
         for (Choice c : choices(slot)) {
             String label = (c.id().equals(equipped) ? "✔ " : "") + c.name();
-            SolarButton b = new SolarButton(gridX + col * (colW + 4), y, colW, 18, Component.literal(label), () -> equip(slot, c));
+            Runnable press = slot.equals("emote") ? () -> playEmote(c) : () -> equip(slot, c);
+            SolarButton b = new SolarButton(gridX + col * (colW + 4), y, colW, 18, Component.literal(label), press);
             b.active = c.available() && !busy;
             addRenderableWidget(b);
             itemButtons.add(b);
@@ -112,7 +115,7 @@ public class WardrobeScreen extends Screen {
 
     private List<Choice> choices(String slot) {
         List<Choice> out = new ArrayList<>();
-        out.add(new Choice("none", "None", true, null));
+        if (!slot.equals("emote")) out.add(new Choice("none", "None", true, null));
         if (slot.equals("cape")) {
             for (Json.Cape cape : wardrobe.solarCapes()) {
                 out.add(new Choice(cape.id(), cape.name(), cape.unlocked(), cape.requirement()));
@@ -123,6 +126,18 @@ public class WardrobeScreen extends Screen {
             out.add(new Choice(item.id(), item.name(), item.owned(), item.price() + " coins - buy it in the launcher"));
         }
         return out;
+    }
+
+    /** Emotes are not equipped: pressing one closes the wardrobe and plays it (in a world). */
+    private void playEmote(Choice c) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) {
+            status = "Join a world to play emotes (key B)";
+            return;
+        }
+        onClose();
+        if (mc.screen != null) mc.setScreen(null);
+        dev.rclient.emote.Emotes.play(c.id());
     }
 
     private void equip(String slot, Choice c) {
@@ -178,6 +193,10 @@ public class WardrobeScreen extends Screen {
     /** Hovered item previews on your player; otherwise what you have equipped. */
     private void updatePreview() {
         String slot = SLOTS[tab];
+        if (slot.equals("emote")) {
+            CapeManager.clearPreview();
+            return;
+        }
         for (int i = 0; i < itemButtons.size(); i++) {
             if (itemButtons.get(i).isHovered()) {
                 CapeManager.preview(slot, itemChoices.get(i).id());

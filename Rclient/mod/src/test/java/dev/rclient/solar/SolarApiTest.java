@@ -39,6 +39,16 @@ class SolarApiTest {
     }
 
     @Test
+    void wardrobeHasTheNewSlots() {
+        String store = """
+                {"coins":5,"equipped":{"cape":"none","hat":"none","aura":"none","boots":"none","pet":"pet_fox"},"items":[]}""";
+        Json.Wardrobe w = Json.parseWardrobe(store, "{\"capes\":[]}");
+        assertEquals("pet_fox", w.equipped().get("pet"));
+        assertEquals("none", w.equipped().get("back"));
+        assertEquals("none", w.equipped().get("face"));
+    }
+
+    @Test
     void errorBodyBecomesMessage() {
         SolarApi.Error e = assertThrows(SolarApi.Error.class,
                 () -> SolarApi.handle(400, "{\"error\":\"Not enough coins\"}"));

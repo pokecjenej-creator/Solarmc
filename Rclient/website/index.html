@@ -180,6 +180,14 @@ h2 { font-size: clamp(32px, 4.6vw, 56px); line-height: 1.02; font-weight: 800; l
 .cape-list button:hover { background: #351C2F; }
 .cape-list button[aria-pressed="true"] { border-color: var(--sun); background: #3A2414; }
 .cape-list img { height: 100%; width: auto; image-rendering: pixelated; }
+.kinds-sec .sub { margin-bottom: 32px; }
+.kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+.kind { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 16px; padding: 20px; }
+.kind h3 { margin: 0 0 12px; font-size: 18px; }
+.kind-icons { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.kind-icons img { width: 100%; height: auto; image-rendering: auto; }
+@media (max-width: 900px) { .kinds { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 520px) { .kinds { grid-template-columns: 1fr; } }
 .cape-note { color: var(--ash); font-size: 15px; margin-top: 24px; max-width: 46ch; }
 
 /* steps: a real sequence */
@@ -360,7 +368,7 @@ footer a { color: var(--ash); }
       </div>
       <div class="row">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l-1 18-5-3-5 3z"/></svg>
-        <div><h3>Cosmetics everyone can see</h3><p>Capes, halos, auras and boot trails. Every Solar Client player on your server sees them, your cape on your elytra too.</p></div>
+        <div><h3>Cosmetics everyone can see</h3><p>Capes, wings, pets, hats, auras, boot trails and emotes. Every Solar Client player on your server sees them, your cape on your elytra too.</p></div>
       </div>
       <div class="row">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .6 3.2 2.6 3.5 5.5"/></svg>
@@ -398,7 +406,7 @@ footer a { color: var(--ash); }
     </div>
     <div>
       <h2>Capes you earn by playing</h2>
-      <p class="sub" style="margin-bottom:36px">Unlock capes by hours played or by inviting friends. Playing also earns Solar coins for the Cosmetics Store: more capes, halos, auras and boot trails. Pick one to try it on.</p>
+      <p class="sub" style="margin-bottom:36px">Unlock capes by hours played or by inviting friends. Playing also earns Solar coins for the Cosmetics Store: more capes, wings, pets, hats, auras, boot trails and emotes. Pick one to try it on.</p>
       <p class="cape-name" id="capeName" aria-live="polite">Sunset</p>
       <p class="cape-req" id="capeReq">Everyone gets this one</p>
       <ul class="cape-list" id="capeList"></ul>
@@ -406,6 +414,20 @@ footer a { color: var(--ash); }
     </div>
   </div>
 </section>
+
+<section class="kinds-sec">
+  <div class="wrap">
+    <h2>200 new cosmetics</h2>
+    <p class="sub">Wings, backpacks, pets that follow you, face items and emotes you play with B, plus more hats, auras, boots and capes. All for Solar coins you earn by playing.</p>
+    <div class="kinds">
+      <div class="kind"><h3>Wings & backpacks</h3><div class="kind-icons"><img src="assets/cosmetics/wings_phoenix.png" alt="Phoenix Wings" title="Phoenix Wings" loading="lazy" width="96" height="96"><img src="assets/cosmetics/wings_crystal.png" alt="Crystal Wings" title="Crystal Wings" loading="lazy" width="96" height="96"><img src="assets/cosmetics/wings_monarch.png" alt="Monarch Wings" title="Monarch Wings" loading="lazy" width="96" height="96"><img src="assets/cosmetics/pack_jetpack.png" alt="Jetpack" title="Jetpack" loading="lazy" width="96" height="96"></div></div>
+      <div class="kind"><h3>Pets</h3><div class="kind-icons"><img src="assets/cosmetics/pet_fox.png" alt="Fox Kit" title="Fox Kit" loading="lazy" width="96" height="96"><img src="assets/cosmetics/pet_robot.png" alt="Robo Buddy" title="Robo Buddy" loading="lazy" width="96" height="96"><img src="assets/cosmetics/pet_dragon.png" alt="Baby Dragon" title="Baby Dragon" loading="lazy" width="96" height="96"><img src="assets/cosmetics/pet_ufo.png" alt="Mini UFO" title="Mini UFO" loading="lazy" width="96" height="96"></div></div>
+      <div class="kind"><h3>Face</h3><div class="kind-icons"><img src="assets/cosmetics/face_visor.png" alt="Cyber Visor" title="Cyber Visor" loading="lazy" width="96" height="96"><img src="assets/cosmetics/face_heart_glasses.png" alt="Heart Glasses" title="Heart Glasses" loading="lazy" width="96" height="96"><img src="assets/cosmetics/face_fox_mask.png" alt="Fox Mask" title="Fox Mask" loading="lazy" width="96" height="96"><img src="assets/cosmetics/face_vr.png" alt="VR Headset" title="VR Headset" loading="lazy" width="96" height="96"></div></div>
+      <div class="kind"><h3>Emotes</h3><div class="kind-icons"><img src="assets/cosmetics/emote_wave.png" alt="Wave" title="Wave" loading="lazy" width="96" height="96"><img src="assets/cosmetics/emote_disco.png" alt="Disco" title="Disco" loading="lazy" width="96" height="96"><img src="assets/cosmetics/emote_cheer.png" alt="Cheer" title="Cheer" loading="lazy" width="96" height="96"><img src="assets/cosmetics/emote_victory.png" alt="Victory" title="Victory" loading="lazy" width="96" height="96"></div></div>
+    </div>
+  </div>
+</section>
+
 
 <section>
   <div class="wrap">
@@ -673,6 +695,32 @@ addEventListener("scroll", () => nav.classList.toggle("solid", scrollY > 40), { 
     ["anim_aurora", "Aurora Flow", "Animated, Cosmetics Store, 1100 Solar coins"],
     ["anim_galaxy", "Spiral Galaxy", "Animated, Cosmetics Store, 1300 Solar coins"],
     ["anim_waves", "Ocean Waves", "Animated, Cosmetics Store, 1000 Solar coins"],
+    // added in 1.0.22
+    ["cape_sunrise", "Sunrise", "Cosmetics Store, 450 Solar coins"],
+    ["cape_desert", "Desert Dunes", "Cosmetics Store, 400 Solar coins"],
+    ["cape_circuit", "Circuit Board", "Cosmetics Store, 550 Solar coins"],
+    ["cape_mountain", "Mountain Peak", "Cosmetics Store, 450 Solar coins"],
+    ["cape_coral", "Coral Reef", "Cosmetics Store, 500 Solar coins"],
+    ["cape_camo", "Camo", "Cosmetics Store, 350 Solar coins"],
+    ["cape_stripes", "Racing Stripes", "Cosmetics Store, 400 Solar coins"],
+    ["cape_paw", "Paw Prints", "Cosmetics Store, 350 Solar coins"],
+    ["cape_moon", "Crescent Moon", "Cosmetics Store, 500 Solar coins"],
+    ["cape_blue_fire", "Blue Fire", "Cosmetics Store, 650 Solar coins"],
+    ["cape_maple", "Maple", "Cosmetics Store, 400 Solar coins"],
+    ["cape_pixel", "Pixel Art", "Cosmetics Store, 450 Solar coins"],
+    ["cape_marble", "Marble", "Cosmetics Store, 500 Solar coins"],
+    ["cape_glacier", "Glacier", "Cosmetics Store, 450 Solar coins"],
+    ["cape_dragon_scale", "Dragon Scales", "Cosmetics Store, 700 Solar coins"],
+    ["cape_mushroom", "Mushroom Forest", "Cosmetics Store, 450 Solar coins"],
+    ["cape_hearts", "Hearts", "Cosmetics Store, 350 Solar coins"],
+    ["anim_fireworks", "Fireworks", "Animated, Cosmetics Store, 1100 Solar coins"],
+    ["anim_lava_lamp", "Lava Lamp", "Animated, Cosmetics Store, 1000 Solar coins"],
+    ["anim_storm", "Lightning Storm", "Animated, Cosmetics Store, 1100 Solar coins"],
+    ["anim_warp", "Warp Speed", "Animated, Cosmetics Store, 1200 Solar coins"],
+    ["anim_rainbow", "Rainbow Wave", "Animated, Cosmetics Store, 1000 Solar coins"],
+    ["anim_winter", "Winter Night", "Animated, Cosmetics Store, 900 Solar coins"],
+    ["anim_heartbeat", "Heartbeat", "Animated, Cosmetics Store, 900 Solar coins"],
+    ["anim_swirl", "Portal Swirl", "Animated, Cosmetics Store, 1300 Solar coins"],
   ];
   const list = document.getElementById("capeList"), front = document.getElementById("capeFront"),
         back = document.getElementById("capeBack"), sway = document.getElementById("sway"),

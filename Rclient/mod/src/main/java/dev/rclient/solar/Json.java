@@ -21,7 +21,7 @@ public final class Json {
 
     public record Cape(String id, String name, String requirement, boolean unlocked) {}
 
-    /** equipped: slot ("cape", "hat", "aura", "boots") -> item id or "none". */
+    /** equipped: slot ("cape", "hat", "aura", "boots", "back", "face", "pet") -> item id or "none". */
     public record Wardrobe(long coins, Map<String, String> equipped, List<StoreItem> items, List<Cape> solarCapes) {}
 
     public static List<NewsItem> parseNews(String body) {
@@ -42,7 +42,7 @@ public final class Json {
 
         Map<String, String> equipped = new LinkedHashMap<>();
         JsonObject eq = store.has("equipped") && store.get("equipped").isJsonObject() ? store.getAsJsonObject("equipped") : new JsonObject();
-        for (String slot : List.of("cape", "hat", "aura", "boots")) {
+        for (String slot : List.of("cape", "hat", "aura", "boots", "back", "face", "pet")) {
             String v = str(eq, slot);
             equipped.put(slot, v.isEmpty() ? "none" : v);
         }
