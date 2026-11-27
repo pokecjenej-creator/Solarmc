@@ -420,6 +420,12 @@ pub struct AdminStats {
     pub players: Vec<AdminPlayer>,
     pub totals: AdminTotals,
     pub capes: Vec<CapeName>,
+    /// lower-case tag -> "#RRGGBB" for every tag in use (servers from 1.0.20)
+    #[serde(default, rename = "tagColors")]
+    pub tag_colors: std::collections::BTreeMap<String, String>,
+    /// colours to choose from for a tag
+    #[serde(default, rename = "tagPalette")]
+    pub tag_palette: Vec<String>,
 }
 
 /// Public: no sign-in needed to read news.
@@ -472,6 +478,11 @@ pub async fn admin_give_cape(name: String, cape: String, remove: bool) -> Result
 
 pub async fn admin_set_tags(name: String, tags: Vec<String>) -> Result<AdminStats, String> {
     launcher::off_ui(async move { parse(call("admin_set_tags", json!({ "name": name, "tags": tags })).await?) }).await
+}
+
+/// Colour of a tag in the in-game tab list (`color` is "#RRGGBB").
+pub async fn admin_tag_color(tag: String, color: String) -> Result<AdminStats, String> {
+    launcher::off_ui(async move { parse(call("admin_tag_color", json!({ "tag": tag, "color": color })).await?) }).await
 }
 
 pub async fn admin_set_admin(name: String, admin: bool) -> Result<AdminStats, String> {

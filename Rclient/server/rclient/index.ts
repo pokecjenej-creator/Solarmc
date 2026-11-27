@@ -67,7 +67,58 @@ const STORE: Item[] = [
   { id: "headphones", slot: "hat", name: "Headphones", price: 350, description: "Glowing headphones that pulse to the beat." },
   { id: "aura_bubbles", slot: "aura", name: "Bubbles", price: 400, description: "Bubbles float up around you and pop." },
   { id: "boots_rocket", slot: "boots", name: "Rocket Boots", price: 600, description: "Metal boots with blue rocket flames." },
+  // 1.0.20: 23 more
+  { id: "thunder", slot: "cape", name: "Thunderstorm", price: 600, description: "A yellow lightning bolt through storm clouds." },
+  { id: "forest", slot: "cape", name: "Night Forest", price: 450, description: "Pine trees under the moon." },
+  { id: "royal", slot: "cape", name: "Royal", price: 800, description: "Red velvet with a gold crown and trim." },
+  { id: "checker", slot: "cape", name: "Finish Line", price: 400, description: "Black and white racing checks." },
+  { id: "honey", slot: "cape", name: "Honeycomb", price: 500, description: "Golden honey cells." },
+  { id: "anim_aurora", slot: "cape", name: "Aurora Flow", price: 1100, description: "Animated: northern lights waving across the night sky." },
+  { id: "anim_galaxy", slot: "cape", name: "Spiral Galaxy", price: 1300, description: "Animated: a turning galaxy full of stars." },
+  { id: "anim_waves", slot: "cape", name: "Ocean Waves", price: 1000, description: "Animated: waves rolling under a sunset." },
+  { id: "bunny_ears", slot: "hat", name: "Bunny Ears", price: 300, description: "Fluffy ears, one of them flops over." },
+  { id: "top_hat", slot: "hat", name: "Top Hat", price: 450, description: "A classy black hat with a red band." },
+  { id: "propeller_cap", slot: "hat", name: "Propeller Cap", price: 500, description: "A colourful cap with a spinning propeller." },
+  { id: "viking_helmet", slot: "hat", name: "Viking Helmet", price: 550, description: "An iron helmet with big curved horns." },
+  { id: "flower_crown", slot: "hat", name: "Flower Crown", price: 350, description: "A ring of pink, white and lilac flowers." },
+  { id: "aura_fireflies", slot: "aura", name: "Fireflies", price: 450, description: "Little lights blinking around you." },
+  { id: "aura_snow", slot: "aura", name: "Snowfall", price: 400, description: "Snowflakes falling all around you." },
+  { id: "aura_notes", slot: "aura", name: "Music Notes", price: 450, description: "Colourful notes float up around you." },
+  { id: "aura_butterflies", slot: "aura", name: "Butterflies", price: 600, description: "Three butterflies flutter around you." },
+  { id: "aura_galaxy", slot: "aura", name: "Galaxy", price: 700, description: "A spiral galaxy turns under your feet." },
+  { id: "boots_skates", slot: "boots", name: "Ice Skates", price: 400, description: "White skates with silver blades." },
+  { id: "boots_lava", slot: "boots", name: "Lava Walkers", price: 550, description: "Obsidian boots with glowing lava cracks." },
+  { id: "boots_ninja", slot: "boots", name: "Ninja Tabi", price: 300, description: "Black split-toe boots with a red ribbon." },
+  { id: "boots_crystal", slot: "boots", name: "Crystal Boots", price: 600, description: "Amethyst boots with glowing crystals." },
+  { id: "boots_bunny", slot: "boots", name: "Bunny Slippers", price: 350, description: "Fluffy slippers with little ears." },
 ];
+
+// ---------------- player tags (shown after the name in the in-game tab list) ----------------
+// Admins set tags per player and a colour per tag (rclient.tag_colors, keyed by the lower-case tag).
+const TAG_PALETTE = ["#FF5A5A", "#FF9A3A", "#FFD23A", "#7AE85A", "#3AD8A0", "#3AC8FF", "#4A8CFF", "#A06BFF", "#FF6BD8", "#E8E8E8"];
+const TAG_DEFAULTS: Record<string, string> = {
+  owner: "#FFB400", admin: "#FF5A5A", staff: "#FF5A5A", mod: "#4A8CFF", moderator: "#4A8CFF", partner: "#A06BFF",
+  "beta tester": "#3AC8FF", tester: "#3AC8FF", vip: "#7AE85A", developer: "#3AD8A0", dev: "#3AD8A0",
+  youtuber: "#FF5A5A", creator: "#FF6BD8", streamer: "#A06BFF", booster: "#FF6BD8", friend: "#7AE85A",
+};
+
+function defaultTagColor(tag: string) {
+  const k = tag.toLowerCase();
+  if (TAG_DEFAULTS[k]) return TAG_DEFAULTS[k];
+  let h = 0;
+  for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return TAG_PALETTE[h % TAG_PALETTE.length];
+}
+
+/** Colour of every given tag: the admin's choice, or a default. Keys are lower-case. */
+async function tagColors(tags: string[]): Promise<Record<string, string>> {
+  const keys = [...new Set(tags.map((t) => String(t).toLowerCase()))];
+  const out: Record<string, string> = {};
+  if (keys.length === 0) return out;
+  for (const k of keys) out[k] = defaultTagColor(k);
+  for (const r of await sql`select tag, color from rclient.tag_colors where tag = any(${keys})`) out[r.tag] = r.color;
+  return out;
+}
 
 // ---------------- community events ----------------
 // The mod pings "server_ping" once a minute while you play on an event server; time between pings (max 150 s)
@@ -248,6 +299,7 @@ async function summary(uuid: string) {
     canRedeem,
     isAdmin: await isAdmin(uuid),
     tags: me.tags ?? [],
+    tagColors: await tagColors(me.tags ?? []),
   };
 }
 
@@ -334,7 +386,7 @@ async function equip(uuid: string, id: string) {
 }
 
 async function lookup(raw: unknown) {
-  const empty = { capes: {}, tags: {}, hats: {}, auras: {}, boots: {}, solar: [] as string[] };
+  const empty = { capes: {}, tags: {}, tagColors: {}, hats: {}, auras: {}, boots: {}, solar: [] as string[] };
   if (!Array.isArray(raw)) return empty;
   const uuids = [...new Set(raw.slice(0, 200).map((u) => String(u).replace(/-/g, "").toLowerCase()))]
     .filter((u) => /^[0-9a-f]{32}$/.test(u));
@@ -347,6 +399,8 @@ async function lookup(raw: unknown) {
   return {
     capes: pick("equipped_cape"),
     tags: Object.fromEntries(rows.filter((r) => (r.tags ?? []).length > 0).map((r) => [r.uuid, r.tags])),
+    // lower-case tag -> "#RRGGBB" (mods from 1.0.20 show tags in this colour after the name in the tab list)
+    tagColors: await tagColors(rows.flatMap((r) => (r.tags ?? []) as string[])),
     hats: pick("equipped_hat"),
     auras: pick("equipped_aura"),
     boots: pick("equipped_boots"),
@@ -631,6 +685,8 @@ async function adminStats() {
       hours: Math.round(players.reduce((s, p) => s + p.hours, 0) * 10) / 10,
     },
     capes: CAPES.map((c) => ({ id: c.id, name: c.name })),
+    tagColors: await tagColors(players.flatMap((p) => p.tags as string[])),
+    tagPalette: TAG_PALETTE,
   };
 }
 
@@ -777,6 +833,15 @@ async function admin(action: string, body: any, me: Profile) {
       if (tags.length > 5) throw new UserError("At most 5 tags per player.");
       for (const t of tags) if (t.length > 20) throw new UserError(`Tag "${t}" is too long (max 20).`);
       await sql`update rclient.players set tags = ${tags} where uuid = ${p.uuid}`;
+      return adminStats();
+    }
+    case "admin_tag_color": {
+      const tag = cleanText(body.tag, 20, "Tag").toLowerCase();
+      const color = String(body.color ?? "").trim().toUpperCase();
+      if (!/^#[0-9A-F]{6}$/.test(color)) throw new UserError("Pick a colour like #FF9A3A.");
+      await sql`
+        insert into rclient.tag_colors (tag, color, updated_by) values (${tag}, ${color}, ${me.name})
+        on conflict (tag) do update set color = excluded.color, updated_by = excluded.updated_by, updated_at = now()`;
       return adminStats();
     }
     case "admin_set_admin": {

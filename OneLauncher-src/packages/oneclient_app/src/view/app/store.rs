@@ -270,26 +270,26 @@ fn effect_color(id: &str) -> Color {
         "headphones" => Color::from_rgb(47, 216, 255),
         "aura_bubbles" => Color::from_rgb(143, 216, 255),
         "boots_rocket" => Color::from_rgb(47, 140, 255),
+        "bunny_ears" | "boots_bunny" => Color::from_rgb(247, 166, 196),
+        "top_hat" | "boots_ninja" => Color::from_rgb(200, 32, 42),
+        "propeller_cap" => Color::from_rgb(242, 200, 58),
+        "viking_helmet" => Color::from_rgb(184, 122, 58),
+        "flower_crown" => Color::from_rgb(255, 138, 184),
+        "aura_fireflies" => Color::from_rgb(214, 255, 90),
+        "aura_snow" | "boots_skates" => Color::from_rgb(191, 232, 255),
+        "aura_notes" => Color::from_rgb(90, 200, 255),
+        "aura_butterflies" => Color::from_rgb(255, 154, 42),
+        "aura_galaxy" => Color::from_rgb(138, 90, 255),
+        "boots_lava" => Color::from_rgb(255, 106, 20),
+        "boots_crystal" => Color::from_rgb(200, 160, 255),
         _ => Color::from_rgb(230, 230, 230),
     }
 }
 
-fn cape_preview(id: &str) -> &'static str {
-    match id {
-        "aurora" => "rclient_capes/aurora.png",
-        "ember" => "rclient_capes/ember.png",
-        "ocean" => "rclient_capes/ocean.png",
-        "nebula" => "rclient_capes/nebula.png",
-        "sakura" => "rclient_capes/sakura.png",
-        "obsidian" => "rclient_capes/obsidian.png",
-        "cu_rift" => "rclient_capes/cu_rift.png",
-        "anim_plasma" => "rclient_capes/anim_plasma.png",
-        "anim_pulse" => "rclient_capes/anim_pulse.png",
-        "anim_rain" => "rclient_capes/anim_rain.png",
-        "anim_inferno" => "rclient_capes/anim_inferno.png",
-        "cu_core" => "rclient_capes/cu_core.png",
-        _ => "rclient_capes/classic.png",
-    }
+/// Front view of a store cape (Rclient/cosmetics/previews, copied to assets/rclient_capes).
+fn cape_preview(id: &str) -> String {
+    let path = format!("rclient_capes/{id}.png");
+    if AssetImage::exists(&path) { path } else { "rclient_capes/classic.png".to_string() }
 }
 
 fn preview(item: &StoreItem) -> Element {
@@ -314,6 +314,20 @@ fn preview(item: &StoreItem) -> Element {
             .into_element();
     }
     let color = effect_color(&item.id);
+    // 3D render of the model (Rclient/cosmetics/render-icons.py), on a soft disc in the item's colour
+    let icon = format!("rclient_cosmetics/{}.png", item.id);
+    if AssetImage::exists(&icon) {
+        return rect()
+            .width(Size::px(110.))
+            .height(Size::px(110.))
+            .corner_radius(rounded(55.))
+            .main_align(Alignment::Center)
+            .cross_align(Alignment::Center)
+            .background(colors::with_alpha(color, 38))
+            .border(border_all_color(2., colors::with_alpha(color, 150)))
+            .child(AssetImage::new(icon, 104.))
+            .into_element();
+    }
     let glyph = match item.slot.as_str() {
         "hat" => "HAT",
         "aura" => "AURA",

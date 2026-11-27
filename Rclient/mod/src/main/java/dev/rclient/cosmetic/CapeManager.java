@@ -31,7 +31,9 @@ public final class CapeManager {
             // Corrupted Universe community event capes
             "cu_rift", "cu_core",
             // animated store capes (frames in CapeSkins.ANIMATED)
-            "anim_plasma", "anim_pulse", "anim_rain", "anim_inferno");
+            "anim_plasma", "anim_pulse", "anim_rain", "anim_inferno",
+            // 1.0.20
+            "thunder", "forest", "royal", "checker", "honey", "anim_aurora", "anim_galaxy", "anim_waves");
     private static final long REFRESH_MS = 30_000;
     private static final int MAX_PER_REQUEST = 200;
 
@@ -41,6 +43,10 @@ public final class CapeManager {
     private static final Map<UUID, String> HATS = new ConcurrentHashMap<>();
     private static final Map<UUID, String> AURAS = new ConcurrentHashMap<>();
     private static final Map<UUID, String> BOOTS = new ConcurrentHashMap<>();
+    /** Tags admins gave a player (shown after the name in the tab list), each with its colour. */
+    public record Tag(String text, int rgb) {}
+    private static final Map<UUID, List<Tag>> TAGS = new ConcurrentHashMap<>();
+    private static final int DEFAULT_TAG_RGB = 0xFFB43A;
     /** Players the server reports as Solar Client users (lookup reply "solar": [uuid without dashes, ...]). */
     private static final Set<UUID> SOLAR = ConcurrentHashMap.newKeySet();
     private static final Set<UUID> asked = ConcurrentHashMap.newKeySet();
@@ -62,6 +68,25 @@ public final class CapeManager {
     }
 
     public static String hatFor(UUID uuid) { return testOr(uuid, "hat", "rclient.testHat", HATS); }
+
+    /**
+     * Tags of this player (empty if none). Dev/testing only: -Drclient.testTags=Owner:#FFB400,Beta Tester gives your
+     * own player these tags locally (read on every call so a game test can change them).
+     */
+    public static List<Tag> tagsFor(UUID uuid) {
+        if (uuid == null) return List.of();
+        String test = System.getProperty("rclient.testTags");
+        if (test != null && !test.isEmpty() && isSelf(uuid)) {
+            List<Tag> out = new ArrayList<>();
+            for (String part : test.split(",")) {
+                String[] tc = part.split(":", 2);
+                if (tc[0].isBlank()) continue;
+                out.add(new Tag(tc[0].trim(), tc.length > 1 ? parseRgb(tc[1], DEFAULT_TAG_RGB) : DEFAULT_TAG_RGB));
+            }
+            return out;
+        }
+        return TAGS.getOrDefault(uuid, List.of());
+    }
     public static String auraFor(UUID uuid) { return testOr(uuid, "aura", "rclient.testAura", AURAS); }
     public static String bootsFor(UUID uuid) { return testOr(uuid, "boots", "rclient.testBoots", BOOTS); }
 
@@ -149,6 +174,7 @@ public final class CapeManager {
         AURAS.clear();
         BOOTS.clear();
         SOLAR.clear();
+        TAGS.clear();
         asked.clear();
         lastRefresh = 0;
     }
@@ -189,6 +215,7 @@ public final class CapeManager {
                 Map<UUID, String> hats = readMap(root, "hats");
                 Map<UUID, String> auras = readMap(root, "auras");
                 Map<UUID, String> boots = readMap(root, "boots");
+                Map<UUID, List<Tag>> tags = readTags(root);
                 Set<UUID> solar = new HashSet<>();
                 if (root.has("solar") && root.get("solar").isJsonArray()) {
                     for (JsonElement e : root.getAsJsonArray("solar")) {
@@ -204,6 +231,8 @@ public final class CapeManager {
                     put(HATS, u, hats.get(u));
                     put(AURAS, u, auras.get(u));
                     put(BOOTS, u, boots.get(u));
+                    List<Tag> t = tags.get(u);
+                    if (t == null || t.isEmpty()) TAGS.remove(u); else TAGS.put(u, t);
                 }
                 // players we asked about but who are not in the reply have no Rclient cape (anymore)
                 for (UUID u : requested) {
@@ -226,6 +255,38 @@ public final class CapeManager {
             if (u != null && e.getValue().isJsonPrimitive()) out.put(u, e.getValue().getAsString());
         }
         return out;
+    }
+
+    /** "tags": {uuid: ["Owner", ...]} and (servers from 1.0.20) "tagColors": {"owner": "#FFB400", ...}. */
+    private static Map<UUID, List<Tag>> readTags(JsonObject root) {
+        Map<UUID, List<Tag>> out = new HashMap<>();
+        JsonObject tags = root.has("tags") && root.get("tags").isJsonObject() ? root.getAsJsonObject("tags") : null;
+        if (tags == null) return out;
+        JsonObject colors = root.has("tagColors") && root.get("tagColors").isJsonObject() ? root.getAsJsonObject("tagColors") : new JsonObject();
+        for (Map.Entry<String, JsonElement> e : tags.entrySet()) {
+            UUID u = parse(e.getKey());
+            if (u == null || !e.getValue().isJsonArray()) continue;
+            List<Tag> list = new ArrayList<>();
+            for (JsonElement t : e.getValue().getAsJsonArray()) {
+                if (!t.isJsonPrimitive()) continue;
+                String text = t.getAsString().trim();
+                if (text.isEmpty()) continue;
+                JsonElement c = colors.get(text.toLowerCase(Locale.ROOT));
+                int rgb = c != null && c.isJsonPrimitive() ? parseRgb(c.getAsString(), DEFAULT_TAG_RGB) : DEFAULT_TAG_RGB;
+                list.add(new Tag(text, rgb));
+            }
+            out.put(u, list);
+        }
+        return out;
+    }
+
+    private static int parseRgb(String s, int fallback) {
+        try {
+            String hex = s.trim().replace("#", "");
+            return hex.length() == 6 ? Integer.parseInt(hex, 16) : fallback;
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
     }
 
     private static void put(Map<UUID, String> map, UUID u, String id) {

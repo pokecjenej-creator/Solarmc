@@ -30,6 +30,9 @@ public class RconfigGameTest implements FabricClientGameTest {
 
     private void runChecks(ClientGameTestContext ctx) {
         ctx.waitForScreen(dev.rclient.gui.solar.SolarTitleScreen.class);
+        // geometry of every cosmetic for the store icons (Rclient/cosmetics/render-icons.py)
+        String dump = System.getProperty("rclient.cosmeticDump");
+        if (dump != null) ctx.runOnClient(mc -> CosmeticDump.write(java.nio.file.Path.of(dump), 40f));
         ctx.waitTicks(40);
         ctx.takeScreenshot("solar-title");
         // fallback: if the Solar menu fails, the vanilla title screen is used
@@ -170,6 +173,11 @@ public class RconfigGameTest implements FabricClientGameTest {
                 {"wizard_hat", "", ""},
                 {"cu_crown", "cu_aura", "cu_boots"},
                 {"headphones", "aura_bubbles", "boots_rocket"},
+                {"bunny_ears", "aura_fireflies", "boots_skates"},
+                {"top_hat", "aura_snow", "boots_lava"},
+                {"propeller_cap", "aura_notes", "boots_ninja"},
+                {"viking_helmet", "aura_butterflies", "boots_crystal"},
+                {"flower_crown", "aura_galaxy", "boots_bunny"},
         };
         for (String[] set : sets) {
             System.setProperty("rclient.testHat", set[0]);
@@ -189,6 +197,14 @@ public class RconfigGameTest implements FabricClientGameTest {
         System.clearProperty("rclient.testHat");
         System.clearProperty("rclient.testAura");
         System.clearProperty("rclient.testBoots");
+        // capes added in 1.0.20, through the wardrobe preview of your own cape
+        ctx.runOnClient(mc -> mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+        for (String cape : new String[]{"thunder", "forest", "royal", "checker", "honey", "anim_aurora", "anim_galaxy", "anim_waves"}) {
+            ctx.runOnClient(mc -> dev.rclient.cosmetic.CapeManager.preview("cape", cape));
+            ctx.waitTicks(8);
+            ctx.takeScreenshot("cape-" + cape);
+        }
+        ctx.runOnClient(mc -> dev.rclient.cosmetic.CapeManager.clearPreview());
     }
 
     /**
@@ -217,6 +233,8 @@ public class RconfigGameTest implements FabricClientGameTest {
         sp.getServer().runCommand("scoreboard objectives add rclienttest dummy");
         sp.getServer().runCommand("scoreboard objectives setdisplay list rclienttest");
         ctx.waitTicks(10);
+        // tags from admins, in small coloured capitals after the name (dev override for your own player)
+        System.setProperty("rclient.testTags", "Owner:#FFB400,Beta Tester:#3AC8FF,\u010Ce\u0161tina");
         ctx.getInput().holdKey(InputConstants.KEY_TAB);
         ctx.waitTicks(10);
         String tabName = ctx.computeOnClient(mc ->
@@ -224,6 +242,7 @@ public class RconfigGameTest implements FabricClientGameTest {
         RClient.LOG.info("[gametest] own tab list name: '{}'", tabName);
         ctx.takeScreenshot("badge-tablist");
         ctx.getInput().releaseKey(InputConstants.KEY_TAB);
+        System.clearProperty("rclient.testTags");
         sp.getServer().runCommand("scoreboard objectives remove rclienttest");
         ctx.runOnClient(mc -> mc.level.removeEntity(-4242, net.minecraft.world.entity.Entity.RemovalReason.DISCARDED));
         System.clearProperty("rclient.testSolar");

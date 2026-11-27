@@ -1,5 +1,15 @@
 # Solar Client changelog
 
+## 1.0.20 (2026-11-27)
+
+### New
+- 23 new cosmetics: 5 hats, 5 auras, 5 boots and 8 capes, 3 of them animated.
+- 3D pictures of every hat, aura and pair of boots in the Cosmetics Store.
+- Player tags show after the name in the tab list, in colour.
+- Corrupted Universe event page in the launcher (the event starts soon).
+- Earn Solar coins for your own hours in the Corrupted Universe event: 50 coins at 5 hours, up to 1000 at 100 hours.
+- 4 animated capes and 3 more 3D items: headphones, bubbles and rocket boots.
+
 ## 1.0.19 (2026-11-27)
 
 ### New

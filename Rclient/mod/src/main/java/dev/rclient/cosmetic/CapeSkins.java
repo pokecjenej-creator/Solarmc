@@ -11,7 +11,8 @@ public final class CapeSkins {
 
     /** Animated capes: id -> frame count (textures capes/<id>_<n>.png, made by cosmetics/make-anim-capes.py). */
     static final Map<String, Integer> ANIMATED = Map.of(
-            "anim_plasma", 8, "anim_pulse", 8, "anim_rain", 8, "anim_inferno", 8);
+            "anim_plasma", 8, "anim_pulse", 8, "anim_rain", 8, "anim_inferno", 8,
+            "anim_aurora", 8, "anim_galaxy", 8, "anim_waves", 8);
     private static final long FRAME_MS = 125;
 
     public static PlayerSkin withCape(PlayerSkin s, String capeId) {

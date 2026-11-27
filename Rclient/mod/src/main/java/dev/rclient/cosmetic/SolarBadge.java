@@ -5,6 +5,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 
+import java.text.Normalizer;
+import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -17,6 +20,9 @@ public final class SolarBadge {
 
     private static final String GLYPH = "";
     private static Component badge;
+    /** Characters the small tag font (rclient:small, tools/gen_small_font.py) has; others use the normal font. */
+    private static final String SMALL_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?.,-_':/+&#()[]*\u2605\u2665 ";
+    private static final int MAX_TAGS = 3;
 
     private static Component badge() {
         if (badge == null) {
@@ -36,6 +42,53 @@ public final class SolarBadge {
         if (name == null || !CapeManager.isSolar(uuid) || has(name)) return name;
         MutableComponent out = Component.empty().append(badge()).append(" ");
         return out.append(name);
+    }
+
+    /**
+     * Tab list: the badge in front and the player's tags after the name, in small coloured capitals
+     * (e.g. "<sun> LilReaper6 OWNER"). Tags show for every player the server lists, Solar badge or not.
+     */
+    public static Component decorateTab(UUID uuid, Component name) {
+        Component out = decorate(uuid, name);
+        List<CapeManager.Tag> tags = CapeManager.tagsFor(uuid);
+        if (out == null || tags.isEmpty()) return out;
+        MutableComponent full = Component.empty().append(out);
+        for (int i = 0; i < Math.min(MAX_TAGS, tags.size()); i++) {
+            full.append(" ").append(tag(tags.get(i)));
+        }
+        return full;
+    }
+
+    /** One tag in small capitals; letters the small font lacks fall back to the normal font, same colour. */
+    private static Component tag(CapeManager.Tag tag) {
+        String text = Normalizer.normalize(tag.text(), Normalizer.Form.NFD).replaceAll("\\p{M}", "").toUpperCase(Locale.ROOT);
+        Style small = smallStyle().withColor(tag.rgb());
+        Style normal = Style.EMPTY.withColor(tag.rgb());
+        MutableComponent out = Component.empty();
+        StringBuilder run = new StringBuilder();
+        boolean runSmall = true;
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            boolean s = SMALL_CHARS.indexOf(cp) >= 0;
+            if (run.length() > 0 && s != runSmall) {
+                out.append(Component.literal(run.toString()).setStyle(runSmall ? small : normal));
+                run.setLength(0);
+            }
+            runSmall = s;
+            run.appendCodePoint(cp);
+            i += Character.charCount(cp);
+        }
+        if (run.length() > 0) out.append(Component.literal(run.toString()).setStyle(runSmall ? small : normal));
+        return out;
+    }
+
+    private static Style smallStyle() {
+        return Style.EMPTY
+                //? if >=1.21.9 {
+                /*.withFont(new net.minecraft.network.chat.FontDescription.Resource(Gfx.id("rclient", "small")));
+                *///?} else {
+                .withFont(Gfx.id("rclient", "small"));
+                //?}
     }
 
     /** Already decorated (e.g. a name built from another decorated name). */

@@ -192,6 +192,95 @@ make("boots_rocket", [
     ("grad", hexc("E8FBFF"), hexc("2F8CFF")),    # 3 rocket flame
 ])
 
+# 1.0.20
+make("bunny_ears", [
+    ("noise", hexc("F6F2EE"), 0.05),            # 0 white fur
+    ("noise", hexc("F4A6C0"), 0.06),            # 1 pink inside
+])
+make("top_hat", [
+    ("noise", hexc("1E1E26"), 0.10),            # 0 black felt
+    ("noise", hexc("1E1E26"), 0.10),            # 1 black felt (the brim's UV runs into this swatch)
+    ("noise", hexc("B8202A"), 0.08),            # 2 red band
+    ("noise", hexc("F2C23A"), 0.06),            # 3 gold buckle
+    ("noise", hexc("2C2C36"), 0.08),            # 4 top
+])
+make("propeller_cap", [
+    ("noise", hexc("E0302A"), 0.08),            # 0 red
+    ("noise", hexc("F2C83A"), 0.08),            # 1 yellow
+    ("noise", hexc("2A6CE0"), 0.08),            # 2 blue
+    ("noise", hexc("3AB84A"), 0.08),            # 3 green
+    ("noise", hexc("8A8A96"), 0.08),            # 4 grey stem / hub
+    ("noise", hexc("ECECF4"), 0.04),            # 5 white blades
+])
+make("viking_helmet", [
+    ("noise", hexc("9AA0AA"), 0.10),            # 0 iron
+    ("noise", hexc("9AA0AA"), 0.10),            # 1 iron (UV overflow)
+    ("noise", hexc("B87A3A"), 0.10),            # 2 bronze
+    ("noise", hexc("B87A3A"), 0.10),            # 3 bronze (UV overflow)
+    ("grad", hexc("F4ECD4"), hexc("D8C8A0")),    # 4 ivory horn
+    ("noise", hexc("8A7050"), 0.10),            # 5 horn tip
+])
+make("flower_crown", [
+    ("noise", hexc("4CA83A"), 0.12),            # 0 green vine
+    ("noise", hexc("FF8AB8"), 0.06),            # 1 pink petals
+    ("noise", hexc("FAFAFA"), 0.03),            # 2 white petals
+    ("noise", hexc("FFD23A"), 0.06),            # 3 yellow centre
+    ("noise", hexc("C8A0FF"), 0.06),            # 4 lilac petals
+    ("noise", hexc("2E7A2A"), 0.10),            # 5 dark leaves
+])
+make("aura_fireflies", [
+    ("noise", hexc("F4FF8A"), 0.04),            # 0 bright core
+    ("noise", hexc("C8FF4A", 90), 0.06),        # 1 soft glow (see-through)
+])
+make("aura_snow", [
+    ("noise", hexc("F6FBFF", 240), 0.03),       # 0 white flake
+    ("noise", hexc("BFE8FF"), 0.04),            # 1 light blue centre
+])
+make("aura_notes", [
+    ("noise", hexc("FFFFFF"), 0.04),            # 0 white (tinted per note in game)
+    ("noise", hexc("E0E0EC"), 0.04),            # 1 shade
+])
+make("aura_butterflies", [
+    ("sparkle", hexc("F4F4F4"), hexc("2A2A2A"), 0.10),  # 0 white wing with dark spots (tinted per butterfly)
+    ("noise", hexc("1E1E24"), 0.08),                    # 1 dark wing edge
+    ("noise", hexc("2A2430"), 0.10),                    # 2 body
+])
+make("aura_galaxy", [
+    ("noise", hexc("FFF6D8"), 0.03),            # 0 core
+    ("noise", hexc("FFD27A"), 0.06),            # 1 inner stars (yellow)
+    ("noise", hexc("F07AD8"), 0.06),            # 2 pink
+    ("noise", hexc("8A5AFF"), 0.06),            # 3 purple
+    ("noise", hexc("4A8CFF"), 0.06),            # 4 blue
+    ("noise", hexc("FFFFFF"), 0.02),            # 5 white star
+])
+make("boots_skates", [
+    ("noise", hexc("F2F2F4"), 0.04),            # 0 white leather
+    ("noise", hexc("7A7E8A"), 0.08),            # 1 grey holders
+    ("noise", hexc("C8CCD6"), 0.05),            # 2 laces
+    ("grad", hexc("F4FAFF"), hexc("9AA8B8")),    # 3 silver blade
+    ("noise", hexc("2A2A30"), 0.08),            # 4 dark sole
+])
+make("boots_lava", [
+    ("sparkle", hexc("1A1028"), hexc("3A2458"), 0.10),  # 0 obsidian
+    ("noise", hexc("FF6A14"), 0.10),                    # 1 molten orange
+    ("noise", hexc("FFD24A"), 0.06),                    # 2 bright lava
+])
+make("boots_ninja", [
+    ("noise", hexc("1C1C22"), 0.10),            # 0 black cloth
+    ("noise", hexc("C8202A"), 0.08),            # 1 red wrap / ribbon
+    ("noise", hexc("3A3A44"), 0.08),            # 2 dark grey sole
+])
+make("boots_crystal", [
+    ("noise", hexc("C8A0FF"), 0.06),            # 0 lilac sole
+    ("noise", hexc("EBD2FF", 225), 0.05),       # 1 glowing crystal
+    ("sparkle", hexc("5A2A9A"), hexc("9A6AE0"), 0.12),  # 2 amethyst
+])
+make("boots_bunny", [
+    ("noise", hexc("FBF4F6"), 0.04),            # 0 fluffy white
+    ("noise", hexc("F7A6C4"), 0.05),            # 1 pink
+    ("noise", hexc("1A1A1E"), 0.02),            # 2 black eyes
+])
+
 # Corrupted Universe community event: purple and black
 make("cu_crown", [
     ("sparkle", hexc("15091F"), hexc("5A1C9A"), 0.06),  # 0 black band with corrupted pixels
