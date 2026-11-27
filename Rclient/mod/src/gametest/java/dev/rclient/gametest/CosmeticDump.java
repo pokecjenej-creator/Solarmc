@@ -29,6 +29,22 @@ final class CosmeticDump {
         slot(items, "hat", CosmeticModels.HATS, t);
         slot(items, "aura", CosmeticModels.AURAS, t);
         slot(items, "boots", CosmeticModels.BOOTS, t);
+        // 1.0.22 JSON cosmetics, every 3D item of Rclient/cosmetics/catalog.json
+        String catalog = System.getProperty("rclient.catalog");
+        if (catalog != null) {
+            try {
+                java.util.Map<String, List<String>> bySlot = new java.util.LinkedHashMap<>();
+                for (var e : com.google.gson.JsonParser.parseString(Files.readString(Path.of(catalog))).getAsJsonArray()) {
+                    var o = e.getAsJsonObject();
+                    String id = o.get("id").getAsString();
+                    if (dev.rclient.cosmetic.data.DataModels.has(id))
+                        bySlot.computeIfAbsent(o.get("slot").getAsString(), k -> new ArrayList<>()).add(id);
+                }
+                bySlot.forEach((slot, ids) -> slot(items, slot, ids, t));
+            } catch (Exception e) {
+                RClient.LOG.warn("[gametest] could not read the catalogue", e);
+            }
+        }
         root.add("items", items);
         try {
             Files.createDirectories(file.toAbsolutePath().getParent());

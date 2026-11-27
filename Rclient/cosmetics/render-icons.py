@@ -27,7 +27,8 @@ LAUNCHER = os.path.join(HERE, "..", "..", "OneLauncher-src", "packages", "onecli
 SIZE = 256
 SS = 4
 FILL = 0.80                              # share of the icon the item may cover
-VIEW = {"hat": (32, 22), "aura": (28, 14), "boots": (38, 24)}   # yaw, pitch (degrees)
+VIEW = {"hat": (32, 22), "aura": (28, 14), "boots": (38, 24),     # yaw, pitch (degrees)
+        "back": (212, 16), "pet": (35, 14), "face": (24, 10), "emote": (30, 12)}
 
 
 def unit(v):
@@ -119,6 +120,10 @@ def mannequin(item):
     (Boots stay on their own: leg stubs would hide what sits on top of them, like the slippers' ears.)"""
     if item["slot"] == "hat":
         return cube(-4, -8, -4, 4, -2.5, 4)
+    if item["slot"] == "face":
+        return cube(-4, -8, -4, 4, 0, 4)
+    if item["slot"] == "back":
+        return cube(-4, 0, -4, 4, 12, 0)                             # the back of a body, wings and packs hang on it
     return []
 
 
@@ -143,7 +148,7 @@ def triangles(item):
             idx = [a, b, c]
             tris.append({
                 "xy": np.stack([sx[idx], sy[idx]], axis=1), "z": depth[idx], "uv": v[idx, 3:5],
-                "tex": q["tex"], "glow": q["glow"], "tint": tint, "shade": shade,
+                "tex": q["tex"], "glow": q["glow"], "tint": tint, "shade": shade, "color": q.get("color"),
             })
     return tris
 
@@ -169,7 +174,7 @@ def raster(tri, W):
     z = w @ tri["z"]
     uv = w @ tri["uv"]
     if tri["tex"] is None:                                           # mannequin: plain colour
-        texel = np.tile(np.array(MANNEQUIN, dtype=np.float32), (len(z), 1))
+        texel = np.tile(np.array(tri.get("color") or MANNEQUIN, dtype=np.float32), (len(z), 1))
     else:
         tex = texture(tri["tex"])
         th, tw = tex.shape[:2]
@@ -252,6 +257,61 @@ def render(item):
     return out
 
 
+# ---------------------------------------------------------------- emote icons: a posed figure
+
+EMOTES = os.path.join(ASSETS, "emotes")
+BONES = {  # pivot, cube min, cube max (model px, y down), colour
+    "head": ((0, 0, 0), (-4, -8, -4), (4, 0, 4), (0.93, 0.74, 0.56, 1.0)),
+    "body": ((0, 0, 0), (-4, 0, -2), (4, 12, 2), (1.0, 0.55, 0.16, 1.0)),
+    "rightArm": ((-5, 2, 0), (-3, -2, -2), (1, 10, 2), (0.93, 0.74, 0.56, 1.0)),
+    "leftArm": ((5, 2, 0), (-1, -2, -2), (3, 10, 2), (0.93, 0.74, 0.56, 1.0)),
+    "rightLeg": ((-1.9, 12, 0), (-2, 0, -2), (2, 12, 2), (0.25, 0.28, 0.42, 1.0)),
+    "leftLeg": ((1.9, 12, 0), (-2, 0, -2), (2, 12, 2), (0.25, 0.28, 0.42, 1.0)),
+}
+
+
+def sample(keys, t):
+    a = keys[0]
+    b = keys[-1]
+    for k in keys:
+        if k["t"] <= t:
+            a = k
+        if k["t"] >= t:
+            b = k
+            break
+    f = 0 if b["t"] == a["t"] else (t - a["t"]) / (b["t"] - a["t"])
+    lerp = lambda u, v: [u[i] + (v[i] - u[i]) * f for i in range(3)]
+    return lerp(a.get("rot", [0, 0, 0]), b.get("rot", [0, 0, 0])), lerp(a.get("offset", [0, 0, 0]), b.get("offset", [0, 0, 0]))
+
+
+def rot_zyx(rx, ry, rz):
+    cx, sx, cy, sy, cz, sz = math.cos(rx), math.sin(rx), math.cos(ry), math.sin(ry), math.cos(rz), math.sin(rz)
+    X = np.array([[1, 0, 0], [0, cx, -sx], [0, sx, cx]])
+    Y = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]])
+    Z = np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]])
+    return Z @ Y @ X
+
+
+def emote_item(path):
+    """A dump-style item: the player figure posed at 40 % of the emote."""
+    with open(path, encoding="utf-8") as f:
+        e = json.load(f)
+    t = e["length"] * 0.4
+    quads = []
+    for bone, (pivot, lo, hi, color) in BONES.items():
+        rot, off = ([0, 0, 0], [0, 0, 0])
+        if bone in e["tracks"]:
+            rot, off = sample(e["tracks"][bone], t)
+        R = rot_zyx(*(math.radians(a) for a in rot))
+        base = np.array(pivot, dtype=np.float64) + np.array(off)
+        for q in cube(*lo, *hi):
+            v = np.array(q["v"], dtype=np.float64).reshape(4, 5)
+            pts = v[:, :3] * 16
+            v[:, :3] = ((R @ pts.T).T + base) / 16
+            quads.append({**q, "v": v.reshape(-1).tolist(), "color": color})
+    return {"id": e["id"], "slot": "emote", "quads": quads}
+
+
 def main():
     only = set(sys.argv[1:])
     with open(DUMP, encoding="utf-8") as f:
@@ -259,7 +319,8 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(LAUNCHER, exist_ok=True)
     done = []
-    for item in dump["items"]:
+    emotes = [emote_item(os.path.join(EMOTES, f)) for f in sorted(os.listdir(EMOTES)) if f.endswith(".json")]         if os.path.isdir(EMOTES) else []
+    for item in dump["items"] + emotes:
         if only and item["id"] not in only:
             continue
         img = render(item)
