@@ -106,7 +106,10 @@ impl Component for Startup {
             let stale = settings.settings.accepted_tos_version < required_terms
                 || settings.settings.accepted_privacy_version < required_privacy;
 
-            let destination = if !settings.settings.seen_onboarding {
+            let destination = if std::env::var("SOLAR_DEV_PAGE").as_deref() == Ok("corrupted") {
+                // dev/screenshot hook: open straight on the Corrupted Universe page
+                Route::CorruptedUniverse {}
+            } else if !settings.settings.seen_onboarding {
                 Route::OnboardingWelcome {}
             } else if settings.settings.declined_tos {
                 Route::Home {}
