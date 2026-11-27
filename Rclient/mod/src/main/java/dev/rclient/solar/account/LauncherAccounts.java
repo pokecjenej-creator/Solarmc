@@ -74,18 +74,22 @@ public final class LauncherAccounts {
      * folder, then any app-data folder holding an auth.json with "users" next to a settings.json.
      */
     public static Optional<Path> locate() {
-        String dir = System.getProperty("solar.launcherDir");
+        return locate(System.getProperty("solar.launcherDir"), appDataDirs());
+    }
+
+    /** {@link #locate()} with the launcher dir and app-data folders given (for tests). */
+    static Optional<Path> locate(String dir, List<Path> bases) {
         if (dir != null && !dir.isBlank()) {
             Path p = Path.of(dir, "auth.json");
             if (Files.isRegularFile(p)) return Optional.of(p);
         }
-        for (Path base : appDataDirs()) {
+        for (Path base : bases) {
             for (Path p : List.of(base.resolve("LilReaper6").resolve("Rclient").resolve("auth.json"),
                     base.resolve("com.solara.v3").resolve("auth.json"))) {
                 if (Files.isRegularFile(p)) return Optional.of(p);
             }
         }
-        for (Path base : appDataDirs()) {
+        for (Path base : bases) {
             if (!Files.isDirectory(base)) continue;
             try (DirectoryStream<Path> dirs = Files.newDirectoryStream(base, Files::isDirectory)) {
                 for (Path d : dirs) {
