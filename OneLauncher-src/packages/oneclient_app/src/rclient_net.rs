@@ -157,7 +157,7 @@ pub async fn equip(cape: String) -> Result<Cosmetics, String> {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct StoreItem {
     pub id: String,
-    /// "cape", "hat", "aura" or "boots"
+    /// "cape", "hat", "aura", "boots", "back" (wings and backpacks), "face", "pet" or "emote"
     pub slot: String,
     pub name: String,
     pub price: u32,
@@ -171,6 +171,17 @@ pub struct Equipped {
     pub hat: String,
     pub aura: String,
     pub boots: String,
+    // 1.0.22 slots: older servers do not send them
+    #[serde(default = "none")]
+    pub back: String,
+    #[serde(default = "none")]
+    pub face: String,
+    #[serde(default = "none")]
+    pub pet: String,
+}
+
+fn none() -> String {
+    "none".to_string()
 }
 
 impl Equipped {
@@ -179,7 +190,12 @@ impl Equipped {
             "cape" => &self.cape,
             "hat" => &self.hat,
             "aura" => &self.aura,
-            _ => &self.boots,
+            "back" => &self.back,
+            "face" => &self.face,
+            "pet" => &self.pet,
+            "boots" => &self.boots,
+            // emotes are owned, never equipped
+            _ => "none",
         }
     }
 }
