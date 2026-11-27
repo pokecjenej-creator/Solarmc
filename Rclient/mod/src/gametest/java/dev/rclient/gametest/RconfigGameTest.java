@@ -284,13 +284,28 @@ public class RconfigGameTest implements FabricClientGameTest {
             for (var e : all) {
                 var o = e.getAsJsonObject();
                 String id = o.get("id").getAsString(), slot = o.get("slot").getAsString();
-                if (java.util.Set.of("hat", "aura", "boots", "back", "face", "pet").contains(slot)
-                        && dev.rclient.cosmetic.data.DataModels.has(id)) items.add(new String[]{slot, id});
+                if (!java.util.Set.of("hat", "aura", "boots", "back", "face", "pet").contains(slot)) continue;
+                if (!dev.rclient.cosmetic.data.DataModels.has(id)) throw new AssertionError("model did not load: " + id);
+                items.add(new String[]{slot, id});
             }
         } catch (Exception e) {
             throw new AssertionError("catalog not readable: " + path, e);
         }
         if (items.isEmpty()) throw new AssertionError("no JSON cosmetics found");
+        // 1.0.22 capes
+        ctx.runOnClient(mc -> mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+        try {
+            for (var e : com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(java.nio.file.Path.of(path))).getAsJsonArray()) {
+                var o = e.getAsJsonObject();
+                if (!"cape".equals(o.get("slot").getAsString())) continue;
+                String cape = o.get("id").getAsString();
+                ctx.runOnClient(mc -> dev.rclient.cosmetic.CapeManager.preview("cape", cape));
+                ctx.waitTicks(6);
+                ctx.takeScreenshot("newcape-" + cape);
+            }
+        } catch (java.io.IOException ex) {
+            throw new AssertionError(ex);
+        }
         ctx.runOnClient(mc -> dev.rclient.cosmetic.CapeManager.preview("cape", "royal"));
         for (String[] it : items) {
             String prop = "rclient.test" + Character.toUpperCase(it[0].charAt(0)) + it[0].substring(1);

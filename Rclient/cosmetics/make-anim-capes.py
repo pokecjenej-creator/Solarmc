@@ -213,6 +213,256 @@ def honey(fx, fy, f):
 STATIC = {"thunder": thunder, "forest": forest, "royal": royal, "checker": checker, "honey": honey}
 
 
+# ---------------------------------------------------------------- 1.0.22 capes (10 x 16 front, fx 0..9, fy 0..15)
+
+def sunrise(fx, fy, f):
+    sky = mix(hexc("2A1A5A"), hexc("FF8A3A"), fy / 11)
+    d = math.hypot(fx - 4.5, fy - 10)
+    if d < 3 and fy <= 10:
+        return mix(hexc("FFF4B0"), hexc("FFC83A"), d / 3)
+    if fy >= 11:
+        hill = 11 + int(1.5 * math.sin(fx * 0.8))
+        return hexc("2A5A2A") if fy >= hill + 1 else hexc("3A7A34")
+    return sky
+
+
+def desert(fx, fy, f):
+    if fy < 7:
+        return mix(hexc("4AA8FF"), hexc("BFE6FF"), fy / 7)
+    dune = 7 + int(1.6 * math.sin(fx * 0.7 + 1)) + (fy > 11) * 0
+    if fy < dune:
+        return hexc("BFE6FF")
+    return mix(hexc("F2C46A"), hexc("C8903A"), (fy - 7) / 9 + 0.15 * math.sin(fx + fy))
+
+
+def circuit(fx, fy, f):
+    base = hexc("0E3A22")
+    if (fx in (2, 7) and fy % 5 != 0) or (fy in (4, 11) and 2 <= fx <= 7):
+        return hexc("3AE07A")
+    if (fx, fy) in {(2, 4), (7, 11), (7, 4), (2, 11)}:
+        return hexc("C8FFD8")
+    if 4 <= fx <= 5 and 6 <= fy <= 9:
+        return hexc("1A1A1A") if (fx + fy) % 2 else hexc("2A2A2A")
+    return mix(base, hexc("124A2C"), h(fx, fy, 3) * 0.5)
+
+
+def mountain(fx, fy, f):
+    sky = mix(hexc("3A2A6A"), hexc("E8783A"), fy / 10)
+    peak = abs(fx - 5) * 1.6 + 3
+    if fy >= peak:
+        if fy < peak + 2:
+            return hexc("F4F8FF")
+        return mix(hexc("4A4A6A"), hexc("2A2A44"), (fy - peak) / 8)
+    peak2 = abs(fx - 1) * 1.4 + 7
+    if fy >= peak2:
+        return hexc("3A3A58")
+    return sky
+
+
+def coral(fx, fy, f):
+    water = mix(hexc("1AA8D8"), hexc("0A4A8A"), fy / 15)
+    if fy >= 10 and (fx % 3 == 1 or (fy >= 12 and fx % 3 == 0)):
+        return [hexc("FF6A8A"), hexc("FFB43A"), hexc("C86AFF")][fx % 3]
+    if fy >= 14:
+        return hexc("E8D08A")
+    if (fx, fy) in {(3, 4), (4, 4), (5, 4), (4, 3)}:
+        return hexc("FFD23A")
+    return water
+
+
+def camo(fx, fy, f):
+    v = h(fx // 2, fy // 2, 7)
+    return [hexc("3A5A2A"), hexc("5A7A3A"), hexc("6A5A3A"), hexc("2A3A1A")][int(v * 3.99)]
+
+
+def stripes(fx, fy, f):
+    if fx in (3, 6):
+        return hexc("F4F4F4")
+    return mix(hexc("D8241A"), hexc("A8180E"), fy / 15)
+
+
+def paw(fx, fy, f):
+    base = hexc("F2E6D0")
+    for (px, py) in ((2, 3), (7, 7), (3, 12)):
+        if (fx, fy) in {(px, py), (px + 1, py), (px, py + 1), (px + 1, py + 1)}:
+            return hexc("6A4A2A")
+        if (fx, fy) in {(px - 1, py - 1), (px + 2, py - 1), (px, py - 2), (px + 1, py - 2)}:
+            return hexc("6A4A2A")
+    return base
+
+
+def moon(fx, fy, f):
+    sky = mix(hexc("0A0E2A"), hexc("1A2A5A"), fy / 15)
+    d = math.hypot(fx - 5, fy - 6)
+    d2 = math.hypot(fx - 6.5, fy - 5)
+    if d < 3.5 and d2 >= 3:
+        return hexc("FFF4C8")
+    if h(fx, fy, 11) > 0.9:
+        return hexc("CFE8FF")
+    return sky
+
+
+def blue_fire(fx, fy, f):
+    t = fy / 15 + 0.25 * math.sin(fx * 1.3)
+    if t < 0.35:
+        return hexc("0A0E2A")
+    return mix(hexc("8AE6FF"), hexc("1A3AD8"), 1 - (t - 0.35) / 0.65)
+
+
+def maple(fx, fy, f):
+    base = mix(hexc("F2E0B0"), hexc("E8C88A"), fy / 15)
+    for (lx, ly, c) in ((2, 3, "D8241A"), (7, 6, "E8701A"), (3, 11, "B8180E"), (8, 13, "E8901A")):
+        if abs(fx - lx) + abs(fy - ly) <= 1 or abs(fx - lx) == 1 and fy == ly - 1 or (fx == lx and fy == ly + 2):
+            return hexc(c)
+    return base
+
+
+def pixel_art(fx, fy, f):
+    heart = [".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."]
+    if 4 <= fy <= 9 and 1 <= fx <= 7 and heart[fy - 4][fx - 1] == "#":
+        return hexc("FF3A5A")
+    if (fx, fy) in {(1, 1), (8, 2), (2, 13), (7, 14), (5, 11)}:
+        return hexc("FFE04A")
+    return hexc("1A1A3A")
+
+
+def marble(fx, fy, f):
+    v = math.sin(fx * 0.9 + fy * 0.5 + 3 * h(fx // 3, fy // 3, 5))
+    if abs(v) < 0.12:
+        return hexc("D8A83A")
+    return mix(hexc("F8F8F4"), hexc("D8D8E0"), h(fx, fy, 9) * 0.6)
+
+
+def glacier(fx, fy, f):
+    c = mix(hexc("BFEFFF"), hexc("3A8AC8"), fy / 15)
+    if (fx + fy * 2) % 7 == 0 or (fx * 3 - fy) % 9 == 0:
+        return hexc("F4FCFF")
+    return c
+
+
+def dragon_scale(fx, fy, f):
+    off = (fy // 2 % 2) * 1
+    edge = (fx + off) % 2 == 0 and fy % 2 == 1
+    base = mix(hexc("2A8A4A"), hexc("1A5A2A"), fy / 15)
+    return mix(base, hexc("7AE0A0"), 0.5) if edge else base
+
+
+def mushroom(fx, fy, f):
+    dark = mix(hexc("0E1A1A"), hexc("1A2A3A"), fy / 15)
+    for (mx, my, c) in ((2, 9, "3AF0C8"), (7, 11, "C83AFF"), (5, 5, "3AC8FF")):
+        if fy == my and abs(fx - mx) <= 1 or fy == my - 1 and fx == mx:
+            return hexc(c)
+        if fx == mx and my < fy <= my + 2:
+            return hexc("D8D8C8")
+    if fy >= 14:
+        return hexc("1A3A1A")
+    return dark
+
+
+def hearts(fx, fy, f):
+    base = hexc("FFF4F8")
+    for (hx, hy) in ((2, 2), (6, 6), (2, 10), (7, 13)):
+        if (fx, fy) in {(hx, hy), (hx + 2, hy), (hx, hy + 1), (hx + 1, hy + 1), (hx + 2, hy + 1), (hx + 1, hy + 2)}:
+            return hexc("FF6A9A")
+    return base
+
+
+def fireworks(fx, fy, f):
+    sky = mix(hexc("05051A"), hexc("1A1A4A"), fy / 15)
+    for n, (cx, cy, c) in enumerate(((3, 4, "FF5A8A"), (7, 8, "5AE8FF"), (4, 12, "FFE04A"))):
+        age = (f + n * 3 + 3) % FRAMES
+        r = age * 0.7
+        d = math.hypot(fx - cx, fy - cy)
+        if age > 0 and abs(d - r) < 0.6 and h(fx, fy, n) > 0.3:
+            return mix(hexc(c), sky, age / FRAMES)
+        if age == 0 and (fx, fy) == (cx, cy):
+            return hexc("FFFFFF")
+    return sky
+
+
+def lava_lamp(fx, fy, f):
+    t = f / FRAMES * 2 * math.pi
+    v = 0
+    for n in range(3):
+        cy = 8 + 6 * math.sin(t + n * 2.1)
+        cx = 2.5 + n * 2.5
+        v += 2.2 / (0.5 + math.hypot(fx - cx, (fy - cy) * 0.8))
+    if v > 1.6:
+        return mix(hexc("FF8A2A"), hexc("FFE04A"), min(1, (v - 1.6)))
+    return mix(hexc("8A0E5A"), hexc("3A0A3A"), fy / 15)
+
+
+def storm(fx, fy, f):
+    c = mix(hexc("1A1E2E"), hexc("2E3448"), fy / 15)
+    if fy < 5 and h(fx, fy + f * 0, 13) > 0.4:
+        c = mix(hexc("3A4058"), hexc("4A5068"), h(fx + f, fy, 2))
+    if f in (0, 1):
+        bolt = {(5, 4), (4, 5), (4, 6), (5, 7), (5, 8), (4, 9), (4, 10), (3, 11)}
+        if (fx, fy) in bolt:
+            return hexc("FFF6B0")
+        return mix(c, hexc("8AA0D8"), 0.35 if f == 0 else 0.15)
+    return c
+
+
+def warp(fx, fy, f):
+    t = f / FRAMES
+    dx, dy = fx - 4.5, fy - 7.5
+    ang = math.atan2(dy, dx)
+    d = math.hypot(dx, dy)
+    streak = h(int((ang + math.pi) * 4), 0, 17)
+    pos = (d / 9 - t) % 1
+    if streak > 0.6 and pos < 0.18:
+        return mix(hexc("FFFFFF"), hexc("6AB4FF"), pos / 0.18)
+    return mix(hexc("0A0A2A"), hexc("1A0A3A"), d / 9)
+
+
+def rainbow(fx, fy, f):
+    cols = ["FF5A5A", "FF9A3A", "FFE04A", "5AE85A", "3AC8FF", "8A5AFF"]
+    i = (fy + f * 6 // FRAMES + int(math.sin(fx * 0.7) * 1.5)) % len(cols)
+    return hexc(cols[i])
+
+
+def winter(fx, fy, f):
+    sky = mix(hexc("0A1A3A"), hexc("2A4A7A"), fy / 15)
+    if fy >= 13:
+        return hexc("F4F8FF")
+    for n in range(6):
+        sx = int(h(n, 0, 21) * 10)
+        sy = (int(h(n, 1, 21) * 16) + f * 2) % 16
+        if (fx, fy) == (sx, sy):
+            return hexc("FFFFFF")
+    return sky
+
+
+def heartbeat(fx, fy, f):
+    beat = 1.0 + 0.35 * max(0, math.sin(f / FRAMES * 4 * math.pi))
+    x, y = (fx - 4.5) / (3.2 * beat), (7 - fy) / (3.2 * beat)
+    inside = (x * x + y * y - 1) ** 3 - x * x * y ** 3 <= 0
+    if inside:
+        return mix(hexc("FF3A6A"), hexc("FFB4C8"), max(0, 0.6 - math.hypot(x + 0.3, y - 0.3)))
+    return mix(hexc("2A0A1A"), hexc("4A0A2A"), fy / 15)
+
+
+def swirl(fx, fy, f):
+    t = f / FRAMES * 2 * math.pi
+    dx, dy = fx - 4.5, fy - 7.5
+    ang = math.atan2(dy, dx) + t
+    d = math.hypot(dx, dy)
+    v = math.sin(ang * 3 + d * 0.9)
+    c = mix(hexc("2A0A5A"), hexc("B43AFF"), (v + 1) / 2)
+    if d < 1.5:
+        return hexc("F4D8FF")
+    return mix(c, hexc("0A0A1A"), min(1, d / 11))
+
+
+DESIGNS.update({"anim_fireworks": fireworks, "anim_lava_lamp": lava_lamp, "anim_storm": storm, "anim_warp": warp,
+                "anim_rainbow": rainbow, "anim_winter": winter, "anim_heartbeat": heartbeat, "anim_swirl": swirl})
+STATIC.update({"cape_sunrise": sunrise, "cape_desert": desert, "cape_circuit": circuit, "cape_mountain": mountain,
+               "cape_coral": coral, "cape_camo": camo, "cape_stripes": stripes, "cape_paw": paw, "cape_moon": moon,
+               "cape_blue_fire": blue_fire, "cape_maple": maple, "cape_pixel": pixel_art, "cape_marble": marble,
+               "cape_glacier": glacier, "cape_dragon_scale": dragon_scale, "cape_mushroom": mushroom, "cape_hearts": hearts})
+
+
 def frame(paint, f):
     img = Image.new("RGBA", (64, 32), (0, 0, 0, 0))
     px = img.load()

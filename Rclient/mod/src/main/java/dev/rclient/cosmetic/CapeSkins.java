@@ -10,9 +10,10 @@ public final class CapeSkins {
     private CapeSkins() {}
 
     /** Animated capes: id -> frame count (textures capes/<id>_<n>.png, made by cosmetics/make-anim-capes.py). */
-    static final Map<String, Integer> ANIMATED = Map.of(
-            "anim_plasma", 8, "anim_pulse", 8, "anim_rain", 8, "anim_inferno", 8,
-            "anim_aurora", 8, "anim_galaxy", 8, "anim_waves", 8);
+    static final Map<String, Integer> ANIMATED = java.util.stream.Stream.of(
+            "anim_plasma", "anim_pulse", "anim_rain", "anim_inferno", "anim_aurora", "anim_galaxy", "anim_waves",
+            "anim_fireworks", "anim_lava_lamp", "anim_storm", "anim_warp", "anim_rainbow", "anim_winter",
+            "anim_heartbeat", "anim_swirl").collect(java.util.stream.Collectors.toUnmodifiableMap(id -> id, id -> 8));
     private static final long FRAME_MS = 125;
 
     /** The skin without any cape or elytra texture (wings and backpacks take the back). */

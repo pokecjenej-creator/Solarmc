@@ -33,7 +33,12 @@ public final class CapeManager {
             // animated store capes (frames in CapeSkins.ANIMATED)
             "anim_plasma", "anim_pulse", "anim_rain", "anim_inferno",
             // 1.0.20
-            "thunder", "forest", "royal", "checker", "honey", "anim_aurora", "anim_galaxy", "anim_waves");
+            "thunder", "forest", "royal", "checker", "honey", "anim_aurora", "anim_galaxy", "anim_waves",
+            // 1.0.22
+            "cape_sunrise", "cape_desert", "cape_circuit", "cape_mountain", "cape_coral", "cape_camo", "cape_stripes",
+            "cape_paw", "cape_moon", "cape_blue_fire", "cape_maple", "cape_pixel", "cape_marble", "cape_glacier",
+            "cape_dragon_scale", "cape_mushroom", "cape_hearts", "anim_fireworks", "anim_lava_lamp", "anim_storm",
+            "anim_warp", "anim_rainbow", "anim_winter", "anim_heartbeat", "anim_swirl");
     private static final long REFRESH_MS = 30_000;
     private static final int MAX_PER_REQUEST = 200;
 

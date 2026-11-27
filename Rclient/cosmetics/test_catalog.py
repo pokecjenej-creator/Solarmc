@@ -54,10 +54,27 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(catalog.validate(self.items), [])
 
     def test_server_catalog_matches(self):
-        ts = (HERE.parent / "server" / "rclient" / "catalog.ts").read_text(encoding="utf-8")
+        ts = (HERE.parent / "server" / "rclient" / "catalog.ts").read_text(encoding="utf-8").replace("\r\n", "\n")
         for i in self.items:
             self.assertEqual(ts.count('"id": "%s"' % i["id"]), 1, i["id"])
         self.assertEqual(ts, catalog.server_ts(self.items), "catalog.ts is stale: run python catalog.py server")
+
+    def test_every_item_has_assets(self):
+        mod = HERE.parent / "mod" / "src" / "main" / "resources" / "assets" / "rclient"
+        missing = []
+        for i in self.items:
+            if i["slot"] == "emote":
+                need = [mod / "emotes" / f"{i['id']}.json"]
+            elif i["slot"] == "cape":
+                need = [HERE / "capes" / f"{i['id']}.png", HERE / "previews" / f"{i['id']}.png"]
+                if i.get("animated"):
+                    need += [mod / "textures" / "capes" / f"{i['id']}_{f}.png" for f in range(8)]
+                else:
+                    need += [mod / "textures" / "capes" / f"{i['id']}.png"]
+            else:
+                need = [mod / "cosmetics" / f"{i['id']}.json", mod / "textures" / "cosmetics" / f"{i['id']}.png"]
+            missing += [str(n.relative_to(HERE.parent)) for n in need if not n.exists()]
+        self.assertEqual(missing, [], f"{len(missing)} missing, e.g. {missing[:3]}")
 
 
 if __name__ == "__main__":
