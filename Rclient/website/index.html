@@ -212,8 +212,8 @@ h2 { font-size: clamp(32px, 4.6vw, 56px); line-height: 1.02; font-weight: 800; l
 .bar { display: grid; grid-template-columns: 30px 1fr 72px; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 14px; }
 .bar .tag { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; background: var(--dusk); color: var(--ash); font: 400 12px/1 Minecraft, monospace; }
 .bar .tag img { width: 26px; height: 26px; }
-.bar .track-b { height: 10px; border-radius: 5px; background: #FFF3C414; overflow: hidden; }
-.bar .fill { height: 100%; width: 0; border-radius: 5px; background: #8A7A6A; transition: width 1.1s cubic-bezier(.2,.8,.2,1); }
+.bar .track-b { display: block; height: 10px; border-radius: 5px; background: #FFF3C414; overflow: hidden; }
+.bar .fill { display: block; height: 100%; width: 0; border-radius: 5px; background: #8A7A6A; transition: width 1.1s cubic-bezier(.2,.8,.2,1); }
 .bar.solar .fill { background: linear-gradient(90deg, var(--ember), var(--sun)); }
 .bar b { text-align: right; font-weight: 500; color: var(--ash); }
 .bar.solar b { color: var(--light); }
@@ -717,7 +717,7 @@ function renderBenchmarks(data) {
       <span class="track-b"><span class="fill" data-w="${(fps / max * 100).toFixed(1)}"></span></span><b>${fps} FPS</b></div>`;
   body.innerHTML = `
     <div class="versus">
-      <div class="side solar"><div class="logo"><img src="assets/logo.svg" alt=""></div><div class="fps">~${avg("solar")} FPS</div><div class="who">Solar Client</div></div>
+      <div class="side solar"><div class="logo"><img src="assets/icon.png" alt=""></div><div class="fps">~${avg("solar")} FPS</div><div class="who">Solar Client</div></div>
       <div class="vs">VS</div>
       <div class="side"><div class="logo other">${initials(otherLabel)}</div><div class="fps">~${avg("otherFps")} FPS</div><div class="who">${esc(otherLabel)}</div></div>
     </div>
@@ -726,7 +726,7 @@ function renderBenchmarks(data) {
       const max = Math.max(e.solar, e.otherFps) * 1.08;
       const spec = [["CPU", e.cpu], ["GPU", e.gpu], ["RAM", e.ram]].filter(s => s[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
       return `<article class="bench"><h3>${e.avatar ? `<img src="${esc(e.avatar)}" alt="" loading="lazy">` : ""}${esc(e.name)}</h3>
-        ${bar("solar", '<img src="assets/logo.svg" alt="Solar Client">', e.solar, max)}
+        ${bar("solar", '<img src="assets/icon.png" alt="Solar Client">', e.solar, max)}
         ${bar("", `<span title="${esc(e.other)}">${initials(e.other)}</span>`, e.otherFps, max)}
         <p style="margin:-4px 0 0 40px;font-size:13px;color:var(--ash)">vs ${esc(e.other)}</p>
         ${spec ? `<dl>${spec}</dl>` : ""}</article>`;
