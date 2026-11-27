@@ -1,5 +1,10 @@
 # Solar Client changelog
 
+## 1.0.18 (2026-11-27)
+
+### New
+- Corrupted Universe community event.
+
 ## 1.0.17 (2026-11-27)
 
 ### New
