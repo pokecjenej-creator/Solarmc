@@ -1,0 +1,56 @@
+{
+ "id": "face_shades",
+ "slot": "face",
+ "attach": "head",
+ "parts": [
+  {
+   "name": "bar",
+   "pivot": [
+    0,
+    -4.5,
+    -4.05
+   ],
+   "origin": [
+    -4,
+    -0.5,
+    -0.5
+   ],
+   "size": [
+    8,
+    1,
+    0.5
+   ],
+   "swatch": 0
+  },
+  {
+   "name": "l",
+   "parent": "bar",
+   "origin": [
+    -3.6,
+    -0.3,
+    -0.6
+   ],
+   "size": [
+    3,
+    2,
+    0.5
+   ],
+   "swatch": 1
+  },
+  {
+   "name": "r",
+   "parent": "bar",
+   "origin": [
+    0.6,
+    -0.3,
+    -0.6
+   ],
+   "size": [
+    3,
+    2,
+    0.5
+   ],
+   "swatch": 1
+  }
+ ]
+}

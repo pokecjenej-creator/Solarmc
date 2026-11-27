@@ -2,6 +2,8 @@ package dev.rclient.cosmetic;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import dev.rclient.cosmetic.data.CosmeticDef;
+import dev.rclient.cosmetic.data.DataModels;
 import dev.rclient.compat.Gfx;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
@@ -62,6 +64,20 @@ public final class CosmeticModels {
     /** Same, with the feet legX pixels left and right of the centre (1.9 on a player; more spreads them for icons). */
     public static void drawItem(String slot, String id, PoseStack ps, Out out, float t, float legX) {
         if (parts == null) parts = new Parts();
+        CosmeticDef def = DataModels.def(id);
+        if (def != null) {
+            if (def.attach() == CosmeticDef.Attach.LEGS) {
+                for (int i = 0; i < 2; i++) {
+                    ps.pushPose();
+                    ps.translate((i == 0 ? -legX : legX) * PX, 12f * PX, 0);
+                    DataModels.draw(id, ps, out, t, false, 0, null);
+                    ps.popPose();
+                }
+            } else {
+                DataModels.draw(id, ps, out, t, false, 0, null);
+            }
+            return;
+        }
         switch (slot) {
             case "hat" -> hat(id, ps, out, t);
             case "aura" -> aura(id, ps, out, t);
@@ -77,13 +93,28 @@ public final class CosmeticModels {
         }
     }
 
-    /** Draws the hat, aura and boots this player has equipped. root may be null (1.21.1 has no model root). */
+    /** Draws every cosmetic this player has equipped (not the cape). root may be null (1.21.1 has no model root). */
     public static void render(PoseStack ps, UUID uuid, float t, HumanoidModel<?> model, ModelPart root, Out out) {
         String hat = CapeManager.hatFor(uuid);
         String aura = CapeManager.auraFor(uuid);
         String boots = CapeManager.bootsFor(uuid);
-        if (hat == null && aura == null && boots == null) return;
+        String back = CapeManager.backFor(uuid);
+        String face = CapeManager.faceFor(uuid);
+        String pet = CapeManager.petFor(uuid);
+        if (hat == null && aura == null && boots == null && back == null && face == null && pet == null) return;
         if (parts == null) parts = new Parts();
+
+        // 1.0.22 data-driven items (JSON models); the older items below stay hand-written
+        boolean moving = Math.abs(model.rightLeg.xRot) > 0.15f;
+        float headYaw = model.head.yRot * 180f / (float) Math.PI;
+        for (String id : new String[]{back, face, pet, hat, aura, boots}) {
+            CosmeticDef def = id == null ? null : DataModels.def(id);
+            if (def == null) continue;
+            drawData(id, def, ps, model, root, out, t, moving, headYaw, uuid);
+            if (id.equals(hat)) hat = null;
+            if (id.equals(aura)) aura = null;
+            if (id.equals(boots)) boots = null;
+        }
 
         if (hat != null && model.head.visible) {
             ps.pushPose();
@@ -109,6 +140,41 @@ public final class CosmeticModels {
                 ps.popPose();
             }
         }
+    }
+
+    /** Draws a JSON model at its attach point on the player model. */
+    private static void drawData(String id, CosmeticDef def, PoseStack ps, HumanoidModel<?> model, ModelPart root, Out out,
+                                 float t, boolean moving, float headYaw, UUID uuid) {
+        if (def.attach() == CosmeticDef.Attach.LEGS) {
+            for (int i = 0; i < 2; i++) {
+                ModelPart leg = i == 0 ? model.rightLeg : model.leftLeg;
+                if (!leg.visible) continue;
+                ps.pushPose();
+                if (root != null) root.translateAndRotate(ps);
+                leg.translateAndRotate(ps);
+                DataModels.draw(id, ps, out, t, moving, headYaw, uuid);
+                ps.popPose();
+            }
+            return;
+        }
+        ps.pushPose();
+        if (root != null) root.translateAndRotate(ps);
+        switch (def.attach()) {
+            case HEAD -> {
+                if (!model.head.visible) { ps.popPose(); return; }
+                model.head.translateAndRotate(ps);
+            }
+            case BODY -> model.body.translateAndRotate(ps);
+            case BACK -> {
+                model.body.translateAndRotate(ps);
+                ps.translate(0, 0, 2f * PX);
+            }
+            // pets float beside the right shoulder, a bit above it
+            case SHOULDER -> ps.translate(-11f * PX, -6f * PX, 0);
+            default -> {}
+        }
+        DataModels.draw(id, ps, out, t, moving, headYaw, uuid);
+        ps.popPose();
     }
 
     private static ResourceLocation tex(String id) {

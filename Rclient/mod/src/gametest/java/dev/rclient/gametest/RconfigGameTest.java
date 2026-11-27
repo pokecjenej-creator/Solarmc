@@ -223,6 +223,43 @@ public class RconfigGameTest implements FabricClientGameTest {
             ctx.takeScreenshot("cape-" + cape);
         }
         ctx.runOnClient(mc -> dev.rclient.cosmetic.CapeManager.clearPreview());
+        newCosmetics(ctx);
+    }
+
+    /**
+     * 1.0.22 JSON cosmetics: every hat, aura, boots, back, face and pet item of Rclient/cosmetics/catalog.json
+     * (-Drclient.catalog, set by build.gradle.kts) that has a model, front and back. A cape is equipped too:
+     * back items must hide it.
+     */
+    private static void newCosmetics(ClientGameTestContext ctx) {
+        java.util.List<String[]> items = new java.util.ArrayList<>();
+        String path = System.getProperty("rclient.catalog");
+        try {
+            com.google.gson.JsonArray all = com.google.gson.JsonParser.parseString(
+                    java.nio.file.Files.readString(java.nio.file.Path.of(path))).getAsJsonArray();
+            for (var e : all) {
+                var o = e.getAsJsonObject();
+                String id = o.get("id").getAsString(), slot = o.get("slot").getAsString();
+                if (java.util.Set.of("hat", "aura", "boots", "back", "face", "pet").contains(slot)
+                        && dev.rclient.cosmetic.data.DataModels.has(id)) items.add(new String[]{slot, id});
+            }
+        } catch (Exception e) {
+            throw new AssertionError("catalog not readable: " + path, e);
+        }
+        if (items.isEmpty()) throw new AssertionError("no JSON cosmetics found");
+        ctx.runOnClient(mc -> dev.rclient.cosmetic.CapeManager.preview("cape", "royal"));
+        for (String[] it : items) {
+            String prop = "rclient.test" + Character.toUpperCase(it[0].charAt(0)) + it[0].substring(1);
+            System.setProperty(prop, it[1]);
+            ctx.runOnClient(mc -> mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT));
+            ctx.waitTicks(12);
+            ctx.takeScreenshot("new-" + it[1] + "-front");
+            ctx.runOnClient(mc -> mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+            ctx.waitTicks(12);
+            ctx.takeScreenshot("new-" + it[1] + "-back");
+            System.clearProperty(prop);
+        }
+        ctx.runOnClient(mc -> dev.rclient.cosmetic.CapeManager.clearPreview());
     }
 
     /**

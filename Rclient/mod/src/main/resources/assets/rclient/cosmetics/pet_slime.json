@@ -1,0 +1,51 @@
+{
+ "id": "pet_slime",
+ "slot": "pet",
+ "attach": "shoulder",
+ "parts": [
+  {
+   "name": "body",
+   "origin": [
+    -3,
+    -3,
+    -3
+   ],
+   "size": [
+    6,
+    6,
+    6
+   ],
+   "swatch": 0
+  },
+  {
+   "name": "core",
+   "parent": "body",
+   "origin": [
+    -1.5,
+    -1.5,
+    -1.5
+   ],
+   "size": [
+    3,
+    3,
+    3
+   ],
+   "swatch": 1
+  }
+ ],
+ "anims": [
+  {
+   "type": "bob",
+   "args": [
+    1.2,
+    0.12
+   ]
+  },
+  {
+   "type": "follow",
+   "args": [
+    6
+   ]
+  }
+ ]
+}

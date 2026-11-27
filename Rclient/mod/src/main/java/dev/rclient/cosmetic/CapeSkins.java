@@ -15,6 +15,15 @@ public final class CapeSkins {
             "anim_aurora", 8, "anim_galaxy", 8, "anim_waves", 8);
     private static final long FRAME_MS = 125;
 
+    /** The skin without any cape or elytra texture (wings and backpacks take the back). */
+    public static PlayerSkin withoutCape(PlayerSkin s) {
+        //? if >=1.21.9 {
+        /*return new PlayerSkin(s.body(), null, null, s.model(), s.secure());
+        *///?} else {
+        return new PlayerSkin(s.texture(), s.textureUrl(), null, null, s.model(), s.secure());
+        //?}
+    }
+
     public static PlayerSkin withCape(PlayerSkin s, String capeId) {
         // getSkin is asked every frame, so an animated cape simply points at the frame for the current time
         Integer frames = ANIMATED.get(capeId);

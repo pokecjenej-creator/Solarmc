@@ -43,6 +43,10 @@ public final class CapeManager {
     private static final Map<UUID, String> HATS = new ConcurrentHashMap<>();
     private static final Map<UUID, String> AURAS = new ConcurrentHashMap<>();
     private static final Map<UUID, String> BOOTS = new ConcurrentHashMap<>();
+    /** 1.0.22 slots: wings/backpacks (hide the cape), face items and pets. */
+    private static final Map<UUID, String> BACKS = new ConcurrentHashMap<>();
+    private static final Map<UUID, String> FACES = new ConcurrentHashMap<>();
+    private static final Map<UUID, String> PETS = new ConcurrentHashMap<>();
     /** Tags admins gave a player (shown after the name in the tab list), each with its colour. */
     public record Tag(String text, int rgb) {}
     private static final Map<UUID, List<Tag>> TAGS = new ConcurrentHashMap<>();
@@ -89,6 +93,9 @@ public final class CapeManager {
     }
     public static String auraFor(UUID uuid) { return testOr(uuid, "aura", "rclient.testAura", AURAS); }
     public static String bootsFor(UUID uuid) { return testOr(uuid, "boots", "rclient.testBoots", BOOTS); }
+    public static String backFor(UUID uuid) { return testOr(uuid, "back", "rclient.testBack", BACKS); }
+    public static String faceFor(UUID uuid) { return testOr(uuid, "face", "rclient.testFace", FACES); }
+    public static String petFor(UUID uuid) { return testOr(uuid, "pet", "rclient.testPet", PETS); }
 
     /** Wardrobe: show itemId ("none" = nothing) in slot on your own player until {@link #clearPreview()}. */
     public static void preview(String slot, String itemId) {
@@ -107,6 +114,9 @@ public final class CapeManager {
             case "hat" -> HATS;
             case "aura" -> AURAS;
             case "boots" -> BOOTS;
+            case "back" -> BACKS;
+            case "face" -> FACES;
+            case "pet" -> PETS;
             default -> null;
         };
         if (map == null) return;
@@ -173,6 +183,9 @@ public final class CapeManager {
         HATS.clear();
         AURAS.clear();
         BOOTS.clear();
+        BACKS.clear();
+        FACES.clear();
+        PETS.clear();
         SOLAR.clear();
         TAGS.clear();
         asked.clear();
@@ -215,6 +228,9 @@ public final class CapeManager {
                 Map<UUID, String> hats = readMap(root, "hats");
                 Map<UUID, String> auras = readMap(root, "auras");
                 Map<UUID, String> boots = readMap(root, "boots");
+                Map<UUID, String> backs = readMap(root, "backs");
+                Map<UUID, String> faces = readMap(root, "faces");
+                Map<UUID, String> pets = readMap(root, "pets");
                 Map<UUID, List<Tag>> tags = readTags(root);
                 Set<UUID> solar = new HashSet<>();
                 if (root.has("solar") && root.get("solar").isJsonArray()) {
@@ -226,11 +242,15 @@ public final class CapeManager {
                 for (UUID u : requested) {
                     // anyone with a store item is a Solar user too (older servers without the "solar" field)
                     boolean isSolar = solar.contains(u) || found.containsKey(u) || hats.containsKey(u)
-                            || auras.containsKey(u) || boots.containsKey(u);
+                            || auras.containsKey(u) || boots.containsKey(u)
+                            || backs.containsKey(u) || faces.containsKey(u) || pets.containsKey(u);
                     if (isSolar) SOLAR.add(u); else SOLAR.remove(u);
                     put(HATS, u, hats.get(u));
                     put(AURAS, u, auras.get(u));
                     put(BOOTS, u, boots.get(u));
+                    put(BACKS, u, backs.get(u));
+                    put(FACES, u, faces.get(u));
+                    put(PETS, u, pets.get(u));
                     List<Tag> t = tags.get(u);
                     if (t == null || t.isEmpty()) TAGS.remove(u); else TAGS.put(u, t);
                 }

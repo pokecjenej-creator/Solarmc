@@ -1,0 +1,77 @@
+{
+ "id": "wings_feather",
+ "slot": "back",
+ "attach": "back",
+ "parts": [
+  {
+   "name": "right",
+   "pivot": [
+    -1,
+    1,
+    0
+   ],
+   "origin": [
+    -12,
+    -2,
+    0
+   ],
+   "size": [
+    12,
+    14,
+    1
+   ],
+   "rot": [
+    0,
+    25,
+    0
+   ],
+   "swatch": 0
+  },
+  {
+   "name": "left",
+   "pivot": [
+    1,
+    1,
+    0
+   ],
+   "origin": [
+    0,
+    -2,
+    0
+   ],
+   "size": [
+    12,
+    14,
+    1
+   ],
+   "rot": [
+    0,
+    -25,
+    0
+   ],
+   "swatch": 0
+  }
+ ],
+ "anims": [
+  {
+   "type": "flap",
+   "part": "right",
+   "args": [
+    0,
+    20,
+    0.05,
+    0.15
+   ]
+  },
+  {
+   "type": "flap",
+   "part": "left",
+   "args": [
+    0,
+    -20,
+    0.05,
+    0.15
+   ]
+  }
+ ]
+}

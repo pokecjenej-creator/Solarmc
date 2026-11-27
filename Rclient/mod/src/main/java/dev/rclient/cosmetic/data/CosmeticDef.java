@@ -13,8 +13,10 @@ public record CosmeticDef(String id, String slot, Attach attach, List<PartDef> p
     public enum Attach { HEAD, BODY, BACK, ROOT, LEGS, SHOULDER }
 
     /**
-     * One cube. origin/size/pivot/rot are xyz in model px and degrees; parent is null or an earlier part's name
-     * (the child moves with it); swatch 0-7 is the 32x16 area of the 64x64 texture the box UV starts at.
+     * One cube. pivot is relative to the parent's pivot (or to the attach point when parent is null); origin is the
+     * cube's min corner relative to its own pivot; size in px; rot in degrees about the pivot (applied like
+     * ModelPart: Z, Y, X). parent is null or an earlier part's name (the child follows its animation). swatch 0-7 is
+     * the 32x16 area of the 64x64 texture the box UV starts at; inflate grows the cube without changing its UV.
      */
     public record PartDef(String name, String parent, float[] origin, float[] size, float[] pivot, float[] rot,
                           int swatch, boolean glow, float inflate) {}
