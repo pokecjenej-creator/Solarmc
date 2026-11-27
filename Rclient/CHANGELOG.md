@@ -1,5 +1,10 @@
 # Solar Client changelog
 
+## 1.0.17 (2026-11-27)
+
+### New
+- 7 new 3D store items: cat ears, devil horns, wizard hat, orbit and heart auras, winged and slime boots.
+
 ## 1.0.16 (2026-11-26)
 
 ### New
