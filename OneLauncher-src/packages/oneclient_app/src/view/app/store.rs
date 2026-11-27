@@ -259,6 +259,13 @@ fn effect_color(id: &str) -> Color {
         "aura_sparks" => Color::from_rgb(120, 220, 255),
         "aura_enchant" => Color::from_rgb(170, 110, 255),
         "aura_cherry" => Color::from_rgb(255, 160, 200),
+        "cat_ears" => Color::from_rgb(244, 166, 192),
+        "horns_devil" => Color::from_rgb(216, 50, 42),
+        "wizard_hat" => Color::from_rgb(160, 120, 255),
+        "aura_orbit" => Color::from_rgb(90, 170, 240),
+        "aura_hearts" => Color::from_rgb(255, 70, 110),
+        "boots_winged" => Color::from_rgb(242, 181, 58),
+        "boots_slime" => Color::from_rgb(126, 216, 106),
         _ => Color::from_rgb(230, 230, 230),
     }
 }

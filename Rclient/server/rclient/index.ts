@@ -51,6 +51,13 @@ const STORE: { id: string; slot: Slot; name: string; price: number; description:
   { id: "boots_cloud", slot: "boots", name: "Cloud Steps", price: 250, description: "Little clouds where you walk." },
   { id: "boots_flame", slot: "boots", name: "Fire Walk", price: 350, description: "A trail of flames." },
   { id: "boots_snow", slot: "boots", name: "Snow Trail", price: 300, description: "Snowflakes behind you." },
+  { id: "cat_ears", slot: "hat", name: "Cat Ears", price: 250, description: "Black cat ears that twitch now and then." },
+  { id: "horns_devil", slot: "hat", name: "Devil Horns", price: 400, description: "Curved red horns." },
+  { id: "wizard_hat", slot: "hat", name: "Wizard Hat", price: 550, description: "A tall purple hat with glowing stars." },
+  { id: "aura_orbit", slot: "aura", name: "Orbit", price: 650, description: "Three tiny planets circle around you." },
+  { id: "aura_hearts", slot: "aura", name: "Heart Aura", price: 450, description: "Hearts float up around you." },
+  { id: "boots_winged", slot: "boots", name: "Winged Boots", price: 500, description: "Golden boots with flapping wings." },
+  { id: "boots_slime", slot: "boots", name: "Slime Boots", price: 300, description: "Wobbly green slime blocks." },
 ];
 
 type Profile = { uuid: string; name: string };

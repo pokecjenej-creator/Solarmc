@@ -122,6 +122,35 @@ public final class CosmeticModels {
                     ps.popPose();
                 }
             }
+            case "cat_ears" -> {
+                for (int side = -1; side <= 1; side += 2) {
+                    // every few seconds one ear twitches
+                    float cycle = (t * 0.02f + (side > 0 ? 0.5f : 0f)) % 1f;
+                    float twitch = cycle < 0.06f ? (float) Math.sin(cycle / 0.06f * Math.PI) * 18f : 0f;
+                    ps.pushPose();
+                    ps.translate(side * 2.4f * PX, -8f * PX, -0.6f * PX);
+                    ps.mulPose(Axis.ZP.rotationDegrees(side * (14f + twitch)));
+                    out.draw(ps, p.catEar, tex, false, WHITE);
+                    ps.popPose();
+                }
+            }
+            case "horns_devil" -> {
+                ps.pushPose();
+                ps.translate(-2.4f * PX, -8f * PX, -1.4f * PX);
+                out.draw(ps, p.hornRight, tex, false, WHITE);
+                ps.popPose();
+                ps.pushPose();
+                ps.translate(2.4f * PX, -8f * PX, -1.4f * PX);
+                out.draw(ps, p.hornLeft, tex, false, WHITE);
+                ps.popPose();
+            }
+            case "wizard_hat" -> {
+                ps.translate(0, -0.1f * PX, 0);
+                // the floppy tip sways a little
+                ps.mulPose(Axis.ZP.rotationDegrees((float) Math.sin(t * 0.06f) * 2f));
+                out.draw(ps, p.wizardHat, tex, false, WHITE);
+                out.draw(ps, p.wizardStars, tex, true, WHITE);
+            }
             default -> {}
         }
     }
@@ -185,6 +214,38 @@ public final class CosmeticModels {
                     ps.popPose();
                 }
             }
+            case "aura_orbit" -> {
+                ModelPart[] planets = {p.planetWorld, p.planetRed, p.planetRinged};
+                float[][] orbits = {{13f, 18f, 1.6f, 0f}, {10.5f, -24f, -2.2f, 2.1f}, {15.5f, 8f, 1.1f, 4.2f}};  // radius, tilt, speed, phase
+                for (int i = 0; i < planets.length; i++) {
+                    float[] o = orbits[i];
+                    ps.pushPose();
+                    ps.translate(0, 12f * PX, 0);
+                    ps.mulPose(Axis.XP.rotationDegrees(o[1]));
+                    ps.mulPose(Axis.YP.rotationDegrees(t * o[2] + o[3] * 57.3f));
+                    ps.translate(0, 0, -o[0] * PX);
+                    ps.mulPose(Axis.YP.rotationDegrees(t * 3f));
+                    out.draw(ps, planets[i], tex, true, WHITE);
+                    ps.popPose();
+                }
+            }
+            case "aura_hearts" -> {
+                for (int i = 0; i < 7; i++) {
+                    float phase = (t * 0.005f + i / 7f) % 1f;            // 0 = feet, 1 = above the head
+                    float y = 23f - phase * 28f;
+                    float fade = Math.min(1f, Math.min(phase * 5f, (1f - phase) * 4f));
+                    int alpha = (int) (240 * fade);
+                    if (alpha < 8) continue;
+                    float s = 0.7f + 0.3f * phase;
+                    ps.pushPose();
+                    ps.mulPose(Axis.YP.rotationDegrees(i * 51.4f + t * 0.8f));
+                    ps.translate((float) Math.sin(t * 0.05f + i) * 1.5f * PX, y * PX, -11f * PX);
+                    ps.mulPose(Axis.ZP.rotationDegrees((float) Math.sin(t * 0.08f + i * 1.3f) * 15f));
+                    ps.scale(s, s, s);
+                    out.draw(ps, p.heart, tex, true, alpha << 24 | 0xFFFFFF);
+                    ps.popPose();
+                }
+            }
             default -> {}
         }
     }
@@ -220,6 +281,24 @@ public final class CosmeticModels {
                 out.draw(ps, p.snowBoot, tex, false, WHITE);
                 int alpha = 170 + (int) (85 * Math.abs(Math.sin(t * 0.08f + leg)));
                 out.draw(ps, p.snowCrystals, tex, true, alpha << 24 | 0xFFFFFF);
+            }
+            case "boots_winged" -> {
+                out.draw(ps, p.wingBoot, tex, false, WHITE);
+                float side = leg == 0 ? -1f : 1f;                       // wing on the outside of each foot
+                float flap = 25f + 18f * (float) Math.sin(t * 0.35f + leg * 0.4f);
+                ps.pushPose();
+                ps.translate(side * 2.6f * PX, 9.6f * PX, 0.6f * PX);
+                ps.mulPose(Axis.YP.rotationDegrees(side * -flap));
+                out.draw(ps, p.wing, tex, false, WHITE);
+                ps.popPose();
+            }
+            case "boots_slime" -> {
+                float wob = 0.06f * (float) Math.sin(t * 0.22f + leg * 1.9f);
+                ps.translate(0, 12f * PX, 0);
+                ps.scale(1f + wob, 1f - wob, 1f + wob);
+                ps.translate(0, -12f * PX, 0);
+                out.draw(ps, p.slimeCore, tex, false, WHITE);
+                out.draw(ps, p.slimeBoot, tex, false, 0xD8FFFFFF);
             }
             default -> {}
         }
@@ -282,6 +361,17 @@ public final class CosmeticModels {
                 .bake();
     }
 
+    /** A curved horn with its pivot at the base; side -1 bends towards -x (right side of the head), +1 towards +x. */
+    private static ModelPart horn(int side) {
+        float s = side;
+        return new B()
+                .box(0, -0.9f, -1.6f, -0.9f, 1.8f, 1.6f, 1.8f)
+                .box(0, s * 0.5f - 0.7f, -3.0f, -0.7f, 1.4f, 1.6f, 1.4f)
+                .box(0, s * 1.2f - 0.5f, -4.2f, -0.5f, 1.0f, 1.4f, 1.0f)
+                .box(1, s * 1.9f - 0.3f, -5.1f, -0.3f, 0.6f, 1.1f, 0.6f)
+                .bake();
+    }
+
     private static final class Parts {
         // hats
         final ModelPart sunHalo;
@@ -303,8 +393,87 @@ public final class CosmeticModels {
         final ModelPart bootFlame;
         final ModelPart snowBoot;
         final ModelPart snowCrystals;
+        // more hats, auras and boots
+        final ModelPart catEar;
+        final ModelPart hornRight;
+        final ModelPart hornLeft;
+        final ModelPart wizardHat;
+        final ModelPart wizardStars;
+        final ModelPart planetWorld;
+        final ModelPart planetRed;
+        final ModelPart planetRinged;
+        final ModelPart heart;
+        final ModelPart wingBoot;
+        final ModelPart wing;
+        final ModelPart slimeBoot;
+        final ModelPart slimeCore;
 
         Parts() {
+            // Cat ear: stepped triangle, pivot at its base, pink inside facing forward.
+            catEar = new B()
+                    .box(0, -1.5f, -1.8f, -0.6f, 3.0f, 1.8f, 1.2f)
+                    .box(0, -1.1f, -3.0f, -0.6f, 2.2f, 1.2f, 1.2f)
+                    .box(0, -0.6f, -3.9f, -0.6f, 1.2f, 0.9f, 1.2f)
+                    .box(1, -0.9f, -2.7f, -0.75f, 1.8f, 2.2f, 0.2f)
+                    .bake();
+
+            // Devil horns: segments stepping up and outwards, dark tip.
+            hornRight = horn(-1);
+            hornLeft = horn(1);
+
+            // Wizard hat: wide brim, stepped cone leaning back, gold band; glowing star and tip drawn separately.
+            wizardHat = new B()
+                    .box(1, -6.0f, -8.7f, -6.0f, 12f, 0.8f, 12f)
+                    .box(0, -4.2f, -10.6f, -4.2f, 8.4f, 1.9f, 8.4f)
+                    .box(2, -4.35f, -9.9f, -4.35f, 8.7f, 0.9f, 8.7f)
+                    .box(0, -3.3f, -12.4f, -3.0f, 6.6f, 1.8f, 6.6f)
+                    .box(0, -2.5f, -14.0f, -2.0f, 5.0f, 1.6f, 5.0f)
+                    .box(0, -1.7f, -15.4f, -0.9f, 3.4f, 1.4f, 3.4f)
+                    .box(1, -1.0f, -16.6f, 0.4f, 2.0f, 1.2f, 2.0f)
+                    .bake();
+            wizardStars = new B()
+                    // diamond stars: each cube rotates about its own centre (pivot = star position)
+                    .box(3, -0.7f, -0.7f, -0.2f, 1.4f, 1.4f, 0.4f, 0f, -10.2f, -4.5f, 0, 0, 45)
+                    .box(3, -0.4f, -0.4f, -0.15f, 0.8f, 0.8f, 0.3f, 1.6f, -11.6f, -3.15f, 0, 0, 45)
+                    .box(3, -0.35f, -0.35f, -0.15f, 0.7f, 0.7f, 0.3f, -1.2f, -13.2f, -2.15f, 0, 0, 45)
+                    .box(3, -0.6f, -17.6f, 0.8f, 1.2f, 1.2f, 1.2f)
+                    .bake();
+
+            // Orbit: a little world, a red planet and a ringed sand planet.
+            planetWorld = new B().box(0, -1.3f, -1.3f, -1.3f, 2.6f, 2.6f, 2.6f).bake();
+            planetRed = new B().box(1, -0.9f, -0.9f, -0.9f, 1.8f, 1.8f, 1.8f).bake();
+            planetRinged = new B()
+                    .box(2, -1.1f, -1.1f, -1.1f, 2.2f, 2.2f, 2.2f)
+                    .box(3, -2.4f, -0.15f, -2.4f, 4.8f, 0.3f, 4.8f, 0, 0, 0, 0, 0, 20)
+                    .bake();
+
+            // Pixel heart in the XY plane, facing outwards.
+            heart = new B()
+                    .box(0, -2.0f, -2.0f, -0.3f, 1.8f, 1.0f, 0.6f)
+                    .box(0, 0.2f, -2.0f, -0.3f, 1.8f, 1.0f, 0.6f)
+                    .box(0, -2.0f, -1.0f, -0.3f, 4.0f, 1.0f, 0.6f)
+                    .box(0, -1.4f, 0.0f, -0.3f, 2.8f, 1.0f, 0.6f)
+                    .box(0, -0.6f, 1.0f, -0.3f, 1.2f, 0.8f, 0.6f)
+                    .box(1, -1.6f, -1.8f, -0.4f, 0.6f, 0.6f, 0.2f)
+                    .bake();
+
+            // Winged boots: gold boot with a dark sole; the wing is a fan of feathers with its pivot at the ankle.
+            wingBoot = new B()
+                    .box(0, -2.5f, 8.8f, -2.5f, 5f, 2.9f, 5f)
+                    .box(0, -2.0f, 10.4f, -3.1f, 4f, 1.3f, 0.6f)
+                    .box(1, -2.6f, 11.6f, -3.2f, 5.2f, 0.6f, 5.8f)
+                    .bake();
+            wing = new B()
+                    .box(2, -0.2f, -1.4f, 0f, 0.4f, 1.4f, 3.4f)
+                    .box(2, -0.2f, -2.4f, 0.4f, 0.4f, 1.0f, 2.8f)
+                    .box(3, -0.2f, -3.2f, 0.8f, 0.4f, 0.8f, 2.0f)
+                    .box(3, -0.2f, 0f, 0.6f, 0.4f, 0.8f, 2.2f)
+                    .bake();
+
+            // Slime boots: a translucent slime cube with a solid core.
+            slimeBoot = new B().box(0, -2.9f, 8.3f, -2.9f, 5.8f, 3.9f, 5.8f).bake();
+            slimeCore = new B().box(1, -1.7f, 9.4f, -1.7f, 3.4f, 2.2f, 3.4f).bake();
+
             // Golden ring with 8 sun rays and 4 white-hot nodes.
             B sun = new B().ring(0, 8, 5f, 0, 1f, 1f);
             for (int k = 0; k < 8; k++) sun.box(1, -0.4f, -0.4f, -7.4f, 0.8f, 0.8f, 1.7f, 0, 0, 0, 0, k * 45 + 22.5f, 0);

@@ -142,4 +142,38 @@ make("boots_snow", [
     ("sparkle", hexc("E4F4FF"), hexc("FFFFFF"), 0.12),  # 3 fur cuff
     ("noise", hexc("BFEFFF", 230), 0.05),       # 4 ice crystal
 ])
+make("cat_ears", [
+    ("noise", hexc("2A2630"), 0.14),            # 0 black fur
+    ("noise", hexc("F4A6C0"), 0.06),            # 1 pink inner ear
+])
+make("horns_devil", [
+    ("grad", hexc("D8322A"), hexc("7A1010")),    # 0 red horn, darker towards the base
+    ("noise", hexc("2A0E0E"), 0.10),            # 1 dark tip
+])
+make("wizard_hat", [
+    ("sparkle", hexc("4A2A9A"), hexc("B9A2FF"), 0.05),  # 0 purple felt with sparkles
+    ("noise", hexc("3A1F7A"), 0.10),                    # 1 darker purple
+    ("noise", hexc("F2C23A"), 0.08),                    # 2 gold band
+    ("noise", hexc("FFF3B0"), 0.03),                    # 3 glowing star
+])
+make("aura_orbit", [
+    ("sparkle", hexc("3A8CE0"), hexc("6FD86A"), 0.30),  # 0 blue-green world
+    ("noise", hexc("E0582A"), 0.12),                    # 1 red planet
+    ("noise", hexc("E8C27A"), 0.08),                    # 2 sand planet
+    ("noise", hexc("FFF0C8", 200), 0.05),               # 3 planet ring
+])
+make("aura_hearts", [
+    ("noise", hexc("FF3A6A", 235), 0.06),       # 0 heart red
+    ("noise", hexc("FFD0DC", 240), 0.03),       # 1 highlight
+])
+make("boots_winged", [
+    ("noise", hexc("F2B53A"), 0.10),            # 0 gold boot
+    ("noise", hexc("9A6A14"), 0.10),            # 1 dark gold sole
+    ("noise", hexc("FFFFFF"), 0.04),            # 2 white feathers
+    ("noise", hexc("DCE6F2"), 0.05),            # 3 feather tips
+])
+make("boots_slime", [
+    ("noise", hexc("7ED86A", 150), 0.10),       # 0 translucent slime
+    ("noise", hexc("4CA83A"), 0.10),            # 1 slime core
+])
 print("wrote", sorted(os.listdir(OUT)))
