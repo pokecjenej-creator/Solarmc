@@ -1,0 +1,58 @@
+"""Checks the catalogue of new cosmetics (catalog.json). Run: python -m unittest discover -s Rclient/cosmetics -p "test_*.py"."""
+import re
+import unittest
+from pathlib import Path
+
+import catalog
+
+HERE = Path(__file__).resolve().parent
+SERVER = HERE.parent / "server" / "rclient" / "index.ts"
+
+COUNTS = {"back": 40, "pet": 25, "face": 20, "emote": 25, "hat": 30, "aura": 20, "boots": 15, "cape": 25}
+
+
+def existing_ids():
+    """Ids already used by the server: store items, event rewards and hour/invite capes."""
+    src = SERVER.read_text(encoding="utf-8")
+    return set(re.findall(r'\{\s*id:\s*"([a-z0-9_]+)"', src))
+
+
+class CatalogTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.items = catalog.load()
+
+    def test_counts(self):
+        per = {}
+        for i in self.items:
+            per[i["slot"]] = per.get(i["slot"], 0) + 1
+        self.assertEqual(per, COUNTS)
+        self.assertEqual(len(self.items), 200)
+
+    def test_ids_unique_and_valid(self):
+        ids = [i["id"] for i in self.items]
+        self.assertEqual(len(ids), len(set(ids)))
+        for i in ids:
+            self.assertRegex(i, r"^[a-z][a-z0-9_]{1,30}$")
+        old = existing_ids()
+        self.assertGreaterEqual(len(old), 60)
+        self.assertEqual(set(ids) & old, set())
+
+    def test_prices(self):
+        for i in self.items:
+            lo, hi = (200, 600) if i["slot"] == "emote" else (250, 1300)
+            self.assertTrue(lo <= i["price"] <= hi, i["id"])
+
+    def test_names_unique(self):
+        names = [i["name"].lower() for i in self.items]
+        self.assertEqual(len(names), len(set(names)))
+
+    def test_cape_animated_count(self):
+        self.assertEqual(sum(1 for i in self.items if i["slot"] == "cape" and i.get("animated")), 8)
+
+    def test_validate_reports_nothing(self):
+        self.assertEqual(catalog.validate(self.items), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
