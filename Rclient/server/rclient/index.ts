@@ -59,6 +59,14 @@ const STORE: Item[] = [
   { id: "aura_hearts", slot: "aura", name: "Heart Aura", price: 450, description: "Hearts float up around you." },
   { id: "boots_winged", slot: "boots", name: "Winged Boots", price: 500, description: "Golden boots with flapping wings." },
   { id: "boots_slime", slot: "boots", name: "Slime Boots", price: 300, description: "Wobbly green slime blocks." },
+  // animated capes (the mod flips through 8 frames)
+  { id: "anim_plasma", slot: "cape", name: "Plasma", price: 1000, description: "Animated: purple and cyan plasma that never stops moving." },
+  { id: "anim_pulse", slot: "cape", name: "Solar Pulse", price: 1200, description: "Animated: a beating sun with turning rays." },
+  { id: "anim_rain", slot: "cape", name: "Digital Rain", price: 900, description: "Animated: green code falling down your back." },
+  { id: "anim_inferno", slot: "cape", name: "Inferno", price: 1100, description: "Animated: flames rising up the cape." },
+  { id: "headphones", slot: "hat", name: "Headphones", price: 350, description: "Glowing headphones that pulse to the beat." },
+  { id: "aura_bubbles", slot: "aura", name: "Bubbles", price: 400, description: "Bubbles float up around you and pop." },
+  { id: "boots_rocket", slot: "boots", name: "Rocket Boots", price: 600, description: "Metal boots with blue rocket flames." },
 ];
 
 // ---------------- community events ----------------
@@ -70,6 +78,14 @@ const EVENTS = [
     name: "Corrupted Universe",
     server: "corruptedmc.lol",
     goalHours: 1000,
+    // your own hours on the event server: coins, paid once
+    coinRewards: [
+      { hours: 5, coins: 50 },
+      { hours: 10, coins: 100 },
+      { hours: 25, coins: 250 },
+      { hours: 50, coins: 500 },
+      { hours: 100, coins: 1000 },
+    ],
     rewards: [
       { hours: 200, item: { id: "cu_rift", slot: "cape" as Slot, name: "Corrupted Rift", description: "A glitching purple crack through the void." } },
       { hours: 400, item: { id: "cu_boots", slot: "boots" as Slot, name: "Void Walkers", description: "Black boots with glowing purple cracks." } },
@@ -82,7 +98,7 @@ const EVENTS = [
 const EVENT_ITEMS: Item[] = EVENTS.flatMap((e) => e.rewards.map((r) => ({ ...r.item, price: 0, event: e.id })));
 const ALL_ITEMS: Item[] = [...STORE, ...EVENT_ITEMS];
 
-let unlockCache: { ids: Set<string>; hours: Record<string, number>; until: number } | null = null;
+let unlockCache: { ids: Set<string>; hours: Record<string, number>; active: Record<string, boolean>; until: number } | null = null;
 
 /** Community hours per event and the event items unlocked so far (cached for a minute). */
 async function eventState() {
@@ -92,7 +108,9 @@ async function eventState() {
   for (const r of rows) hours[r.event] = Number(r.s) / 3600;
   const ids = new Set<string>();
   for (const e of EVENTS) for (const r of e.rewards) if ((hours[e.id] ?? 0) >= r.hours) ids.add(r.item.id);
-  unlockCache = { ids, hours, until: Date.now() + 60_000 };
+  const active: Record<string, boolean> = {};
+  for (const r of await sql`select id, active from rclient.events`) active[r.id] = !!r.active;
+  unlockCache = { ids, hours, active, until: Date.now() + 60_000 };
   return unlockCache;
 }
 
@@ -100,14 +118,31 @@ async function serverPing(uuid: string, server: unknown) {
   const host = String(server ?? "").toLowerCase();
   const ev = EVENTS.find((e) => e.server === host);
   if (!ev) throw new UserError("Not an event server.");
-  await sql`
+  const [state] = await sql`select active from rclient.events where id = ${ev.id}`;
+  if (!state?.active) return { ok: true, counted: false };
+  const [row] = await sql`
     insert into rclient.event_play (event, uuid, seconds, last_ping) values (${ev.id}, ${uuid}, 0, now())
     on conflict (event, uuid) do update set
       seconds = rclient.event_play.seconds + case
         when rclient.event_play.last_ping is not null and now() - rclient.event_play.last_ping <= make_interval(secs => ${HEARTBEAT_MAX_GAP})
         then greatest(0, extract(epoch from now() - rclient.event_play.last_ping))::bigint else 0 end,
-      last_ping = now()`;
-  return { ok: true };
+      last_ping = now()
+    returning seconds`;
+  // personal milestones: coins once per milestone (the primary key makes a second claim a no-op)
+  let paid = 0;
+  for (const m of ev.coinRewards) {
+    if (Number(row.seconds) < m.hours * 3600) continue;
+    await sql.begin(async (tx) => {
+      const [claim] = await tx`
+        insert into rclient.event_claims (event, uuid, hours, coins) values (${ev.id}, ${uuid}, ${m.hours}, ${m.coins})
+        on conflict do nothing returning hours`;
+      if (!claim) return;
+      await tx`update rclient.players set coin_bonus = coin_bonus + ${m.coins} where uuid = ${uuid}`;
+      await tx`insert into rclient.coin_log (uuid, amount, reason) values (${uuid}, ${m.coins}, ${`event ${ev.id} ${m.hours}h`})`;
+      paid += m.coins;
+    });
+  }
+  return { ok: true, counted: true, coins: paid };
 }
 
 /** Public: the event's community progress, rewards and top players (and your own hours when signed in). */
@@ -121,6 +156,10 @@ async function eventInfo(id: unknown, uuid: string | null) {
     select p.name, e.seconds from rclient.event_play e join rclient.players p on p.uuid = e.uuid
     where e.event = ${ev.id} and e.seconds > 0 order by e.seconds desc limit 10`;
   const mine = uuid ? (await sql`select seconds from rclient.event_play where event = ${ev.id} and uuid = ${uuid}`)[0] : null;
+  const claimed = uuid
+    ? new Set((await sql`select hours from rclient.event_claims where event = ${ev.id} and uuid = ${uuid}`).map((r) => Number(r.hours)))
+    : new Set<number>();
+  const [state] = await sql`select active, started_at from rclient.events where id = ${ev.id}`;
   const total = Number(t.s) / 3600;
   return {
     id: ev.id,
@@ -131,6 +170,9 @@ async function eventInfo(id: unknown, uuid: string | null) {
     players: Number(t.players),
     online: Number(t.online),
     myHours: mine ? hours(mine.seconds) : 0,
+    active: !!state?.active,
+    startedAt: state?.started_at ?? null,
+    coinRewards: ev.coinRewards.map((m) => ({ ...m, claimed: claimed.has(m.hours) })),
     rewards: ev.rewards.map((r) => ({ hours: r.hours, ...r.item, unlocked: total >= r.hours })),
     top: top.map((r) => ({ name: r.name, hours: hours(r.seconds) })),
   };
@@ -496,6 +538,17 @@ async function listReleases() {
   };
 }
 
+/** News post for a release that went out to everyone (once per version), with its update banner. */
+async function postReleaseNews(version: string) {
+  const [r] = await sql`select notes, banner, news_posted from rclient.releases where version = ${version}`;
+  if (!r || r.news_posted) return;
+  const image = r.banner ? `![Solar Client ${version}](${r.banner})\n\n` : "";
+  const notes = String(r.notes ?? "").trim();
+  const body = `${image}${notes || "Bug fixes and improvements."}\n\nThe launcher updates itself, or press Restart when it asks.`;
+  await sql`insert into rclient.news (title, body, author) values (${`Solar Client ${version} is out`}, ${body}, ${"Solar Client"})`;
+  await sql`update rclient.releases set news_posted = true where version = ${version}`;
+}
+
 /** Points latest.json and the stable download names at this version (copies inside the bucket). */
 async function publishToEveryone(r: { version: string; notes: string; pub_date: Date; platforms: Record<string, any> }) {
   const manifest = {
@@ -530,6 +583,20 @@ async function playerByName(name: unknown) {
   const [p] = await sql`select uuid, name from rclient.players where lower(name) = lower(${n})`;
   if (!p) throw new UserError(`${n} hasn't used Solar Client yet.`);
   return p as { uuid: string; name: string };
+}
+
+async function adminEvents() {
+  const rows = await sql`select id, active, started_at from rclient.events`;
+  const st = await eventState();
+  return {
+    events: EVENTS.map((e) => {
+      const r = rows.find((x) => x.id === e.id);
+      return {
+        id: e.id, name: e.name, server: e.server, active: !!r?.active, startedAt: r?.started_at ?? null,
+        hours: Math.round((st.hours[e.id] ?? 0) * 10) / 10, goalHours: e.goalHours,
+      };
+    }),
+  };
 }
 
 async function adminStats() {
@@ -637,6 +704,27 @@ async function admin(action: string, body: any, me: Profile) {
       return featured(true);
     case "admin_releases":
       return listReleases();
+    case "admin_events":
+      return adminEvents();
+    case "admin_event_set": {
+      const ev = EVENTS.find((e) => e.id === String(body.event ?? ""));
+      if (!ev) throw new UserError("Unknown event.");
+      const on = !!body.active;
+      const [cur] = await sql`select active from rclient.events where id = ${ev.id}`;
+      await sql`insert into rclient.events (id, active) values (${ev.id}, false) on conflict (id) do nothing`;
+      await sql`
+        update rclient.events set
+          started_at = case when ${on} and not active then now() else started_at end,
+          stopped_at = case when not ${on} and active then now() else stopped_at end,
+          active = ${on}, changed_by = ${me.name}
+        where id = ${ev.id}`;
+      unlockCache = null;
+      if (on && !cur?.active) {
+        const text = `Play on **${ev.server}** with Solar Client. Every ${ev.rewards[0].hours} hours the community plays unlock a free cosmetic for everyone, and your own hours there earn Solar coins. Open the ${ev.name} page in the launcher to follow the progress.`;
+        await sql`insert into rclient.news (title, body, author) values (${`The ${ev.name} event has started!`}, ${text}, ${me.name})`;
+      }
+      return adminEvents();
+    }
     case "admin_release": {
       const version = String(body.version ?? "");
       const audience = String(body.audience ?? "");
@@ -652,6 +740,7 @@ async function admin(action: string, body: any, me: Profile) {
       if (audience === "everyone") await publishToEveryone(r as any);
       await sql`update rclient.releases set status = 'released', audience = ${audience}, audience_value = ${value},
                 released_by = ${me.name}, released_at = now() where version = ${version}`;
+      if (audience === "everyone") await postReleaseNews(version);
       return listReleases();
     }
     case "admin_unrelease": {

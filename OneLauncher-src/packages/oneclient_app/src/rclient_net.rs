@@ -639,6 +639,13 @@ pub struct EventReward {
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct EventCoinReward {
+    pub hours: i64,
+    pub coins: i64,
+    pub claimed: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct EventTop {
     pub name: String,
     pub hours: f64,
@@ -655,6 +662,11 @@ pub struct CommunityEvent {
     pub online: i64,
     #[serde(default)]
     pub my_hours: f64,
+    /// false until an admin launches the event (hours only count while it runs)
+    #[serde(default)]
+    pub active: bool,
+    #[serde(default)]
+    pub coin_rewards: Vec<EventCoinReward>,
     pub rewards: Vec<EventReward>,
     pub top: Vec<EventTop>,
 }
@@ -668,6 +680,34 @@ pub async fn community_event() -> Result<CommunityEvent, String> {
             Err(_) => call_public("event").await?,
         };
         parse::<CommunityEvent>(v)
+    })
+    .await
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdminEvent {
+    pub id: String,
+    pub name: String,
+    pub server: String,
+    pub active: bool,
+    pub hours: f64,
+    pub goal_hours: i64,
+}
+
+#[derive(Deserialize)]
+struct AdminEventList {
+    events: Vec<AdminEvent>,
+}
+
+pub async fn admin_events() -> Result<Vec<AdminEvent>, String> {
+    launcher::off_ui(async { parse::<AdminEventList>(call("admin_events", json!({})).await?).map(|l| l.events) }).await
+}
+
+/// Launches (active = true) or stops a community event. Launching also posts a news item.
+pub async fn admin_event_set(event: String, active: bool) -> Result<Vec<AdminEvent>, String> {
+    launcher::off_ui(async move {
+        parse::<AdminEventList>(call("admin_event_set", json!({ "event": event, "active": active })).await?).map(|l| l.events)
     })
     .await
 }

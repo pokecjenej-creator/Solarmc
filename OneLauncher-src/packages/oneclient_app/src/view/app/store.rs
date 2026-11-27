@@ -267,6 +267,9 @@ fn effect_color(id: &str) -> Color {
         "boots_winged" => Color::from_rgb(242, 181, 58),
         "boots_slime" => Color::from_rgb(126, 216, 106),
         "cu_crown" | "cu_aura" | "cu_boots" => Color::from_rgb(160, 48, 255),
+        "headphones" => Color::from_rgb(47, 216, 255),
+        "aura_bubbles" => Color::from_rgb(143, 216, 255),
+        "boots_rocket" => Color::from_rgb(47, 140, 255),
         _ => Color::from_rgb(230, 230, 230),
     }
 }
@@ -280,6 +283,10 @@ fn cape_preview(id: &str) -> &'static str {
         "sakura" => "rclient_capes/sakura.png",
         "obsidian" => "rclient_capes/obsidian.png",
         "cu_rift" => "rclient_capes/cu_rift.png",
+        "anim_plasma" => "rclient_capes/anim_plasma.png",
+        "anim_pulse" => "rclient_capes/anim_pulse.png",
+        "anim_rain" => "rclient_capes/anim_rain.png",
+        "anim_inferno" => "rclient_capes/anim_inferno.png",
         "cu_core" => "rclient_capes/cu_core.png",
         _ => "rclient_capes/classic.png",
     }
@@ -287,7 +294,24 @@ fn cape_preview(id: &str) -> &'static str {
 
 fn preview(item: &StoreItem) -> Element {
     if item.slot == "cape" {
-        return AssetImage::new(cape_preview(&item.id), 110.).into_element();
+        let image = AssetImage::new(cape_preview(&item.id), 110.);
+        if !item.id.starts_with("anim_") {
+            return image.into_element();
+        }
+        // animated capes: the store shows the first frame with an ANIMATED tag
+        return rect()
+            .vertical()
+            .cross_align(Alignment::Center)
+            .spacing(4.)
+            .child(image)
+            .child(
+                label()
+                    .text("ANIMATED")
+                    .font_size(text_size(11.))
+                    .font_weight(FontWeight::BOLD)
+                    .color(colors::brand()),
+            )
+            .into_element();
     }
     let color = effect_color(&item.id);
     let glyph = match item.slot.as_str() {

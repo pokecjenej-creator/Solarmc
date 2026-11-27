@@ -6,7 +6,7 @@ use freya::prelude::*;
 
 use crate::components::{AssetImage, ScrollArea};
 use crate::hooks::{settled_or_loading, use_active_cluster_id, use_clusters, use_dispatch};
-use crate::rclient_net::{self, CommunityEvent, EventReward};
+use crate::rclient_net::{self, CommunityEvent, EventCoinReward, EventReward};
 use crate::theme::{colors, rounded, text_size};
 use crate::ui::border_all_color;
 use crate::utils::sort_clusters_for_home;
@@ -105,6 +105,11 @@ impl Component for CorruptedUniverse {
             None => note("Loading the event..."),
             Some(Err(e)) => note(&e),
             Some(Ok(ev)) => rect()
+                .vertical()
+                .width(Size::fill())
+                .spacing(24.)
+                .child(status_banner(&ev))
+                .child(rect()
                 .horizontal()
                 .width(Size::fill())
                 .spacing(36.)
@@ -116,9 +121,10 @@ impl Component for CorruptedUniverse {
                         .spacing(18.)
                         .child(stats_card(&ev))
                         .child(rewards(&ev.rewards))
+                        .child(coin_rewards(&ev.coin_rewards, ev.my_hours))
                         .child(top_card(&ev)),
                 )
-                .content(Content::Flex)
+                .content(Content::Flex))
                 .into_element(),
         };
 
@@ -274,6 +280,89 @@ fn progress_column(ev: &CommunityEvent) -> Element {
                 .font_weight(FontWeight::BOLD)
                 .color(colors::with_alpha(violet(), 170)),
         )
+        .into_element()
+}
+
+/** LIVE, or "hasn't started yet" until an admin launches the event. */
+fn status_banner(ev: &CommunityEvent) -> Element {
+    let (headline, text, color) = if ev.active {
+        ("LIVE NOW", "The event is running: every minute you play on corruptedmc.lol with Solar Client counts.", violet())
+    } else {
+        (
+            "COMING SOON",
+            "The event hasn't started yet. You can look around already; hours start counting when it launches (you'll see it in News).",
+            Color::from_rgb(255, 196, 0),
+        )
+    };
+    rect()
+        .horizontal()
+        .width(Size::fill())
+        .padding(Gaps::new(12., 18., 12., 18.))
+        .spacing(16.)
+        .cross_align(Alignment::Center)
+        .background(panel())
+        .corner_radius(rounded(10.))
+        .border(border_all_color(2., color))
+        .child(
+            label()
+                .text(headline)
+                .font_size(text_size(16.))
+                .font_weight(FontWeight::BOLD)
+                .color(color),
+        )
+        .child(label().text(text).width(Size::flex(1.)).font_size(text_size(14.)).color(Color::WHITE))
+        .content(Content::Flex)
+        .into_element()
+}
+
+/** Your own hours on the event server earn coins, paid automatically once per milestone. */
+fn coin_rewards(list: &[EventCoinReward], my_hours: f64) -> Element {
+    let mut row = rect().horizontal().width(Size::fill()).spacing(12.);
+    for m in list {
+        let done = m.claimed;
+        let accent = if done { Color::from_rgb(255, 196, 0) } else { colors::with_alpha(purple(), 150) };
+        row = row.child(
+            rect()
+                .vertical()
+                .width(Size::flex(1.))
+                .padding(Gaps::new_all(12.))
+                .spacing(4.)
+                .cross_align(Alignment::Center)
+                .background(panel())
+                .corner_radius(rounded(10.))
+                .border(border_all_color(if done { 2. } else { 1. }, accent))
+                .child(
+                    label()
+                        .text(format!("{} HOURS", m.hours))
+                        .font_size(text_size(12.))
+                        .font_weight(FontWeight::BOLD)
+                        .color(violet()),
+                )
+                .child(
+                    label()
+                        .text(format!("+{} coins", m.coins))
+                        .font_size(text_size(18.))
+                        .font_weight(FontWeight::BOLD)
+                        .color(if done { Color::from_rgb(255, 196, 0) } else { Color::WHITE }),
+                )
+                .child(
+                    label()
+                        .text(if done {
+                            "PAID".to_string()
+                        } else {
+                            format!("{:.1} / {} h", my_hours.min(m.hours as f64), m.hours)
+                        })
+                        .font_size(text_size(12.))
+                        .color(colors::with_alpha(violet(), 200)),
+                ),
+        );
+    }
+    rect()
+        .vertical()
+        .width(Size::fill())
+        .spacing(12.)
+        .child(section_title("YOUR SOLAR COINS (your own hours on corruptedmc.lol, paid automatically)"))
+        .child(row.content(Content::Flex))
         .into_element()
 }
 

@@ -169,6 +169,7 @@ public class RconfigGameTest implements FabricClientGameTest {
                 {"horns_devil", "aura_hearts", "boots_slime"},
                 {"wizard_hat", "", ""},
                 {"cu_crown", "cu_aura", "cu_boots"},
+                {"headphones", "aura_bubbles", "boots_rocket"},
         };
         for (String[] set : sets) {
             System.setProperty("rclient.testHat", set[0]);

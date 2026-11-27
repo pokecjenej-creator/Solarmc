@@ -151,6 +151,20 @@ public final class CosmeticModels {
                 out.draw(ps, p.wizardHat, tex, false, WHITE);
                 out.draw(ps, p.wizardStars, tex, true, WHITE);
             }
+            case "headphones" -> {
+                out.draw(ps, p.headphones, tex, false, WHITE);
+                // the cyan rings pulse like a beat (about 120 bpm)
+                float beat = (float) Math.pow(Math.abs(Math.sin(t * 0.157f)), 6);
+                int alpha = 120 + (int) (135 * beat);
+                for (int side = -1; side <= 1; side += 2) {
+                    ps.pushPose();
+                    ps.translate(side * 5.85f * PX, -3.6f * PX, 0);
+                    float s = 1f + 0.15f * beat;
+                    ps.scale(1f, s, s);
+                    out.draw(ps, p.headphoneRing, tex, true, alpha << 24 | 0xFFFFFF);
+                    ps.popPose();
+                }
+            }
             case "cu_crown" -> {
                 out.draw(ps, p.cuCrown, tex, false, WHITE);
                 out.draw(ps, p.cuCrownGlow, tex, true, WHITE);
@@ -263,6 +277,20 @@ public final class CosmeticModels {
                     ps.popPose();
                 }
             }
+            case "aura_bubbles" -> {
+                for (int i = 0; i < 9; i++) {
+                    float phase = (t * 0.006f + i / 9f) % 1f;            // 0 = feet, 1 = above the head
+                    float y = 24f - phase * 30f;
+                    float s = phase > 0.92f ? (1f - phase) / 0.08f : 0.6f + 0.5f * phase;   // grows, then pops
+                    if (s <= 0.05f) continue;
+                    ps.pushPose();
+                    ps.mulPose(Axis.YP.rotationDegrees(i * 40f + t * 0.6f));
+                    ps.translate((float) Math.sin(t * 0.06f + i * 1.7f) * 2f * PX, y * PX, (-10f - (i % 3) * 1.5f) * PX);
+                    ps.scale(s, s, s);
+                    out.draw(ps, p.bubble, tex, true, 0xE0FFFFFF);
+                    ps.popPose();
+                }
+            }
             case "cu_aura" -> {
                 // void ring at the feet
                 ps.pushPose();
@@ -338,6 +366,17 @@ public final class CosmeticModels {
                 ps.translate(0, -12f * PX, 0);
                 out.draw(ps, p.slimeCore, tex, false, WHITE);
                 out.draw(ps, p.slimeBoot, tex, false, 0xD8FFFFFF);
+            }
+            case "boots_rocket" -> {
+                out.draw(ps, p.rocketBoot, tex, false, WHITE);
+                // blue jet under the heel, pointing down and flickering
+                float flick = 1f + 0.25f * (float) Math.sin(t * 0.9f + leg * 2.3f);
+                ps.pushPose();
+                ps.translate(0, 12.2f * PX, 1.4f * PX);
+                ps.mulPose(Axis.XP.rotationDegrees(180));
+                ps.scale(0.9f, 0.9f * flick, 0.9f);
+                out.draw(ps, p.rocketFlame, tex, true, 0xE8FFFFFF);
+                ps.popPose();
             }
             case "cu_boots" -> {
                 out.draw(ps, p.cuBoot, tex, false, WHITE);
@@ -469,6 +508,11 @@ public final class CosmeticModels {
         final ModelPart wing;
         final ModelPart slimeBoot;
         final ModelPart slimeCore;
+        final ModelPart headphones;
+        final ModelPart headphoneRing;
+        final ModelPart bubble;
+        final ModelPart rocketBoot;
+        final ModelPart rocketFlame;
         // Corrupted Universe event
         final ModelPart cuCrown;
         final ModelPart cuCrownGlow;
@@ -479,6 +523,38 @@ public final class CosmeticModels {
         final ModelPart cuBootGlow;
 
         Parts() {
+            // Headphones: band over the head, big cups with grey cushions; the glowing rings are drawn separately.
+            headphones = new B()
+                    .box(0, -4.6f, -9.0f, -0.9f, 9.2f, 0.9f, 1.8f)
+                    .box(0, -4.9f, -8.6f, -0.8f, 0.8f, 3.2f, 1.6f)
+                    .box(0, 4.1f, -8.6f, -0.8f, 0.8f, 3.2f, 1.6f)
+                    .box(0, -5.6f, -5.6f, -1.9f, 1.4f, 4.0f, 3.8f)
+                    .box(0, 4.2f, -5.6f, -1.9f, 1.4f, 4.0f, 3.8f)
+                    .box(2, -4.3f, -5.2f, -1.6f, 0.3f, 3.2f, 3.2f)
+                    .box(2, 4.0f, -5.2f, -1.6f, 0.3f, 3.2f, 3.2f)
+                    .bake();
+            headphoneRing = new B()
+                    .box(1, -0.45f, -1.6f, -1.6f, 0.9f, 0.5f, 3.2f)
+                    .box(1, -0.45f, 1.1f, -1.6f, 0.9f, 0.5f, 3.2f)
+                    .box(1, -0.45f, -1.1f, -1.6f, 0.9f, 2.2f, 0.5f)
+                    .box(1, -0.45f, -1.1f, 1.1f, 0.9f, 2.2f, 0.5f)
+                    .bake();
+
+            // Bubble: a see-through cube with a bright shine in one corner.
+            bubble = new B()
+                    .box(0, -1.1f, -1.1f, -1.1f, 2.2f, 2.2f, 2.2f)
+                    .box(1, -0.8f, -0.9f, -1.15f, 0.5f, 0.5f, 0.1f)
+                    .bake();
+
+            // Rocket boots: metal boot with a red stripe and a nozzle at the heel; the flame is drawn below it.
+            rocketBoot = new B()
+                    .box(0, -2.5f, 8.8f, -2.5f, 5f, 2.9f, 5f)
+                    .box(0, -2.0f, 10.4f, -3.1f, 4f, 1.3f, 0.6f)
+                    .box(1, -2.55f, 9.6f, -2.55f, 5.1f, 0.6f, 5.1f)
+                    .box(2, -1.2f, 11.6f, 0.4f, 2.4f, 0.7f, 2.0f)
+                    .bake();
+            rocketFlame = flame(3, 3, 3);
+
             // Corrupted crown: black band with a purple glowing seam, uneven broken spikes with bright tips.
             float[] spikes = {2.8f, 1.6f, 3.4f, 1.9f, 2.5f, 1.3f, 3.1f, 2.1f};
             B cc = new B().frame(0, 5.2f, -9.5f, 2f, 0.8f).frame(3, 5.4f, -7.9f, 0.5f, 1.2f);

@@ -4,7 +4,7 @@
 use freya::prelude::*;
 
 use crate::components::{Button, Dropdown, ScrollArea, TextInput};
-use crate::rclient_net::{self, AdminPlayer, AdminStats, Featured, NewsItem, Release, format_hours};
+use crate::rclient_net::{self, AdminEvent, AdminPlayer, AdminStats, Featured, NewsItem, Release, format_hours};
 use crate::view::app::home::rich_text;
 use crate::theme::{colors, rounded, text_size};
 use crate::ui::border_all_color;
@@ -35,6 +35,7 @@ impl Component for Admin {
         let partner_title = use_state(String::new);
         let partner_value = use_state(String::new);
         let partner_desc = use_state(String::new);
+        let mut events = use_state(|| None::<Result<Vec<AdminEvent>, String>>);
 
         use_hook(move || {
             spawn(async move {
@@ -42,6 +43,7 @@ impl Component for Admin {
                 news.set(Some(rclient_net::news().await));
                 releases.set(Some(rclient_net::admin_releases().await));
                 partners.set(Some(rclient_net::admin_featured().await));
+                events.set(Some(rclient_net::admin_events().await));
             });
         });
 
@@ -276,6 +278,27 @@ impl Component for Admin {
             )
             .child(partners_list(partners.read().clone(), partner_action));
 
+        // ---- community events: launch / stop
+        let set_event = move |id: String, name: String, on: bool| {
+            spawn(async move {
+                match rclient_net::admin_event_set(id, on).await {
+                    Ok(list) => {
+                        events.set(Some(Ok(list)));
+                        report(Ok(if on {
+                            format!("{name} is live: hours count now, and a news post tells everyone.")
+                        } else {
+                            format!("{name} is stopped: hours don't count until you launch it again.")
+                        }));
+                    }
+                    Err(e) => report(Err(e)),
+                }
+            });
+        };
+        let events_card = card()
+            .width(Size::fill())
+            .child(title("EVENTS  (players see the event page; hours only count while it is live)"))
+            .child(events_list(events.read().clone(), set_event));
+
         let delete_news = move |id: i64| {
             spawn(async move {
                 match rclient_net::admin_news_delete(id).await {
@@ -360,6 +383,7 @@ impl Component for Admin {
             )
             .child(updates_card)
             .child(partners_card)
+            .child(events_card)
             .child(news_list(news.read().clone(), delete_news))
             .child(players_table(&stats.read()));
 
@@ -440,6 +464,49 @@ fn formatting_help() -> Element {
         .font_size(text_size(12.))
         .color(colors::fg_secondary())
         .into_element()
+}
+
+fn events_list(list: Option<Result<Vec<AdminEvent>, String>>, set: impl Fn(String, String, bool) + Clone + 'static) -> Element {
+    let list = match list {
+        None => return label().text("Loading events...").color(colors::fg_secondary()).into_element(),
+        Some(Err(e)) => return label().text(e).color(colors::danger()).into_element(),
+        Some(Ok(list)) => list,
+    };
+    let mut c = rect().vertical().width(Size::fill()).spacing(8.);
+    for e in list {
+        let set = set.clone();
+        let (id, name, active) = (e.id.clone(), e.name.clone(), e.active);
+        let button = if active {
+            Button::new().danger().text("Stop event")
+        } else {
+            Button::new().primary().text("LAUNCH EVENT")
+        }
+        .on_press(move |_| set(id.clone(), name.clone(), !active));
+        c = c.child(
+            rect()
+                .horizontal()
+                .width(Size::fill())
+                .content(Content::Flex)
+                .cross_align(Alignment::Center)
+                .spacing(12.)
+                .child(
+                    label()
+                        .text(format!(
+                            "{}  ·  {}  ·  {:.1} / {} h  ·  {}",
+                            e.name,
+                            e.server,
+                            e.hours,
+                            e.goal_hours,
+                            if active { "LIVE" } else { "not started" }
+                        ))
+                        .width(Size::flex(1.0))
+                        .font_size(text_size(15.))
+                        .color(if active { colors::success() } else { colors::fg_primary() }),
+                )
+                .child(button),
+        );
+    }
+    c.into_element()
 }
 
 fn partners_list(list: Option<Result<Vec<Featured>, String>>, act: impl Fn(i64, &'static str) + Clone + 'static) -> Element {

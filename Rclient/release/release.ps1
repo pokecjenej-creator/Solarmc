@@ -167,7 +167,13 @@ if ($appimage) {
 # releases it from the launcher (Admin -> Updates) to everyone, admins, a tag (e.g. Beta tester) or one
 # player. Releasing to everyone also points latest.json and the stable download links at it.
 $token = [IO.File]::ReadAllText($TokenFile).Trim()
+# update banner for the automatic news post (made when the release goes out to everyone)
+$bannerName = "news/update-$Version.png"
+$bannerPath = Join-Path $Out "update-$Version.png"
+& python "$PSScriptRoot\make-banner.py" $Version $bannerPath $Notes | Out-Null
+$hasBanner = Test-Path $bannerPath
 $names = @($versioned)
+if ($hasBanner) { $names += @($bannerName) }
 if ($appimage) { $names += @($linuxVersioned) }
 if ($Everyone) {
     $names += @('SolarClient-Setup.exe', 'Rclient-Setup.exe', 'latest.json')
@@ -184,6 +190,7 @@ function Send-File([string]$Path, [string]$Name, [string]$Type) {
     Write-Host "Uploaded $Name"
 }
 Send-File $setup.FullName $versioned 'application/octet-stream'
+if ($hasBanner) { Send-File $bannerPath $bannerName 'image/png' }
 if ($appimage) { Send-File $appimage.FullName $linuxVersioned 'application/octet-stream' }
 if ($Everyone) {
     Send-File $setup.FullName 'SolarClient-Setup.exe' 'application/octet-stream'
@@ -191,7 +198,9 @@ if ($Everyone) {
     if ($appimage) { Send-File $appimage.FullName 'SolarClient-x86_64.AppImage' 'application/octet-stream' }
 }
 
-$register = @{ register = @{ version = $Version; notes = $Notes; platforms = $manifest.platforms; everyone = [bool]$Everyone } } | ConvertTo-Json -Depth 6
+$regBody = @{ version = $Version; notes = $Notes; platforms = $manifest.platforms; everyone = [bool]$Everyone }
+if ($hasBanner) { $regBody.banner = "$Public/$bannerName" }
+$register = @{ register = $regBody } | ConvertTo-Json -Depth 6
 $reg = Invoke-RestMethod -Method Post -Uri $Release -Headers @{ 'X-Release-Token' = $token } `
     -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($register))
 if (-not $reg.ok) { throw "Registering $Version failed: $($reg | ConvertTo-Json -Compress)" }

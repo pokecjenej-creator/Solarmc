@@ -29,7 +29,9 @@ public final class CapeManager {
             // Cosmetics Store capes
             "aurora", "ember", "ocean", "nebula", "sakura", "obsidian",
             // Corrupted Universe community event capes
-            "cu_rift", "cu_core");
+            "cu_rift", "cu_core",
+            // animated store capes (frames in CapeSkins.ANIMATED)
+            "anim_plasma", "anim_pulse", "anim_rain", "anim_inferno");
     private static final long REFRESH_MS = 30_000;
     private static final int MAX_PER_REQUEST = 200;
 

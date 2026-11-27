@@ -176,6 +176,22 @@ make("boots_slime", [
     ("noise", hexc("7ED86A", 150), 0.10),       # 0 translucent slime
     ("noise", hexc("4CA83A"), 0.10),            # 1 slime core
 ])
+make("headphones", [
+    ("noise", hexc("1C1C24"), 0.10),            # 0 black band / cups
+    ("noise", hexc("2FD8FF"), 0.06),            # 1 cyan glow ring
+    ("noise", hexc("5A5A6A"), 0.08),            # 2 grey cushion
+])
+make("aura_bubbles", [
+    ("noise", hexc("8FD8FF", 120), 0.06),       # 0 bubble (see-through)
+    ("noise", hexc("FFFFFF", 230), 0.02),       # 1 shine
+])
+make("boots_rocket", [
+    ("noise", hexc("8A94A6"), 0.10),            # 0 metal
+    ("noise", hexc("D8322A"), 0.08),            # 1 red stripe
+    ("noise", hexc("3A3F4A"), 0.10),            # 2 nozzle
+    ("grad", hexc("E8FBFF"), hexc("2F8CFF")),    # 3 rocket flame
+])
+
 # Corrupted Universe community event: purple and black
 make("cu_crown", [
     ("sparkle", hexc("15091F"), hexc("5A1C9A"), 0.06),  # 0 black band with corrupted pixels
