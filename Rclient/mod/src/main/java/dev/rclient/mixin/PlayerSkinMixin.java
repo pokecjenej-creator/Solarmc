@@ -20,7 +20,9 @@ public abstract class PlayerSkinMixin {
     private void rclient$cape(CallbackInfoReturnable<PlayerSkin> cir) {
         if (cir.getReturnValue() == null) return;
         java.util.UUID uuid = ((Entity) (Object) this).getUUID();
-        if (CapeManager.backFor(uuid) != null) {
+        String back = CapeManager.backFor(uuid);
+        // only when this mod can draw the back item (a newer one from the server would leave the back empty)
+        if (back != null && dev.rclient.cosmetic.data.DataModels.has(back)) {
             cir.setReturnValue(CapeSkins.withoutCape(cir.getReturnValue()));
             return;
         }

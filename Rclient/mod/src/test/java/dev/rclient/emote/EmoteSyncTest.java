@@ -114,6 +114,34 @@ class EmoteSyncTest {
     }
 
     @Test
+    void stopReachesOtherPlayers() {
+        EmoteSync s = sync();
+        s.tick("h", true);
+        pending.get(0).complete(reply("2026-11-27T12:00:03Z", "2026-11-27T12:00:02Z").replace("emote_wave", "none"));
+        assertEquals(List.of(OTHER_ID + " none " + (100_000 - 1000)), started);
+    }
+
+    @Test
+    void pollAsksOnlyAboutPlayersInView() {
+        EmoteSync s = sync();
+        s.tick("h", List.of(OTHER_ID));
+        assertTrue(bodies.get(0).contains(OTHER), bodies.get(0));
+    }
+
+    @Test
+    void syncThrowDoesNotStopPolling() {
+        int[] calls = {0};
+        EmoteSync s = new EmoteSync(clock::get, body -> {
+            calls[0]++;
+            throw new IllegalStateException("no user");
+        }, (u, i, a) -> {}, () -> SELF);
+        s.tick("h", true);
+        clock.addAndGet(2000);
+        s.tick("h", true);
+        assertEquals(2, calls[0]);
+    }
+
+    @Test
     void sendPostsEmoteWithServer() {
         EmoteSync s = sync();
         s.send("h", "emote_wave");

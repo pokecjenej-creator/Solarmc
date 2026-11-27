@@ -56,7 +56,9 @@ public final class Emotes {
         EmoteSync.send(id);
     }
 
+    /** Your own emote ended (finished, or you moved): camera back, and others stop seeing it. */
     private static void restoreCamera() {
+        EmoteSync.send("none");
         Minecraft mc = Minecraft.getInstance();
         if (cameraBefore != null) mc.options.setCameraType(cameraBefore);
         cameraBefore = null;

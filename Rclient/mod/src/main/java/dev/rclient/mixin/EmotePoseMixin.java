@@ -23,7 +23,21 @@ public abstract class EmotePoseMixin {
         //?}
     }
     //?} else {
-    /*@Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
+    /*// 1.21.1 does not reset the pose before setting it up, so emote rotations would add up frame after frame:
+    // start every frame from the model's rest pose (vanilla then sets the fields it animates)
+    @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("HEAD"))
+    private void rclient$resetPose(net.minecraft.world.entity.LivingEntity e, float a, float b, float c, float d, float f, CallbackInfo ci) {
+        HumanoidModel<?> m = (HumanoidModel<?>) (Object) this;
+        m.head.resetPose();
+        m.hat.resetPose();
+        m.body.resetPose();
+        m.rightArm.resetPose();
+        m.leftArm.resetPose();
+        m.rightLeg.resetPose();
+        m.leftLeg.resetPose();
+    }
+
+    @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
     private void rclient$emote(net.minecraft.world.entity.LivingEntity e, float a, float b, float c, float d, float f, CallbackInfo ci) {
         if (e instanceof net.minecraft.world.entity.player.Player) Emotes.pose((HumanoidModel<?>) (Object) this, e.getUUID());
     }

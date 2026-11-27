@@ -1,5 +1,6 @@
 package dev.rclient.emote;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -12,7 +13,9 @@ import net.minecraft.world.entity.player.Player;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -24,9 +27,10 @@ import java.util.function.Supplier;
 
 /**
  * Shares emotes with other Solar players on the same game server. Your emote is posted to the Solar server
- * ("emote"); while another Solar player is in view the mod asks every 1.5 s which emotes started on this server in
- * the last 10 s ("emotes") and plays new ones. The server is identified by a hash of its address, so the Solar
- * server never learns which server you play on. At most one request is in flight; errors are ignored.
+ * ("emote", and "none" when you stop); while another Solar player is in view the mod asks every 1.5 s which of the
+ * Solar players in view started an emote on this server in the last 10 s ("emotes", signed in) and plays new ones.
+ * The server is sent as a SHA-256 of its address: that keeps the address out of logs and requests, but a known
+ * address can be hashed to match, so it is not a secret. At most one request is in flight; errors are ignored.
  */
 public final class EmoteSync {
     /** Starts an emote on a player at a local time (ms). */
@@ -51,16 +55,31 @@ public final class EmoteSync {
         this.self = self;
     }
 
-    /** server = hashed server id (null in single player); otherSolarInView = someone to show emotes of. */
+    /** Test helper: someone (or nobody) in view. */
     void tick(String server, boolean otherSolarInView) {
+        tick(server, otherSolarInView ? List.of(new UUID(0, 0)) : List.of());
+    }
+
+    /** server = hashed server id (null in single player); inView = the other Solar players you can see. */
+    void tick(String server, List<UUID> inView) {
         long now = clock.getAsLong();
-        if (server == null || !otherSolarInView || inFlight || now - lastPoll < POLL_MS) return;
+        if (server == null || inView.isEmpty() || inFlight || now - lastPoll < POLL_MS) return;
         lastPoll = now;
         inFlight = true;
         JsonObject body = new JsonObject();
         body.addProperty("action", "emotes");
         body.addProperty("server", server);
-        http.apply(body.toString()).whenComplete((reply, err) -> {
+        JsonArray uuids = new JsonArray();
+        for (UUID u : inView.subList(0, Math.min(inView.size(), 100))) uuids.add(u.toString().replace("-", ""));
+        body.add("uuids", uuids);
+        CompletableFuture<String> request;
+        try {
+            request = http.apply(body.toString());
+        } catch (RuntimeException e) {
+            inFlight = false;
+            return;
+        }
+        request.whenComplete((reply, err) -> {
             try {
                 if (err == null && reply != null) handle(reply);
             } catch (RuntimeException ignored) {
@@ -100,14 +119,20 @@ public final class EmoteSync {
         body.addProperty("action", "emote");
         body.addProperty("emote", emote);
         body.addProperty("server", server);
-        http.apply(body.toString()).exceptionally(t -> null);
+        try {
+            http.apply(body.toString()).exceptionally(t -> null);
+        } catch (RuntimeException ignored) {
+            // no player / not signed in: nothing to share
+        }
     }
 
     // ---------------------------------------------------------------- game wiring
 
     private static final EmoteSync INSTANCE = new EmoteSync(System::currentTimeMillis,
             body -> SolarApi.post(body, Minecraft.getInstance().getUser().getAccessToken()),
-            (who, id, at) -> Minecraft.getInstance().execute(() -> Emotes.PLAYER.start(who, id, at)),
+            (who, id, at) -> Minecraft.getInstance().execute(() -> {
+                if ("none".equals(id)) Emotes.PLAYER.cancel(who); else Emotes.PLAYER.start(who, id, at);
+            }),
             () -> Minecraft.getInstance().player == null ? null : Minecraft.getInstance().player.getUUID());
 
     public static void send(String emote) {
@@ -116,11 +141,11 @@ public final class EmoteSync {
 
     public static void tick(Minecraft mc) {
         if (mc.player == null || mc.level == null) return;
-        boolean other = false;
+        List<UUID> inView = new ArrayList<>();
         for (Player p : mc.level.players()) {
-            if (p != mc.player && CapeManager.isSolar(p.getUUID())) { other = true; break; }
+            if (p != mc.player && CapeManager.isSolar(p.getUUID())) inView.add(p.getUUID());
         }
-        INSTANCE.tick(serverId(mc), other);
+        INSTANCE.tick(serverId(mc), inView);
     }
 
     /** SHA-256 of the server address (lower case, no port), or null in single player. */

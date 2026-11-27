@@ -19,6 +19,8 @@ public final class EmotePlayer {
     private record Playing(EmoteDef def, long startMs) {}
 
     private static final long TICK_MS = 50;
+    /** Other players' looping emotes stop after this long (a stop message can get lost). */
+    public static final long REMOTE_LOOP_MAX_MS = 20_000;
     private final Function<String, EmoteDef> defs;
     private final Map<UUID, Playing> playing = new ConcurrentHashMap<>();
     private UUID self;
@@ -50,13 +52,13 @@ public final class EmotePlayer {
 
     public boolean isPlaying(UUID who, long nowMs) {
         Playing p = playing.get(who);
-        return p != null && !finished(p, nowMs);
+        return p != null && !finished(who, p, nowMs);
     }
 
     /** The emote id this player is doing now, or null. */
     public String current(UUID who, long nowMs) {
         Playing p = playing.get(who);
-        return p == null || finished(p, nowMs) ? null : p.def().id();
+        return p == null || finished(who, p, nowMs) ? null : p.def().id();
     }
 
     /** Your own input this tick: any of these cancels your own emote. */
@@ -66,14 +68,14 @@ public final class EmotePlayer {
 
     /** Drops finished emotes (and restores your camera when yours ends). Call once per tick. */
     public void tick(long nowMs) {
-        playing.entrySet().removeIf(e -> finished(e.getValue(), nowMs));
+        playing.entrySet().removeIf(e -> finished(e.getKey(), e.getValue(), nowMs));
         if (selfActive && (self == null || !playing.containsKey(self))) endSelf();
     }
 
     /** Pose to add to this bone of this player now, or empty when the player does no emote or the bone is still. */
     public Optional<BonePose> sample(UUID who, String bone, long nowMs) {
         Playing p = playing.get(who);
-        if (p == null || finished(p, nowMs)) return Optional.empty();
+        if (p == null || finished(who, p, nowMs)) return Optional.empty();
         List<EmoteDef.Key> keys = p.def().tracks().get(bone);
         if (keys == null) return Optional.empty();
         float t = (nowMs - p.startMs()) / (float) TICK_MS;
@@ -88,8 +90,10 @@ public final class EmotePlayer {
         return Optional.of(new BonePose(lerp(a.rot(), b.rot(), f), lerp(a.offset(), b.offset(), f)));
     }
 
-    private boolean finished(Playing p, long nowMs) {
-        return !p.def().loop() && nowMs - p.startMs() > p.def().lengthTicks() * TICK_MS;
+    private boolean finished(UUID who, Playing p, long nowMs) {
+        long age = nowMs - p.startMs();
+        if (p.def().loop()) return !who.equals(self) && age > REMOTE_LOOP_MAX_MS;
+        return age > p.def().lengthTicks() * TICK_MS;
     }
 
     private void endSelf() {

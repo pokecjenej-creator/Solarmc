@@ -53,6 +53,18 @@ class EmotePlayerTest {
     }
 
     @Test
+    void remoteLoopEndsAfterTheCap() {
+        EmotePlayer p = player();
+        p.start(OTHER, "emote_loop", 0);
+        assertTrue(p.isPlaying(OTHER, EmotePlayer.REMOTE_LOOP_MAX_MS - 1));
+        assertFalse(p.isPlaying(OTHER, EmotePlayer.REMOTE_LOOP_MAX_MS + 1));
+        AtomicInteger ended = new AtomicInteger();
+        p.setSelf(SELF, ended::incrementAndGet);
+        p.start(SELF, "emote_loop", 0);
+        assertTrue(p.isPlaying(SELF, EmotePlayer.REMOTE_LOOP_MAX_MS * 5));
+    }
+
+    @Test
     void unknownEmoteIsIgnored() {
         EmotePlayer p = player();
         p.start(OTHER, "emote_nope", 0);

@@ -499,8 +499,9 @@ async function equipItem(uuid: string, slot: unknown, id: unknown) {
 }
 
 // ---------------- emotes shared with Solar players on the same game server ----------------
-// The mod sends a SHA-256 of the server address (never the address); others on that server poll "emotes" every
-// 1.5 s while a Solar player is in view and play what started in the last 10 s.
+// The mod sends a SHA-256 of the server address (keeps the address out of requests and logs; a known address can
+// still be hashed to match). Signed-in players on that server poll "emotes" every 1.5 s for the Solar players they
+// can see and play what started in the last 10 s. "none" means the player stopped.
 const EMOTE_MAX_AGE_S = 10;
 const SERVER_HASH = /^[0-9a-f]{64}$/;
 
@@ -508,11 +509,14 @@ async function emote(uuid: string, body: any) {
   const id = String(body.emote ?? "");
   const server = String(body.server ?? "");
   if (!SERVER_HASH.test(server)) throw new UserError("Bad server.");
-  if (!STORE.some((i) => i.id === id && i.slot === "emote")) throw new UserError("Unknown emote.");
-  if (!(await owns(uuid, id))) throw new UserError("Get this emote in the Cosmetics Store first.");
-  const [recent] = await sql`select 1 as hit from rclient.recent_emotes
-                             where uuid = ${uuid} and started_at > now() - interval '2 seconds' limit 1`;
-  if (recent) return { ok: true, throttled: true };
+  if (id !== "none") {
+    if (!STORE.some((i) => i.id === id && i.slot === "emote")) throw new UserError("Unknown emote.");
+    if (!(await owns(uuid, id))) throw new UserError("Get this emote in the Cosmetics Store first.");
+  }
+  // at most one start every 2 s; a stop always goes through unless the last row already is a stop
+  const [last] = await sql`select emote, started_at > now() - interval '2 seconds' as recent from rclient.recent_emotes
+                           where uuid = ${uuid} order by started_at desc limit 1`;
+  if (id === "none" ? !last || last.emote === "none" : last?.recent) return { ok: true, throttled: true };
   await sql`insert into rclient.recent_emotes (uuid, emote, server) values (${uuid}, ${id}, ${server})`;
   // keep the table tiny
   await sql`delete from rclient.recent_emotes where started_at < now() - interval '1 minute'`;
@@ -521,11 +525,14 @@ async function emote(uuid: string, body: any) {
 
 async function emotes(body: any) {
   const server = String(body.server ?? "");
-  if (!SERVER_HASH.test(server)) return { now: new Date().toISOString(), emotes: [] };
+  const raw: unknown[] = Array.isArray(body.uuids) ? body.uuids.slice(0, 100) : [];
+  const uuids = raw.map((u) => String(u).replace(/-/g, "").toLowerCase()).filter((u) => /^[0-9a-f]{32}$/.test(u));
+  if (!SERVER_HASH.test(server) || uuids.length === 0) return { now: new Date().toISOString(), emotes: [] };
   const [t] = await sql`select now() as now`;
+  // only the players the caller can see, so the reply can't list everyone on a server
   const rows = await sql`
     select uuid, emote, started_at from rclient.recent_emotes
-    where server = ${server} and started_at > now() - make_interval(secs => ${EMOTE_MAX_AGE_S})
+    where server = ${server} and uuid = any(${uuids}) and started_at > now() - make_interval(secs => ${EMOTE_MAX_AGE_S})
     order by started_at desc limit 50`;
   return {
     now: new Date(t.now).toISOString(),
@@ -935,7 +942,6 @@ Deno.serve(async (req) => {
     if (body.action === "news") return json(await news());
     if (body.action === "announcements_active") return json(await activeAnnouncements());
     if (body.action === "featured") return json(await featured());
-    if (body.action === "emotes") return json(await emotes(body));
     if (body.action === "event") {
       // public; with a valid token it also returns your own hours
       const t = req.headers.get("X-MC-Token") ?? "";
@@ -965,6 +971,7 @@ Deno.serve(async (req) => {
       case "heartbeat": return json(await heartbeat(profile.uuid));
       case "server_ping": return json(await serverPing(profile.uuid, body.server));
       case "emote": return json(await emote(profile.uuid, body));
+      case "emotes": return json(await emotes(body));
       case "cosmetics": return json(await cosmetics(profile.uuid));
       case "store": return json(await store(profile.uuid));
       case "buy": return json(await buy(profile.uuid, String(body.item ?? "")));
