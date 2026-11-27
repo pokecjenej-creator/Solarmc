@@ -77,6 +77,17 @@ class LauncherAccountsTest {
     }
 
     @Test
+    void otherAppsAuthFileIsIgnored() throws Exception {
+        // another program's auth.json + settings.json must never be read (its tokens would go to Microsoft as ours)
+        Path base = dir.resolve("Roaming");
+        Path other = base.resolve("SomeOtherApp");
+        Files.createDirectories(other);
+        Files.writeString(other.resolve("auth.json"), "{\"users\":{\"" + A + "\":{\"id\":\"" + A + "\"}}}");
+        Files.writeString(other.resolve("settings.json"), "{}");
+        assertTrue(LauncherAccounts.locate(null, List.of(base)).isEmpty());
+    }
+
+    @Test
     void nothingFoundIsEmpty() {
         assertTrue(LauncherAccounts.locate(null, List.of(dir.resolve("empty"))).isEmpty());
     }

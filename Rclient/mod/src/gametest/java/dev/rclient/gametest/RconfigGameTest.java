@@ -115,8 +115,26 @@ public class RconfigGameTest implements FabricClientGameTest {
         var fake = new dev.rclient.solar.account.LauncherAccounts.Account(
                 java.util.UUID.fromString("5017a400-0000-4000-8000-0000000c0de5"), "SwitchTest", "fake-token", "fake-refresh",
                 java.time.Instant.now().plusSeconds(3600), "microsoft", false, false);
-        var done = ctx.computeOnClient(mc -> dev.rclient.solar.account.AccountSwitcher.switchTo(fake));
+        // a cancelled switch (player pressed Back) never changes the account
+        var cancelled = ctx.computeOnClient(mc -> dev.rclient.solar.account.AccountSwitcher.switchTo(fake, () -> true));
+        ctx.waitFor(mc -> cancelled.isDone(), 20 * 30);
+        String afterCancel = ctx.computeOnClient(mc -> mc.getUser().getName());
+        RClient.LOG.info("[gametest] cancelled switch: failed={} name '{}'", cancelled.isCompletedExceptionally(), afterCancel);
+        if (!cancelled.isCompletedExceptionally() || !afterCancel.equals(original.username()))
+            throw new AssertionError("cancelled switch changed the account to " + afterCancel);
+        // checked on the client thread the moment the switch completes: the title screen must not wait on the
+        // profile (render-thread join), and the old account's permissions (userPropertiesFuture) must be replaced
+        var oldProperties = ctx.computeOnClient(mc -> ((dev.rclient.mixin.MinecraftAccountAccessor) mc).rclient$getUserPropertiesFuture());
+        var done = ctx.computeOnClient(mc -> dev.rclient.solar.account.AccountSwitcher.switchTo(fake)
+                .thenApply(v -> {
+                    var acc = (dev.rclient.mixin.MinecraftAccountAccessor) mc;
+                    return acc.rclient$getProfileFuture().isDone() + "/" + (acc.rclient$getUserPropertiesFuture() != oldProperties)
+                            + "/" + acc.rclient$getUserPropertiesFuture().isDone();
+                }));
         ctx.waitFor(mc -> done.isDone(), 20 * 30);
+        String state = done.isCompletedExceptionally() ? "failed" : done.join();
+        RClient.LOG.info("[gametest] account switch profileDone/propertiesReplaced/propertiesDone = {}", state);
+        if (!"true/true/true".equals(state)) throw new AssertionError("account switch left stale or pending state: " + state);
         String name = ctx.computeOnClient(mc -> mc.getUser().getName());
         RClient.LOG.info("[gametest] account switch: done={} failed={} name now '{}'", done.isDone(), done.isCompletedExceptionally(), name);
         if (!"SwitchTest".equals(name)) throw new AssertionError("account switch failed, name is " + name);

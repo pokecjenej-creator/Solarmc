@@ -5,7 +5,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.io.IOException;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -70,8 +69,9 @@ public final class LauncherAccounts {
     }
 
     /**
-     * The launcher's auth.json: -Dsolar.launcherDir (passed by the launcher) first, then the default Solar launcher
-     * folder, then any app-data folder holding an auth.json with "users" next to a settings.json.
+     * The launcher's auth.json: -Dsolar.launcherDir (passed by the launcher) first, then the Solar launcher's own
+     * folder (%APPDATA%\LilReaper6\Rclient, or the dev build's Rclient-dev). Never another program's file: its tokens
+     * must not be sent to Microsoft as ours.
      */
     public static Optional<Path> locate() {
         return locate(System.getProperty("solar.launcherDir"), appDataDirs());
@@ -84,20 +84,9 @@ public final class LauncherAccounts {
             if (Files.isRegularFile(p)) return Optional.of(p);
         }
         for (Path base : bases) {
-            for (Path p : List.of(base.resolve("LilReaper6").resolve("Rclient").resolve("auth.json"),
-                    base.resolve("com.solara.v3").resolve("auth.json"))) {
+            for (String app : List.of("Rclient", "Rclient-dev")) {
+                Path p = base.resolve("LilReaper6").resolve(app).resolve("auth.json");
                 if (Files.isRegularFile(p)) return Optional.of(p);
-            }
-        }
-        for (Path base : bases) {
-            if (!Files.isDirectory(base)) continue;
-            try (DirectoryStream<Path> dirs = Files.newDirectoryStream(base, Files::isDirectory)) {
-                for (Path d : dirs) {
-                    Path p = d.resolve("auth.json");
-                    if (Files.isRegularFile(p) && Files.isRegularFile(d.resolve("settings.json")) && hasUsers(p)) return Optional.of(p);
-                }
-            } catch (IOException | RuntimeException ignored) {
-                // keep looking
             }
         }
         return Optional.empty();
@@ -107,20 +96,11 @@ public final class LauncherAccounts {
         List<Path> dirs = new ArrayList<>();
         String appData = System.getenv("APPDATA");
         if (appData != null) dirs.add(Path.of(appData));
-        String xdg = System.getenv("XDG_CONFIG_HOME");
+        String xdg = System.getenv("XDG_DATA_HOME"); // Linux: same folder the launcher uses (dirs::data_dir)
         if (xdg != null) dirs.add(Path.of(xdg));
-        dirs.add(Path.of(System.getProperty("user.home"), ".config"));
-        dirs.add(Path.of(System.getProperty("user.home"), "Library", "Application Support"));
+        dirs.add(Path.of(System.getProperty("user.home"), ".local", "share"));
+        dirs.add(Path.of(System.getProperty("user.home"), "Library", "Application Support")); // macOS
         return dirs;
-    }
-
-    private static boolean hasUsers(Path p) {
-        try {
-            JsonObject root = JsonParser.parseString(Files.readString(p)).getAsJsonObject();
-            return root.has("users") && root.get("users").isJsonObject();
-        } catch (IOException | RuntimeException e) {
-            return false;
-        }
     }
 
     private static Instant instant(String s) {
