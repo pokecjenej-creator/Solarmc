@@ -34,7 +34,8 @@ const COINS_PER_HOUR = 10;
 const COINS_PER_INVITE = 100;
 const SLOTS = ["cape", "hat", "aura", "boots"] as const;
 type Slot = (typeof SLOTS)[number];
-const STORE: { id: string; slot: Slot; name: string; price: number; description: string }[] = [
+type Item = { id: string; slot: Slot; name: string; price: number; description: string; event?: string };
+const STORE: Item[] = [
   { id: "aurora", slot: "cape", name: "Aurora", price: 500, description: "Northern lights in green and violet." },
   { id: "ember", slot: "cape", name: "Ember", price: 400, description: "Glowing coals on black." },
   { id: "ocean", slot: "cape", name: "Ocean Tide", price: 400, description: "Deep blue waves." },
@@ -59,6 +60,81 @@ const STORE: { id: string; slot: Slot; name: string; price: number; description:
   { id: "boots_winged", slot: "boots", name: "Winged Boots", price: 500, description: "Golden boots with flapping wings." },
   { id: "boots_slime", slot: "boots", name: "Slime Boots", price: 300, description: "Wobbly green slime blocks." },
 ];
+
+// ---------------- community events ----------------
+// The mod pings "server_ping" once a minute while you play on an event server; time between pings (max 150 s)
+// counts. Every reward unlocks for everyone, for free, when the whole community reaches its hours.
+const EVENTS = [
+  {
+    id: "cu",
+    name: "Corrupted Universe",
+    server: "corruptedmc.lol",
+    goalHours: 1000,
+    rewards: [
+      { hours: 200, item: { id: "cu_rift", slot: "cape" as Slot, name: "Corrupted Rift", description: "A glitching purple crack through the void." } },
+      { hours: 400, item: { id: "cu_boots", slot: "boots" as Slot, name: "Void Walkers", description: "Black boots with glowing purple cracks." } },
+      { hours: 600, item: { id: "cu_crown", slot: "hat" as Slot, name: "Corrupted Crown", description: "Broken spikes and glitching bits." } },
+      { hours: 800, item: { id: "cu_aura", slot: "aura" as Slot, name: "Void Rift", description: "Void shards that glitch around you." } },
+      { hours: 1000, item: { id: "cu_core", slot: "cape" as Slot, name: "Corrupted Core", description: "The core of the Corrupted Universe." } },
+    ],
+  },
+];
+const EVENT_ITEMS: Item[] = EVENTS.flatMap((e) => e.rewards.map((r) => ({ ...r.item, price: 0, event: e.id })));
+const ALL_ITEMS: Item[] = [...STORE, ...EVENT_ITEMS];
+
+let unlockCache: { ids: Set<string>; hours: Record<string, number>; until: number } | null = null;
+
+/** Community hours per event and the event items unlocked so far (cached for a minute). */
+async function eventState() {
+  if (unlockCache && unlockCache.until > Date.now()) return unlockCache;
+  const rows = await sql`select event, coalesce(sum(seconds), 0) as s from rclient.event_play group by event`;
+  const hours: Record<string, number> = {};
+  for (const r of rows) hours[r.event] = Number(r.s) / 3600;
+  const ids = new Set<string>();
+  for (const e of EVENTS) for (const r of e.rewards) if ((hours[e.id] ?? 0) >= r.hours) ids.add(r.item.id);
+  unlockCache = { ids, hours, until: Date.now() + 60_000 };
+  return unlockCache;
+}
+
+async function serverPing(uuid: string, server: unknown) {
+  const host = String(server ?? "").toLowerCase();
+  const ev = EVENTS.find((e) => e.server === host);
+  if (!ev) throw new UserError("Not an event server.");
+  await sql`
+    insert into rclient.event_play (event, uuid, seconds, last_ping) values (${ev.id}, ${uuid}, 0, now())
+    on conflict (event, uuid) do update set
+      seconds = rclient.event_play.seconds + case
+        when rclient.event_play.last_ping is not null and now() - rclient.event_play.last_ping <= make_interval(secs => ${HEARTBEAT_MAX_GAP})
+        then greatest(0, extract(epoch from now() - rclient.event_play.last_ping))::bigint else 0 end,
+      last_ping = now()`;
+  return { ok: true };
+}
+
+/** Public: the event's community progress, rewards and top players (and your own hours when signed in). */
+async function eventInfo(id: unknown, uuid: string | null) {
+  const ev = EVENTS.find((e) => e.id === String(id ?? "cu")) ?? EVENTS[0];
+  const [t] = await sql`
+    select coalesce(sum(seconds), 0) as s, count(*) filter (where seconds > 0) as players,
+           count(*) filter (where last_ping > now() - interval '3 minutes') as online
+    from rclient.event_play where event = ${ev.id}`;
+  const top = await sql`
+    select p.name, e.seconds from rclient.event_play e join rclient.players p on p.uuid = e.uuid
+    where e.event = ${ev.id} and e.seconds > 0 order by e.seconds desc limit 10`;
+  const mine = uuid ? (await sql`select seconds from rclient.event_play where event = ${ev.id} and uuid = ${uuid}`)[0] : null;
+  const total = Number(t.s) / 3600;
+  return {
+    id: ev.id,
+    name: ev.name,
+    server: ev.server,
+    goalHours: ev.goalHours,
+    hours: Math.round(total * 10) / 10,
+    players: Number(t.players),
+    online: Number(t.online),
+    myHours: mine ? hours(mine.seconds) : 0,
+    rewards: ev.rewards.map((r) => ({ hours: r.hours, ...r.item, unlocked: total >= r.hours })),
+    top: top.map((r) => ({ name: r.name, hours: hours(r.seconds) })),
+  };
+}
 
 type Profile = { uuid: string; name: string };
 const profileCache = new Map<string, { p: Profile; until: number }>();
@@ -206,7 +282,7 @@ async function cosmetics(uuid: string) {
 
 async function equip(uuid: string, id: string) {
   const cape = CAPES.find((c) => c.id === id);
-  const storeCape = STORE.find((i) => i.id === id && i.slot === "cape");
+  const storeCape = ALL_ITEMS.find((i) => i.id === id && i.slot === "cape");
   if (id !== "none" && !cape && !storeCape) return { error: "Unknown cape." };
   const p = await progress(uuid);
   if (cape && !unlocked(cape, p)) return { error: "You haven't unlocked that cape yet." };
@@ -238,6 +314,7 @@ async function lookup(raw: unknown) {
 }
 
 async function owns(uuid: string, item: string) {
+  if (EVENT_ITEMS.some((i) => i.id === item)) return (await eventState()).ids.has(item);
   const [r] = await sql`select 1 as ok from rclient.owned_items where uuid = ${uuid} and item_id = ${item}`;
   return !!r;
 }
@@ -255,17 +332,21 @@ async function store(uuid: string) {
   const [p] = await sql`select equipped_cape, equipped_hat, equipped_aura, equipped_boots from rclient.players where uuid = ${uuid}`;
   const owned = new Set((await sql`select item_id from rclient.owned_items where uuid = ${uuid}`).map((r) => r.item_id as string));
   const b = await balance(uuid);
+  const unlocked = (await eventState()).ids;
   return {
     coins: b.coins,
     coinsPerHour: COINS_PER_HOUR,
     coinsPerInvite: COINS_PER_INVITE,
     equipped: { cape: p.equipped_cape, hat: p.equipped_hat, aura: p.equipped_aura, boots: p.equipped_boots },
-    items: STORE.map((i) => ({ ...i, owned: owned.has(i.id) })),
+    // event items appear once the community unlocked them, free for everyone
+    items: [...STORE.map((i) => ({ ...i, owned: owned.has(i.id) })),
+      ...EVENT_ITEMS.filter((i) => unlocked.has(i.id)).map((i) => ({ ...i, owned: true }))],
   };
 }
 
 async function buy(uuid: string, id: string) {
   const item = STORE.find((i) => i.id === id);
+  if (!item && EVENT_ITEMS.some((i) => i.id === id)) throw new UserError("This one unlocks for free in the Corrupted Universe community event.");
   if (!item) throw new UserError("Unknown item.");
   // one purchase at a time per player: lock the player row, then check balance and ownership
   await sql.begin(async (tx) => {
@@ -296,7 +377,7 @@ async function equipItem(uuid: string, slot: unknown, id: unknown) {
     return store(uuid);
   }
   if (item !== "none") {
-    if (!STORE.some((i) => i.id === item && i.slot === s)) throw new UserError("Unknown item.");
+    if (!ALL_ITEMS.some((i) => i.id === item && i.slot === s)) throw new UserError("Unknown item.");
     if (!(await owns(uuid, item))) throw new UserError("Buy it in the Cosmetics Store first.");
   }
   if (s === "hat") await sql`update rclient.players set equipped_hat = ${item} where uuid = ${uuid}`;
@@ -649,6 +730,12 @@ Deno.serve(async (req) => {
     if (body.action === "news") return json(await news());
     if (body.action === "announcements_active") return json(await activeAnnouncements());
     if (body.action === "featured") return json(await featured());
+    if (body.action === "event") {
+      // public; with a valid token it also returns your own hours
+      const t = req.headers.get("X-MC-Token") ?? "";
+      const me = t.length >= 20 ? await profileOf(t) : null;
+      return json(await eventInfo(body.event, me?.uuid ?? null));
+    }
 
     const token = req.headers.get("X-MC-Token") ?? "";
     if (token.length < 20) return json({ error: "Sign in with a Minecraft account first." }, 401);
@@ -670,6 +757,7 @@ Deno.serve(async (req) => {
         return r.error ? json(r, 400) : json(await summary(profile.uuid));
       }
       case "heartbeat": return json(await heartbeat(profile.uuid));
+      case "server_ping": return json(await serverPing(profile.uuid, body.server));
       case "cosmetics": return json(await cosmetics(profile.uuid));
       case "store": return json(await store(profile.uuid));
       case "buy": return json(await buy(profile.uuid, String(body.item ?? "")));

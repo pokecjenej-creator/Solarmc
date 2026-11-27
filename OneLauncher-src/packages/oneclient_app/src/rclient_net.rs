@@ -625,3 +625,49 @@ pub fn format_hours(hours: f64) -> String {
         format!("{hours:.1} h")
     }
 }
+
+// ---------------- community events (Corrupted Universe) ----------------
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct EventReward {
+    pub hours: i64,
+    pub id: String,
+    pub slot: String,
+    pub name: String,
+    pub description: String,
+    pub unlocked: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct EventTop {
+    pub name: String,
+    pub hours: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommunityEvent {
+    pub name: String,
+    pub server: String,
+    pub goal_hours: i64,
+    pub hours: f64,
+    pub players: i64,
+    pub online: i64,
+    #[serde(default)]
+    pub my_hours: f64,
+    pub rewards: Vec<EventReward>,
+    pub top: Vec<EventTop>,
+}
+
+/// The Corrupted Universe event: community hours, rewards and top players (with your own hours when signed in).
+pub async fn community_event() -> Result<CommunityEvent, String> {
+    launcher::off_ui(async {
+        let v = match call("event", json!({ "event": "cu" })).await {
+            Ok(v) => v,
+            // not signed in (or a Demo account): the event is public, just without your own hours
+            Err(_) => call_public("event").await?,
+        };
+        parse::<CommunityEvent>(v)
+    })
+    .await
+}

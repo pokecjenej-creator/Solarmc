@@ -151,6 +151,23 @@ public final class CosmeticModels {
                 out.draw(ps, p.wizardHat, tex, false, WHITE);
                 out.draw(ps, p.wizardStars, tex, true, WHITE);
             }
+            case "cu_crown" -> {
+                out.draw(ps, p.cuCrown, tex, false, WHITE);
+                out.draw(ps, p.cuCrownGlow, tex, true, WHITE);
+                // corrupted bits: jump to a new spot around the head every few ticks
+                int step = (int) (t / 6f);
+                for (int i = 0; i < 4; i++) {
+                    float h1 = hash(step * 4 + i), h2 = hash(step * 4 + i + 101), h3 = hash(step * 4 + i + 211);
+                    if (h3 < 0.2f) continue;                             // sometimes a bit blinks out
+                    ps.pushPose();
+                    ps.mulPose(Axis.YP.rotationDegrees(h1 * 360f));
+                    ps.translate(0, (-10.5f - h2 * 3f) * PX, -6.2f * PX);
+                    float s = 0.5f + h3 * 0.5f;
+                    ps.scale(s, s, s);
+                    out.draw(ps, p.cuBit, tex, true, WHITE);
+                    ps.popPose();
+                }
+            }
             default -> {}
         }
     }
@@ -246,6 +263,28 @@ public final class CosmeticModels {
                     ps.popPose();
                 }
             }
+            case "cu_aura" -> {
+                // void ring at the feet
+                ps.pushPose();
+                ps.translate(0, 23.7f * PX, 0);
+                ps.mulPose(Axis.YP.rotationDegrees(t * 0.8f));
+                out.draw(ps, p.cuRing, tex, true, 0xE0FFFFFF);
+                ps.popPose();
+                // void shards circling slowly; each one glitches (jumps and flickers) now and then
+                for (int i = 0; i < 6; i++) {
+                    int step = (int) (t / 8f) + i * 37;
+                    boolean glitch = hash(step) < 0.25f;
+                    float jx = glitch ? (hash(step + 5) - 0.5f) * 3f : 0f;
+                    float jy = glitch ? (hash(step + 9) - 0.5f) * 3f : 0f;
+                    float y = 5f + (i % 3) * 6.5f + (float) Math.sin(t * 0.07f + i) * 1.2f + jy;
+                    ps.pushPose();
+                    ps.mulPose(Axis.YP.rotationDegrees(t * 1.2f + i * 60));
+                    ps.translate(jx * PX, y * PX, -11.5f * PX);
+                    ps.mulPose(Axis.YP.rotationDegrees(t * 2f + i * 40));
+                    out.draw(ps, p.cuShard, tex, true, glitch ? 0x90FFFFFF : WHITE);
+                    ps.popPose();
+                }
+            }
             default -> {}
         }
     }
@@ -299,6 +338,23 @@ public final class CosmeticModels {
                 ps.translate(0, -12f * PX, 0);
                 out.draw(ps, p.slimeCore, tex, false, WHITE);
                 out.draw(ps, p.slimeBoot, tex, false, 0xD8FFFFFF);
+            }
+            case "cu_boots" -> {
+                out.draw(ps, p.cuBoot, tex, false, WHITE);
+                out.draw(ps, p.cuBootGlow, tex, true, WHITE);
+                // void bits rise from the sole and fade
+                for (int i = 0; i < 3; i++) {
+                    float phase = (t * 0.02f + i / 3f + leg * 0.17f) % 1f;
+                    int alpha = (int) (230 * (1f - phase));
+                    if (alpha < 8) continue;
+                    float a = (i * 2.1f + leg) % 6.28f;
+                    ps.pushPose();
+                    ps.translate((float) Math.cos(a) * 2.9f * PX, (11.6f - phase * 5f) * PX, (float) Math.sin(a) * 2.9f * PX);
+                    float s = 1f - phase * 0.6f;
+                    ps.scale(s, s, s);
+                    out.draw(ps, p.cuBit, tex, true, alpha << 24 | 0xFFFFFF);
+                    ps.popPose();
+                }
             }
             default -> {}
         }
@@ -361,6 +417,12 @@ public final class CosmeticModels {
                 .bake();
     }
 
+    /** Deterministic 0..1 noise for glitch effects (same for every player watching, no Random state). */
+    private static float hash(int n) {
+        n = (n << 13) ^ n;
+        return ((n * (n * n * 15731 + 789221) + 1376312589) & 0x7fffffff) / (float) 0x7fffffff;
+    }
+
     /** A curved horn with its pivot at the base; side -1 bends towards -x (right side of the head), +1 towards +x. */
     private static ModelPart horn(int side) {
         float s = side;
@@ -407,8 +469,56 @@ public final class CosmeticModels {
         final ModelPart wing;
         final ModelPart slimeBoot;
         final ModelPart slimeCore;
+        // Corrupted Universe event
+        final ModelPart cuCrown;
+        final ModelPart cuCrownGlow;
+        final ModelPart cuBit;
+        final ModelPart cuShard;
+        final ModelPart cuRing;
+        final ModelPart cuBoot;
+        final ModelPart cuBootGlow;
 
         Parts() {
+            // Corrupted crown: black band with a purple glowing seam, uneven broken spikes with bright tips.
+            float[] spikes = {2.8f, 1.6f, 3.4f, 1.9f, 2.5f, 1.3f, 3.1f, 2.1f};
+            B cc = new B().frame(0, 5.2f, -9.5f, 2f, 0.8f).frame(3, 5.4f, -7.9f, 0.5f, 1.2f);
+            B cg = new B().frame(1, 5.35f, -8.9f, 0.4f, 0.15f);
+            for (int k = 0; k < 8; k++) {
+                float h = spikes[k];
+                cc.box(3, -0.6f, -9.5f - h, -5.4f, 1.2f, h, 1.0f, 0, 0, 0, 0, k * 45, 0);
+                cg.box(1, -0.35f, -9.5f - h - 0.9f, -5.25f, 0.7f, 1.0f, 0.7f, 0, 0, 0, 0, k * 45, 0);
+                cg.box(2, -0.2f, -9.5f - h - 1.5f, -5.1f, 0.4f, 0.6f, 0.4f, 0, 0, 0, 0, k * 45, 0);
+            }
+            cuCrown = cc.bake();
+            cuCrownGlow = cg.bake();
+            cuBit = new B().box(1, -0.5f, -0.5f, -0.5f, 1f, 1f, 1f).box(2, -0.25f, -0.25f, -0.55f, 0.5f, 0.5f, 0.2f).bake();
+
+            // Void shard: a tall black crystal with a purple seam and bright tips.
+            cuShard = new B()
+                    .box(0, -0.7f, -2.6f, -0.7f, 1.4f, 5.2f, 1.4f, 0, 0, 0, 0, 45, 0)
+                    .box(1, -0.15f, -2.2f, -0.78f, 0.3f, 4.4f, 0.2f, 0, 0, 0, 0, 45, 0)
+                    .box(2, -0.35f, -3.6f, -0.35f, 0.7f, 1f, 0.7f, 0, 0, 0, 0, 45, 0)
+                    .box(1, -0.35f, 2.6f, -0.35f, 0.7f, 1f, 0.7f, 0, 0, 0, 0, 45, 0)
+                    .bake();
+            B ring = new B().ring(1, 16, 9.5f, 0, 0.3f, 0.7f);
+            for (int k = 0; k < 8; k++) ring.box(0, -0.4f, -0.3f, -10.9f, 0.8f, 0.6f, 0.8f, 0, 0, 0, 0, k * 45 + 11f, 0);
+            cuRing = ring.bake();
+
+            // Void walkers: black boots with glowing purple cracks and a purple sole.
+            cuBoot = new B()
+                    .box(0, -2.5f, 8.8f, -2.5f, 5f, 2.9f, 5f)
+                    .box(0, -2.0f, 10.4f, -3.1f, 4f, 1.3f, 0.6f)
+                    .bake();
+            cuBootGlow = new B()
+                    .box(1, -2.6f, 11.6f, -3.2f, 5.2f, 0.5f, 5.8f)
+                    .box(1, -2.6f, 9.2f, -1.4f, 0.2f, 1.6f, 0.3f)
+                    .box(1, -2.6f, 10.4f, -1.1f, 0.2f, 0.3f, 1.6f)
+                    .box(1, 2.4f, 9.6f, 0.6f, 0.2f, 1.4f, 0.3f)
+                    .box(1, 2.4f, 9.4f, -0.8f, 0.2f, 0.3f, 1.5f)
+                    .box(1, -1.2f, 9.0f, -3.15f, 0.3f, 1.3f, 0.2f)
+                    .box(2, 0.6f, 11.0f, -3.2f, 0.3f, 0.3f, 0.2f)
+                    .bake();
+
             // Cat ear: stepped triangle, pivot at its base, pink inside facing forward.
             catEar = new B()
                     .box(0, -1.5f, -1.8f, -0.6f, 3.0f, 1.8f, 1.2f)

@@ -11,7 +11,7 @@ use crate::layout::SettingsShell;
 use crate::view::{
     NotFound, Relocating, Startup,
     app::{
-        Admin, Clusters, CosmeticsStore, Debug, Home, Referral, Stats, Wardrobe,
+        Admin, Clusters, CorruptedUniverse, CosmeticsStore, Debug, Home, Referral, Stats, Wardrobe,
         browser::{Browser, BrowserPackage},
         cluster::{
             ClusterDataPacks, ClusterLogs, ClusterMods, ClusterOverview, ClusterScreenshots,
@@ -108,6 +108,8 @@ pub enum Route {
             Admin {},
             #[route("/app/store")]
             CosmeticsStore {},
+            #[route("/app/corrupted")]
+            CorruptedUniverse {},
             #[route("/app/debug")]
             Debug {},
 
@@ -176,6 +178,7 @@ impl Route {
             Route::Referral { .. } => "Referral",
             Route::Admin { .. } => "Admin",
             Route::CosmeticsStore { .. } => "Cosmetics Store",
+            Route::CorruptedUniverse { .. } => "Corrupted Universe",
             Route::Debug { .. } => t("oneclient.routes.debug"),
             Route::SettingsAppearance { .. } => t("oneclient.routes.settings_appearance"),
             Route::SettingsThemeEditor { .. } => t("oneclient.routes.settings_theme_editor"),

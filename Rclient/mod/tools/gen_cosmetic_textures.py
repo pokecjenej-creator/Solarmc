@@ -176,4 +176,21 @@ make("boots_slime", [
     ("noise", hexc("7ED86A", 150), 0.10),       # 0 translucent slime
     ("noise", hexc("4CA83A"), 0.10),            # 1 slime core
 ])
+# Corrupted Universe community event: purple and black
+make("cu_crown", [
+    ("sparkle", hexc("15091F"), hexc("5A1C9A"), 0.06),  # 0 black band with corrupted pixels
+    ("noise", hexc("A030FF"), 0.10),                    # 1 purple glow
+    ("noise", hexc("E7B6FF"), 0.04),                    # 2 white-violet tip
+    ("noise", hexc("4A0E80"), 0.10),                    # 3 dark purple
+])
+make("cu_aura", [
+    ("sparkle", hexc("0A0410", 235), hexc("6A1FB5", 235), 0.08),  # 0 void shard
+    ("noise", hexc("A030FF", 220), 0.10),                         # 1 purple glow
+    ("noise", hexc("E7B6FF", 235), 0.04),                         # 2 bright core
+])
+make("cu_boots", [
+    ("sparkle", hexc("120818"), hexc("3E0F6B"), 0.08),  # 0 black boot
+    ("noise", hexc("A030FF"), 0.08),                    # 1 purple cracks / sole
+    ("noise", hexc("E7B6FF"), 0.04),                    # 2 void bits
+])
 print("wrote", sorted(os.listdir(OUT)))

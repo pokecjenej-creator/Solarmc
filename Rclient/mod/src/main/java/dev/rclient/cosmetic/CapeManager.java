@@ -27,7 +27,9 @@ public final class CapeManager {
     private static final Set<String> KNOWN_CAPES = Set.of(
             "classic", "bronze", "silver", "gold", "reaper", "legend", "recruiter", "ambassador",
             // Cosmetics Store capes
-            "aurora", "ember", "ocean", "nebula", "sakura", "obsidian");
+            "aurora", "ember", "ocean", "nebula", "sakura", "obsidian",
+            // Corrupted Universe community event capes
+            "cu_rift", "cu_core");
     private static final long REFRESH_MS = 30_000;
     private static final int MAX_PER_REQUEST = 200;
 

@@ -266,6 +266,7 @@ fn effect_color(id: &str) -> Color {
         "aura_hearts" => Color::from_rgb(255, 70, 110),
         "boots_winged" => Color::from_rgb(242, 181, 58),
         "boots_slime" => Color::from_rgb(126, 216, 106),
+        "cu_crown" | "cu_aura" | "cu_boots" => Color::from_rgb(160, 48, 255),
         _ => Color::from_rgb(230, 230, 230),
     }
 }
@@ -278,6 +279,8 @@ fn cape_preview(id: &str) -> &'static str {
         "nebula" => "rclient_capes/nebula.png",
         "sakura" => "rclient_capes/sakura.png",
         "obsidian" => "rclient_capes/obsidian.png",
+        "cu_rift" => "rclient_capes/cu_rift.png",
+        "cu_core" => "rclient_capes/cu_core.png",
         _ => "rclient_capes/classic.png",
     }
 }

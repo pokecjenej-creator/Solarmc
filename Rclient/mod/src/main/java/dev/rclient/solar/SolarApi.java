@@ -45,6 +45,13 @@ public final class SolarApi {
         return call("equip_item", mcToken, extra).thenCompose(ignored -> wardrobe(mcToken));
     }
 
+    /** Community event playtime: you're on an event server (host is only ever an event server, see EventPing). */
+    public static CompletableFuture<String> serverPing(String mcToken, String host) {
+        JsonObject extra = new JsonObject();
+        extra.addProperty("server", host);
+        return call("server_ping", mcToken, extra);
+    }
+
     private static CompletableFuture<String> call(String action, String mcToken, JsonObject extra) {
         JsonObject body = extra == null ? new JsonObject() : extra.deepCopy();
         body.addProperty("action", action);
