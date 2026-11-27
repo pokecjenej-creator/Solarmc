@@ -61,12 +61,12 @@ public class EmoteWheelScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        super.render(g, mouseX, mouseY, delta);
+    public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+        super.render(ctx, mouseX, mouseY, delta);
         String msg = error != null ? error
                 : owned == null ? "Loading your emotes..."
                 : owned.isEmpty() ? "You have no emotes yet. Get them in the launcher's Cosmetics Store." : null;
-        if (msg != null) g.drawCenteredString(font, msg, width / 2, height / 2 - 4, 0xFFFFFFFF);
+        if (msg != null) ctx.drawString(font, msg, width / 2 - font.width(msg) / 2, height / 2 - 4, 0xFFFFFFFF, true);
     }
 
     @Override

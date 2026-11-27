@@ -138,6 +138,7 @@ stonecutter {
     replacements.string(current.parsed >= "26.3") {
         replace("InputConstants.Type.KEYSYM", "InputConstants.Type.KEYBOARD")
         replace("ps.mulPose(Axis.", "ps.rotate(Axis.")
+        replace("ps.mulPose(new Quaternionf()", "ps.rotate(new Quaternionf()")
         replace(".swing(InteractionHand.MAIN_HAND)", ".swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false)")
     }
 }

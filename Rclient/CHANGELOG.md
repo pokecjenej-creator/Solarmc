@@ -1,5 +1,24 @@
 # Solar Client changelog
 
+## 1.0.22 (2026-11-27)
+
+### New
+- 200 new cosmetics in the Cosmetics Store.
+- Wings and backpacks: 25 wings that flap as you walk and 15 backpacks. They take the place of your cape.
+- Pets: 25 little companions that float by your shoulder and look where you look.
+- Face items: 20 glasses, masks, visors and more.
+- Emotes: 25 emotes like Wave, Disco, Sit and Air Guitar. Press B in game to open the emote wheel. Solar players on the same server see them too.
+- 30 more hats, 20 more auras, 15 more boots and 25 more capes, 8 of them animated.
+- Search and new tabs in the Cosmetics Store, and the new kinds in the in-game Wardrobe.
+
+### Earlier, not released yet
+- 3D pictures of every hat, aura and pair of boots in the Cosmetics Store.
+- Player tags show after the name in the tab list, in colour.
+- Corrupted Universe event page in the launcher, and Solar coins for your own hours in the event.
+
+### Fixed
+- The game no longer freezes for a moment after you switch accounts in game.
+
 ## 1.0.21 (2026-11-27)
 
 ### New
