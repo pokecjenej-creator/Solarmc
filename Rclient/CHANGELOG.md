@@ -1,5 +1,19 @@
 # Solar Client changelog
 
+## 1.0.21 (2026-11-27)
+
+### New
+- 23 new cosmetics: 5 hats, 5 auras, 5 boots and 8 capes, 3 of them animated.
+- 3D pictures of every hat, aura and pair of boots in the Cosmetics Store.
+- Player tags show after the name in the tab list, in colour.
+- Corrupted Universe event page in the launcher (the event starts soon).
+- Earn Solar coins for your own hours in the Corrupted Universe event: 50 coins at 5 hours, up to 1000 at 100 hours.
+
+### Fixed
+- The game no longer freezes for a moment after you switch accounts in game.
+- After switching accounts, multiplayer, chat and Realms use the new account's settings.
+- Pressing Back or Esc on the Accounts screen cancels a switch that is still loading.
+
 ## 1.0.20 (2026-11-27)
 
 ### New
