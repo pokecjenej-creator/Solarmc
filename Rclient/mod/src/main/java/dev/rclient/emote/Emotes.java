@@ -53,6 +53,7 @@ public final class Emotes {
         if (cameraBefore == null) cameraBefore = mc.options.getCameraType();
         mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
         PLAYER.start(self, id, System.currentTimeMillis());
+        EmoteSync.send(id);
     }
 
     private static void restoreCamera() {
@@ -69,6 +70,7 @@ public final class Emotes {
         boolean screen = mc.screen != null && !(mc.screen instanceof EmoteWheelScreen);
         PLAYER.onLocalInput(moved, o.keyJump.isDown(), o.keyShift.isDown(), screen);
         PLAYER.tick(System.currentTimeMillis());
+        EmoteSync.tick(mc);
     }
 
     /** Called after the vanilla pose is set up: adds the emote's bone poses for the player with this entity id. */

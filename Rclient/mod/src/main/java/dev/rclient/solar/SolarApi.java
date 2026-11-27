@@ -52,6 +52,14 @@ public final class SolarApi {
         return call("server_ping", mcToken, extra);
     }
 
+    /** Posts a ready JSON body (with its "action") signed in as this player; used by the emote sharing. */
+    public static CompletableFuture<String> post(String jsonBody, String mcToken) {
+        JsonObject body = com.google.gson.JsonParser.parseString(jsonBody).getAsJsonObject();
+        String action = body.get("action").getAsString();
+        body.remove("action");
+        return call(action, mcToken, body);
+    }
+
     private static CompletableFuture<String> call(String action, String mcToken, JsonObject extra) {
         JsonObject body = extra == null ? new JsonObject() : extra.deepCopy();
         body.addProperty("action", action);
