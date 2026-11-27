@@ -224,6 +224,50 @@ public class RconfigGameTest implements FabricClientGameTest {
         }
         ctx.runOnClient(mc -> dev.rclient.cosmetic.CapeManager.clearPreview());
         newCosmetics(ctx);
+        emotes(ctx);
+    }
+
+    /** Every emote in the mod plays on your own player in third person; walking stops it and restores the camera. */
+    private static void emotes(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        try {
+            com.google.gson.JsonArray all = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(
+                    java.nio.file.Path.of(System.getProperty("rclient.catalog")))).getAsJsonArray();
+            for (var e : all) {
+                var o = e.getAsJsonObject();
+                if ("emote".equals(o.get("slot").getAsString()) && dev.rclient.emote.Emotes.def(o.get("id").getAsString()) != null)
+                    ids.add(o.get("id").getAsString());
+            }
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        }
+        if (ids.isEmpty()) throw new AssertionError("no emotes found");
+        for (String id : ids) {
+            ctx.runOnClient(mc -> dev.rclient.emote.Emotes.play(id));
+            ctx.waitTicks(10);
+            ctx.runOnClient(mc -> {
+                if (mc.options.getCameraType() != net.minecraft.client.CameraType.THIRD_PERSON_BACK)
+                    throw new AssertionError("emote did not switch to third person");
+                mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
+            });
+            ctx.waitTicks(1);
+            ctx.takeScreenshot("emote-" + id);
+            ctx.runOnClient(mc -> dev.rclient.emote.Emotes.PLAYER.cancel(mc.player.getUUID()));
+            ctx.waitTicks(1);
+        }
+        // walking cancels and restores first person
+        ctx.runOnClient(mc -> dev.rclient.emote.Emotes.play(ids.get(0)));
+        ctx.waitTicks(5);
+        ctx.runOnClient(mc -> mc.options.keyUp.setDown(true));
+        ctx.waitTicks(2);
+        ctx.runOnClient(mc -> {
+            mc.options.keyUp.setDown(false);
+            if (mc.options.getCameraType() != net.minecraft.client.CameraType.FIRST_PERSON)
+                throw new AssertionError("camera not restored after walking: " + mc.options.getCameraType());
+            if (dev.rclient.emote.Emotes.PLAYER.isPlaying(mc.player.getUUID(), System.currentTimeMillis()))
+                throw new AssertionError("emote still playing after walking");
+        });
     }
 
     /**

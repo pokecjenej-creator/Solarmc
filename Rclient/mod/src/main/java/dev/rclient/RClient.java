@@ -25,6 +25,7 @@ public class RClient implements ClientModInitializer {
     public void onInitializeClient() {
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         CosmeticLayer.register(); // Cosmetics Store hats, auras and boots as 3D models on players
+        dev.rclient.emote.EmoteKey.register(); // emote wheel (B)
         LOG.info("{} {} loaded (by {})", NAME, VERSION, OWNER);
     }
 
@@ -32,5 +33,7 @@ public class RClient implements ClientModInitializer {
         dev.rclient.solar.EventPing.tick(mc); // Corrupted Universe event playtime (only event servers are reported)
         CapeManager.tick();   // also ticks while disconnected so the cache is cleared on leaving a server
         Rconfig.tick();       // applies the SolarConfig skin as soon as OneConfig is ready (also on the title screen)
+        dev.rclient.emote.EmoteKey.tick(mc);
+        dev.rclient.emote.Emotes.tick(mc);
     }
 }

@@ -9,6 +9,7 @@
     "PauseScreenButtonsMixin",
     "MinecraftClientMixin",
     "PlayerSkinMixin",
+    "EmotePoseMixin",
     "TabListBadgeMixin",
     "NameTagBadgeMixin",
     "MinecraftAccountAccessor",
