@@ -181,6 +181,8 @@ impl Mode {
 
 /// Creates any missing mode instance and keeps the Rclient mod up to date.
 pub async fn ensure_modes(state: &Arc<LauncherState>) -> anyhow::Result<()> {
+    // fetch Solar mod hot-fixes first, so the jars installed below are the newest (bounded: never blocks long)
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(30), crate::solar_mods::refresh(state)).await;
     let clusters = state.clusters.list().await?;
     remove_legacy_mod(state, &clusters).await;
     let latest = latest_release(state).await;
@@ -405,9 +407,12 @@ async fn latest_release(state: &Arc<LauncherState>) -> Option<String> {
 /// Imports the bundled jars through OneClient's own package store, so they show
 /// up (and can be toggled) on the instance's Mods page like any other mod.
 async fn install_rclient_mod(state: &Arc<LauncherState>, cluster: &Cluster) -> anyhow::Result<()> {
-    let Some((jar_name, jar)) = mod_jar_for(&cluster.mc_version) else {
+    let Some((jar_name, bundled)) = mod_jar_for(&cluster.mc_version) else {
         anyhow::bail!("no Solar mod is bundled for Minecraft {}", cluster.mc_version);
     };
+    // a newer hot-fix jar from the update bucket (verified and cached by solar_mods::refresh) wins
+    let hotfix = crate::solar_mods::cached_jar(&cluster.mc_version);
+    let jar: &[u8] = hotfix.as_deref().unwrap_or(bundled);
     let marker = cluster.dir()?.join(format!(".rclient-installed-{}", fingerprint(jar)));
     if marker.exists() {
         return Ok(());
