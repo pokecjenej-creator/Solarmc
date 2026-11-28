@@ -31,6 +31,11 @@ public final class SolarApi {
         return call("news", null, null).thenApply(Json::parseNews);
     }
 
+    /** Public: the partner servers admins pinned (same list the launcher shows on Home). */
+    public static CompletableFuture<List<Json.FeaturedServer>> featured() {
+        return call("featured", null, null).thenApply(Json::parseFeaturedServers);
+    }
+
     public static CompletableFuture<Json.Wardrobe> wardrobe(String mcToken) {
         CompletableFuture<String> store = call("store", mcToken, null);
         CompletableFuture<String> cosmetics = call("cosmetics", mcToken, null);

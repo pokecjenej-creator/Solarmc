@@ -74,6 +74,7 @@ sourceSets.named("gametest") {
 }
 loom.runs.matching { it.name.contains("GameTest", ignoreCase = true) }.configureEach {
     vmArg("-Drclient.testCape=gold")
+    vmArg("-Drclient.testFeatured=Solar Test SMP|test1.invalid|Survival with weekly events;Solar Test Games|test2.invalid|Minigames and more")
     vmArg("-Dsolar.launcherDir=" + rootProject.file("src/gametest/resources/solar-launcher-fixture").absolutePath)
     vmArg("-Drclient.cosmeticDump=" + rootProject.file("build/cosmetic-dump.json").absolutePath)
     vmArg("-Drclient.catalog=" + rootProject.file("../cosmetics/catalog.json").absolutePath)
