@@ -70,6 +70,11 @@ public final class SolarApi {
         return call("featured", null, null).thenApply(Json::parseFeaturedServers);
     }
 
+    /** A friends/party action (friends_sync, friend_add, party_invite, ...); every one returns the full friends state. */
+    public static CompletableFuture<FriendsJson.State> friends(String action, String mcToken, JsonObject extra) {
+        return call(action, mcToken, extra).thenApply(FriendsJson::parse);
+    }
+
     /** Posts a ready JSON body (with its "action") signed in as this player; used by the emote sharing. */
     public static CompletableFuture<String> post(String jsonBody, String mcToken) {
         JsonObject body = com.google.gson.JsonParser.parseString(jsonBody).getAsJsonObject();

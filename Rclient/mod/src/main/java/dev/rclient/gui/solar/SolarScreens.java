@@ -22,6 +22,10 @@ public final class SolarScreens {
         return new RewardsScreen(parent);
     }
 
+    public static Screen friends(Screen parent) {
+        return new FriendsScreen(parent);
+    }
+
     public static Screen changelog(Screen parent) {
         return new ChangelogScreen(parent);
     }

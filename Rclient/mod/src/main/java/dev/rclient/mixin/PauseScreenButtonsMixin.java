@@ -14,8 +14,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Solar row at the bottom of the vanilla pause menu (Esc): Wardrobe and News, with the screenshots folder, What's new
- * and Rewards as icon buttons on either side. The menu itself stays vanilla.
+ * Solar row at the bottom of the vanilla pause menu (Esc): Wardrobe and News, with Friends, the screenshots folder,
+ * What's new and Rewards as icon buttons on either side. The menu itself stays vanilla.
  */
 @Mixin(PauseScreen.class)
 public abstract class PauseScreenButtonsMixin extends Screen {
@@ -26,6 +26,10 @@ public abstract class PauseScreenButtonsMixin extends Screen {
         if (!((PauseScreen) (Object) this).showsPauseMenu()) return;
         Screen self = this;
         int x = width / 2 - 102, y = height - 28;
+        addRenderableWidget(SolarButton.iconOnly(x - 48, y, 20, Icon.FRIENDS, "Friends", () -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.setScreen(SolarScreens.friends(self));
+        }));
         addRenderableWidget(SolarButton.iconOnly(x - 24, y, 20, Icon.SCREENSHOTS, "Screenshots folder", SolarUi::openScreenshots));
         addRenderableWidget(new SolarButton(x, y, 100, 20, Icon.WARDROBE, Component.literal("Wardrobe"), () -> {
             Minecraft mc = Minecraft.getInstance();
