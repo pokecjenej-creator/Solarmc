@@ -164,8 +164,57 @@ public class RconfigGameTest implements FabricClientGameTest {
         ctx.waitTicks(10);
         dev.rclient.RClient.LOG.info("[gametest] changelog releases: {}", dev.rclient.solar.Changelog.bundled().size());
         ctx.takeScreenshot("changelog");
+        friendsScreens(ctx);
         ctx.setScreen(dev.rclient.gui.solar.SolarTitleScreen::new);
         ctx.waitTicks(10);
+    }
+
+    /** The Friends screen with a canned state (no network): each tab, opened through the title screen's button. */
+    private static void friendsScreens(ClientGameTestContext ctx) {
+        String body = """
+                {"me":{"uuid":"me","name":"Player","hideServer":false},
+                 "friends":[
+                   {"uuid":"a","name":"Alex","online":true,"where":"multiplayer","server":"mc.hypixel.net"},
+                   {"uuid":"b","name":"Bo","online":true,"where":"singleplayer"},
+                   {"uuid":"c","name":"Cy","online":true,"where":"private"},
+                   {"uuid":"d","name":"Di","online":false,"where":"offline","lastSeen":"2026-11-27T10:00:00Z"}],
+                 "incoming":[{"uuid":"e","name":"Ed","at":"2026-11-28T10:00:00Z"}],
+                 "outgoing":[{"uuid":"f","name":"Flo","at":"2026-11-28T10:00:00Z"}],
+                 "party":{"id":1,"leader":"a","server":"mc.hypixel.net","serverAt":"2026-11-28T10:00:00Z",
+                   "members":[{"uuid":"a","name":"Alex","online":true},{"uuid":"me","name":"Player","online":true}],
+                   "invited":[{"uuid":"b","name":"Bo","at":"2026-11-28T10:00:00Z"}]},
+                 "invites":[{"party":9,"from":"c","fromName":"Cy","at":"2026-11-28T10:00:00Z"}]}""";
+        ctx.runOnClient(mc -> dev.rclient.solar.Friends.testState(dev.rclient.solar.FriendsJson.parse(body)));
+        ctx.setScreen(dev.rclient.gui.solar.SolarTitleScreen::new);
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("title-friends-button");
+        // click the title screen's Friends button like a player (window pixels = GUI pixels * GUI scale)
+        double[] at = ctx.computeOnClient(mc -> {
+            for (var child : mc.screen.children()) {
+                if (child instanceof net.minecraft.client.gui.components.AbstractWidget wd && wd.getMessage().getString().equals("Friends")) {
+                    double scale = mc.getWindow().getGuiScale();
+                    return new double[] {(wd.getX() + wd.getWidth() / 2.0) * scale, (wd.getY() + wd.getHeight() / 2.0) * scale};
+                }
+            }
+            throw new AssertionError("no Friends button on the title screen");
+        });
+        ctx.getInput().setCursorPos(at[0], at[1]);
+        ctx.waitTicks(2);
+        ctx.getInput().pressMouse(0);
+        ctx.waitFor(mc -> mc.screen instanceof dev.rclient.gui.solar.FriendsScreen, 40);
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("friends");
+        ctx.setScreen(() -> new dev.rclient.gui.solar.FriendsScreen(new dev.rclient.gui.solar.SolarTitleScreen(),
+                dev.rclient.gui.solar.FriendsScreen.TAB_REQUESTS));
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("friends-requests");
+        ctx.setScreen(() -> new dev.rclient.gui.solar.FriendsScreen(new dev.rclient.gui.solar.SolarTitleScreen(),
+                dev.rclient.gui.solar.FriendsScreen.TAB_PARTY));
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("friends-party");
+        ctx.runOnClient(mc -> dev.rclient.solar.Friends.toast(mc, "Friend request", "Ed wants to be friends"));
+        ctx.waitTicks(20);
+        ctx.takeScreenshot("friends-toast");
     }
 
     /** Pause menu Wardrobe/News buttons and the Wardrobe with the live 3D preview. */
