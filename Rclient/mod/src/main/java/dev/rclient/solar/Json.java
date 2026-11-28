@@ -19,6 +19,9 @@ public final class Json {
 
     public record StoreItem(String id, String slot, String name, int price, String description, boolean owned) {}
 
+    /** A Solar partner server (edge function "featured", kind "server"). */
+    public record FeaturedServer(String title, String address, String description) {}
+
     public record Cape(String id, String name, String requirement, boolean unlocked) {}
 
     /** equipped: slot ("cape", "hat", "aura", "boots", "back", "face", "pet") -> item id or "none". */
@@ -33,6 +36,20 @@ public final class Json {
         }
         // ISO-8601 timestamps sort as text
         out.sort(Comparator.comparing(NewsItem::createdAt).reversed());
+        return out;
+    }
+
+    /** The partner servers of a "featured" reply, in server order; modpacks and rows without an address are skipped. */
+    public static List<FeaturedServer> parseFeaturedServers(String body) {
+        List<FeaturedServer> out = new ArrayList<>();
+        for (JsonElement e : array(JsonParser.parseString(body).getAsJsonObject(), "featured")) {
+            if (!e.isJsonObject()) continue;
+            JsonObject o = e.getAsJsonObject();
+            String address = str(o, "value").trim();
+            if (!"server".equals(str(o, "kind")) || address.isEmpty()) continue;
+            String title = str(o, "title").trim();
+            out.add(new FeaturedServer(title.isEmpty() ? address : title, address, str(o, "description").trim()));
+        }
         return out;
     }
 
