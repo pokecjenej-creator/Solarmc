@@ -25,8 +25,37 @@ pub const RCLIENT_LOADER: &str = "0.20.1";
 /// Modrinth project id of Polyfrost's Poly+ mod (left out of Rclient's bundles).
 const POLYPLUS_PROJECT: &str = "Iw9mZi4a";
 
-const MOD_JAR_NAME: &str = "rclient-1.21.11.jar";
-const MOD_JAR: &[u8] = include_bytes!("../rclient/rclient-1.21.11.jar");
+/// The Solar mod for every Minecraft version OneClient ships bundles for (1.8.9 runs on Legacy Fabric and has none).
+const MOD_JARS: [(&str, &str, &[u8]); 6] = [
+    ("1.21.1", "rclient-1.21.1.jar", include_bytes!("../rclient/rclient-1.21.1.jar")),
+    ("1.21.10", "rclient-1.21.10.jar", include_bytes!("../rclient/rclient-1.21.10.jar")),
+    ("1.21.11", "rclient-1.21.11.jar", include_bytes!("../rclient/rclient-1.21.11.jar")),
+    ("26.1.2", "rclient-26.1.2.jar", include_bytes!("../rclient/rclient-26.1.2.jar")),
+    ("26.2", "rclient-26.2.jar", include_bytes!("../rclient/rclient-26.2.jar")),
+    ("26.3", "rclient-26.3.jar", include_bytes!("../rclient/rclient-26.3.jar")),
+];
+
+/// The Solar mod jar (file name, bytes) for a Minecraft version, if one is bundled.
+pub fn mod_jar_for(mc_version: &str) -> Option<(&'static str, &'static [u8])> {
+    MOD_JARS
+        .iter()
+        .find(|(version, _, _)| *version == mc_version)
+        .map(|(_, name, bytes)| (*name, *bytes))
+}
+
+/// One of OneClient's own per-version instances (made from the bundle catalog) that gets the Solar mod.
+pub fn is_solar_version_instance(cluster: &Cluster) -> bool {
+    cluster.kind == ClusterKind::OneClient && !cluster.user_created && mod_jar_for(&cluster.mc_version).is_some()
+}
+
+/// Home's version list leaves out OneClient instances without the Solar mod, and OneClient's 1.21.11 instance
+/// (the Solar Client mode instance already is 1.21.11).
+pub fn shown_on_home(cluster: &Cluster) -> bool {
+    if cluster.kind != ClusterKind::OneClient || cluster.user_created {
+        return true;
+    }
+    is_solar_version_instance(cluster) && cluster.mc_version != RCLIENT_MC
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -145,6 +174,15 @@ pub async fn ensure_modes(state: &Arc<LauncherState>) -> anyhow::Result<()> {
             }
         }
     }
+
+    // OneClient's own per-version instances (1.21.1, 26.2, ...) get the Solar mod too, so every version in the
+    // list is Solar Client (SolarConfig, HUD, capes) and not plain OneClient.
+    for cluster in clusters.iter().filter(|c| is_solar_version_instance(c)) {
+        leave_out_polyplus(state, cluster).await;
+        if let Err(err) = install_rclient_mod(state, cluster).await {
+            tracing::error!(mc_version = %cluster.mc_version, "installing the Solar mod failed: {err:#}");
+        }
+    }
     Ok(())
 }
 
@@ -158,7 +196,36 @@ async fn enable_bundles(state: &Arc<LauncherState>, cluster: &Cluster) -> anyhow
     } else if cluster.dir()?.join(".rclient-bundles").exists() {
         return Ok(());
     }
-    // Leave Polyfrost's Poly+ mod out of every bundle: Rclient turns Poly+ off.
+    leave_out_polyplus(state, cluster).await;
+
+    let session = oneclient_events::GroupedProgressSession::start(
+        &state.services.events,
+        "Setting up Solar Client performance mods",
+    );
+    let result = oneclient_content::bundles::install_cluster_bundles(
+        cluster.id,
+        state.bundles.as_ref(),
+        Some(&session),
+        &ctx,
+        None,
+    )
+    .await;
+    if let Err(err) =
+        oneclient_core::apply_bundle_java_override(state, cluster.id, true, true, Some(&session)).await
+    {
+        tracing::warn!("rclient java override: {err:#}");
+    }
+    session.finish();
+    result?;
+    std::fs::create_dir_all(cluster.dir()?)?;
+    std::fs::write(cluster.dir()?.join(".rclient-bundles"), "ok")?;
+    tracing::info!(cluster_id = cluster.id, "installed OneClient performance bundles for Rclient");
+    Ok(())
+}
+
+/// Leaves Polyfrost's Poly+ mod out of every bundle of the instance: Solar Client turns Poly+ off.
+async fn leave_out_polyplus(state: &Arc<LauncherState>, cluster: &Cluster) {
+    let ctx = state.services.content();
     let archives = state
         .bundles
         .archives_for(&ctx, &cluster.mc_version, cluster.mc_loader)
@@ -186,30 +253,6 @@ async fn enable_bundles(state: &Arc<LauncherState>, cluster: &Cluster) -> anyhow
     {
         tracing::warn!("could not leave Poly+ out of the Rclient bundles: {err:#}");
     }
-
-    let session = oneclient_events::GroupedProgressSession::start(
-        &state.services.events,
-        "Setting up Solar Client performance mods",
-    );
-    let result = oneclient_content::bundles::install_cluster_bundles(
-        cluster.id,
-        state.bundles.as_ref(),
-        Some(&session),
-        &ctx,
-        None,
-    )
-    .await;
-    if let Err(err) =
-        oneclient_core::apply_bundle_java_override(state, cluster.id, true, true, Some(&session)).await
-    {
-        tracing::warn!("rclient java override: {err:#}");
-    }
-    session.finish();
-    result?;
-    std::fs::create_dir_all(cluster.dir()?)?;
-    std::fs::write(cluster.dir()?.join(".rclient-bundles"), "ok")?;
-    tracing::info!(cluster_id = cluster.id, "installed OneClient performance bundles for Rclient");
-    Ok(())
 }
 
 /// Jar name of the old 1.21.4 Rclient with the cheat modules and the old Right Shift menu.
@@ -271,14 +314,17 @@ async fn latest_release(state: &Arc<LauncherState>) -> Option<String> {
 /// Imports the bundled jars through OneClient's own package store, so they show
 /// up (and can be toggled) on the instance's Mods page like any other mod.
 async fn install_rclient_mod(state: &Arc<LauncherState>, cluster: &Cluster) -> anyhow::Result<()> {
-    let marker = cluster.dir()?.join(format!(".rclient-installed-{}", fingerprint(MOD_JAR)));
+    let Some((jar_name, jar)) = mod_jar_for(&cluster.mc_version) else {
+        anyhow::bail!("no Solar mod is bundled for Minecraft {}", cluster.mc_version);
+    };
+    let marker = cluster.dir()?.join(format!(".rclient-installed-{}", fingerprint(jar)));
     if marker.exists() {
         return Ok(());
     }
 
     let seed = std::env::temp_dir().join("rclient-seed");
     std::fs::create_dir_all(&seed)?;
-    let jars: [(PathBuf, &[u8]); 1] = [(seed.join(MOD_JAR_NAME), MOD_JAR)];
+    let jars: [(PathBuf, &[u8]); 1] = [(seed.join(jar_name), jar)];
     for (path, bytes) in &jars {
         std::fs::write(path, bytes)?;
     }
@@ -340,4 +386,61 @@ fn fingerprint(bytes: &[u8]) -> String {
         hash = hash.wrapping_mul(0x100000001b3);
     }
     format!("{hash:016x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use oneclient_core::clusters::ClusterKind;
+
+    fn cluster(version: &str, kind: ClusterKind, user_created: bool) -> Cluster {
+        Cluster {
+            id: 1,
+            name: format!("{version} Fabric"),
+            folder_name: version.into(),
+            setting_profile_name: None,
+            mc_version: version.into(),
+            mc_loader: GameLoader::Fabric,
+            mc_loader_version: None,
+            stage: Default::default(),
+            created_at: None,
+            last_played: None,
+            overall_played: std::time::Duration::ZERO,
+            linked_modpack_hash: None,
+            kind,
+            user_created,
+            description: None,
+            tags: Vec::new(),
+            cover_path: None,
+            dir_target: Default::default(),
+            takes_bundles: false,
+        }
+    }
+
+    #[test]
+    fn every_bundle_version_has_a_solar_jar() {
+        for v in ["1.21.1", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3"] {
+            let (name, bytes) = mod_jar_for(v).unwrap_or_else(|| panic!("no Solar jar for {v}"));
+            assert_eq!(name, format!("rclient-{v}.jar"));
+            assert!(bytes.len() > 100_000);
+        }
+        assert!(mod_jar_for("1.8.9").is_none());
+    }
+
+    #[test]
+    fn oneclient_version_instances_become_solar() {
+        assert!(is_solar_version_instance(&cluster("26.2", ClusterKind::OneClient, false)));
+        assert!(!is_solar_version_instance(&cluster("1.8.9", ClusterKind::OneClient, false)));
+        // the user's own instances stay as they made them
+        assert!(!is_solar_version_instance(&cluster("26.2", ClusterKind::Modded, true)));
+    }
+
+    #[test]
+    fn home_hides_plain_oneclient_instances() {
+        // 1.8.9 has no Solar mod, and 1.21.11 is already the Solar Client mode instance
+        assert!(!shown_on_home(&cluster("1.8.9", ClusterKind::OneClient, false)));
+        assert!(!shown_on_home(&cluster(RCLIENT_MC, ClusterKind::OneClient, false)));
+        assert!(shown_on_home(&cluster("26.3", ClusterKind::OneClient, false)));
+        assert!(shown_on_home(&cluster("1.8.9", ClusterKind::Modded, true)));
+    }
 }

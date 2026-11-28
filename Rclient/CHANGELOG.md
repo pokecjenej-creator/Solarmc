@@ -1,5 +1,11 @@
 # Solar Client changelog
 
+## 1.0.23 (2026-11-28)
+
+### Fixed
+- Every version in the version list is Solar Client now: 1.21.1, 1.21.10, 26.1.2, 26.2 and 26.3 get the Solar mod (SolarConfig, HUD, cosmetics) instead of plain OneClient with OneConfig.
+- 1.8.9, which has no Solar mod yet, is no longer in the version list on Home.
+
 ## 1.0.22 (2026-11-27)
 
 ### New
