@@ -17,7 +17,7 @@ import java.time.Instant;
  * is decided by the server; this screen only shows it and asks to claim.
  */
 public class RewardsScreen extends Screen {
-    private static final int W = 300, BOX_GAP = 4, BOX_H = 30, ROW_H = 26;
+    private static final int W = 300, BOX_GAP = 4, BOX_H = 28, ROW_H = 22;
     private static final int GREEN = 0xFF6BE36B, RED = 0xFFFF6B6B;
 
     private final Screen parent;
@@ -84,7 +84,7 @@ public class RewardsScreen extends Screen {
         if (daily == null) return;
         Json.Login l = daily.login();
         String label = claiming ? "Claiming…" : l.claimedToday() ? "Claimed" : "Claim +" + l.reward();
-        SolarButton claim = new SolarButton((width - 120) / 2, 90, 120, 20, Icon.COIN, Component.literal(label), this::claim);
+        SolarButton claim = new SolarButton((width - 120) / 2, 84, 120, 20, Icon.COIN, Component.literal(label), this::claim);
         claim.active = l.claimable() && !claiming;
         addRenderableWidget(claim);
     }
@@ -114,7 +114,7 @@ public class RewardsScreen extends Screen {
         ctx.drawString(font, coins, cx, 14, Theme.YELLOW_LIGHT, true);
 
         drawStreak(ctx, x);
-        drawQuests(ctx, x, 132);
+        drawQuests(ctx, x, 124);
     }
 
     private void drawStreak(GuiGraphics ctx, int x) {
@@ -136,7 +136,7 @@ public class RewardsScreen extends Screen {
             String name = day == days ? "Day " + day + "+" : "Day " + day;
             ctx.drawString(font, name, bx + (boxW - font.width(name)) / 2, by + 5, filled ? Theme.YELLOW_LIGHT : Theme.TEXT_DIM, false);
             String reward = (filled ? "✔ " : "+") + (i < l.rewards().size() ? l.rewards().get(i) : 0);
-            ctx.drawString(font, reward, bx + (boxW - font.width(reward)) / 2, by + 17, filled ? GREEN : Theme.TEXT, true);
+            ctx.drawString(font, reward, bx + (boxW - font.width(reward)) / 2, by + 16, filled ? GREEN : Theme.TEXT, true);
         }
 
         String status;
@@ -152,7 +152,7 @@ public class RewardsScreen extends Screen {
             status = "Ready! Missing a day resets your streak.";
             color = Theme.YELLOW_LIGHT;
         }
-        ctx.drawString(font, status, (width - font.width(status)) / 2, 115, color, true);
+        ctx.drawString(font, status, (width - font.width(status)) / 2, 108, color, true);
     }
 
     private void drawQuests(GuiGraphics ctx, int x, int y) {
@@ -161,21 +161,23 @@ public class RewardsScreen extends Screen {
         ctx.drawString(font, reset, x + W - font.width(reset), y, Theme.TEXT_DIM, false);
         y += 12;
         for (Json.Quest q : daily.quests()) {
-            if (y + ROW_H > height - 34) break;
+            if (y + ROW_H - 3 > height - 32) break;
             SolarUi.panel(ctx, x, y, W, ROW_H - 3);
-            ctx.drawString(font, (q.done() ? "✔ " : "") + q.name(), x + 6, y + 4, q.done() ? GREEN : Theme.TEXT, true);
+            ctx.drawString(font, (q.done() ? "✔ " : "") + q.name(), x + 6, y + 3, q.done() ? GREEN : Theme.TEXT, true);
+            // right: coin icon and reward, centred on the row
             String coins = "+" + q.coins();
             int coinX = x + W - 6 - font.width(coins);
-            ctx.drawString(font, coins, coinX, y + 4, q.done() ? Theme.TEXT_DIM : Theme.YELLOW_LIGHT, true);
-            Icon.COIN.draw(ctx, coinX - Icon.SIZE - 1, y + 3, q.done() ? 0xFF6A6A6A : Theme.YELLOW);
-            // progress bar
-            int barX = x + 6, barW = W - 90, barY = y + 15;
-            float f = q.goal() <= 0 ? 0 : Math.min(1f, (float) q.progress() / q.goal());
-            ctx.fill(barX, barY, barX + barW, barY + 3, 0x55FFFFFF);
-            ctx.fill(barX, barY, barX + (int) (barW * f), barY + 3, q.done() ? GREEN : Theme.YELLOW);
+            ctx.drawString(font, coins, coinX, y + 6, q.done() ? Theme.TEXT_DIM : Theme.YELLOW_LIGHT, true);
+            Icon.COIN.draw(ctx, coinX - Icon.SIZE - 1, y + 2, q.done() ? 0xFF6A6A6A : Theme.YELLOW);
+            int right = coinX - Icon.SIZE - 8;
+            // progress text on the name line, bar under it, both left of the coin
             String unit = q.id().startsWith("play") ? " min" : "";
             String prog = q.progress() + "/" + q.goal() + unit;
-            ctx.drawString(font, prog, barX + barW + 6, y + 13, Theme.TEXT_DIM, false);
+            ctx.drawString(font, prog, right - font.width(prog), y + 3, Theme.TEXT_DIM, false);
+            int barX = x + 6, barW = right - barX, barY = y + 14;
+            float f = q.goal() <= 0 ? 0 : Math.min(1f, (float) q.progress() / q.goal());
+            ctx.fill(barX, barY, barX + barW, barY + 2, 0x55FFFFFF);
+            ctx.fill(barX, barY, barX + (int) (barW * f), barY + 2, q.done() ? GREEN : Theme.YELLOW);
             y += ROW_H;
         }
     }
