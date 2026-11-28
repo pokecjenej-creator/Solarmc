@@ -23,6 +23,8 @@ public final class Ffmpeg {
 
     public static final String SEGMENT_PREFIX = "seg";
     public static final int SEGMENT_SECONDS = 2;
+    /** Decoder/encoder threads for the recorder (few: the game needs the cores; hardware encoders don't need them). */
+    public static volatile int threads = 2;
 
     /** The encoders of {@link #PREFERRED} that `ffmpeg -encoders` lists, in preference order. */
     public static List<String> parseEncoders(String encodersOutput) {
@@ -102,6 +104,7 @@ public final class Ffmpeg {
     public static List<String> recordArgs(Path ffmpeg, String encoder, int w, int h, int fps, int mbps,
                                           boolean vflip, Path bufferDir, int wrap) {
         List<String> cmd = new ArrayList<>(List.of(ffmpeg.toString(), "-hide_banner", "-loglevel", "warning", "-nostdin",
+                "-threads", String.valueOf(threads), "-filter_threads", "1",
                 "-f", "rawvideo", "-pix_fmt", "rgba", "-s", w + "x" + h, "-framerate", String.valueOf(fps), "-i", "pipe:0"));
         if (vflip) cmd.addAll(List.of("-vf", "vflip"));
         cmd.addAll(List.of("-c:v", encoder));

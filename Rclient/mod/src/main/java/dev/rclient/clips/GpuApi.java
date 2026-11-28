@@ -41,6 +41,28 @@ final class GpuApi {
         //?}
     }
 
+    /** Binds a framebuffer through Minecraft's GL state cache (so the cache stays right without glGet). Up to 26.1. */
+    static void bindFramebuffer(int target, int framebuffer) {
+        //? if >=26.2 {
+        /*throw new UnsupportedOperationException();
+        *///?} elif >=1.21.5 {
+        /*com.mojang.blaze3d.opengl.GlStateManager._glBindFramebuffer(target, framebuffer);
+        *///?} else {
+        com.mojang.blaze3d.platform.GlStateManager._glBindFramebuffer(target, framebuffer);
+        //?}
+    }
+
+    /** Scissor test off through Minecraft's state cache (it re-enables it itself when a pass needs it). Up to 26.1. */
+    static void disableScissor() {
+        //? if >=26.2 {
+        /*throw new UnsupportedOperationException();
+        *///?} elif >=1.21.5 {
+        /*com.mojang.blaze3d.opengl.GlStateManager._disableScissorTest();
+        *///?} else {
+        com.mojang.blaze3d.platform.GlStateManager._disableScissorTest();
+        //?}
+    }
+
     static Object createTexture(int w, int h) {
         //? if >=26.3 {
         /*return com.mojang.blaze3d.systems.RenderSystem.getDevice().createTexture("Solar Clips", TEXTURE_USAGE, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, w, h, 1, 1);

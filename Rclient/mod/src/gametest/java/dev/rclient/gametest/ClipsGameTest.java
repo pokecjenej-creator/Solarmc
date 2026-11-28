@@ -66,9 +66,12 @@ public class ClipsGameTest implements FabricClientGameTest {
             Path clip = saveClip(ctx);
             probe(clip, "720p30");
 
-            compare(ctx, "720p30");
-            compare(ctx, "1080p30");
-            compare(ctx, "1080p60");
+            ctx.runOnClient(mc -> Clips.benchMode = 1);
+            variant(ctx, "720p30 capture only", "h264_nvenc", true, 2);
+            ctx.runOnClient(mc -> Clips.benchMode = 0);
+            variant(ctx, "720p30", "h264_nvenc", true, 2);
+            variant(ctx, "1080p30", "h264_nvenc", true, 2);
+            variant(ctx, "1080p60", "h264_nvenc", true, 2);
 
             ctx.runOnClient(mc -> {
                 Clips.settings().quality = "1080p60";
@@ -106,7 +109,8 @@ public class ClipsGameTest implements FabricClientGameTest {
             if (r == 0) ctx.runOnClient(mc -> Clips.takeProfile());
             off += sample(ctx)[0];
             ctx.runOnClient(mc -> {
-                Clips.settings().quality = quality;
+                Clips.settings().quality = quality.split(" ")[0];
+                Clips.settingsChanged();
                 Clips.setEnabled(true);
             });
             ctx.waitFor(mc -> Clips.recording(), 20 * 60);
@@ -117,12 +121,21 @@ public class ClipsGameTest implements FabricClientGameTest {
             grab += s[2];
         }
         long[] prof = ctx.computeOnClient(mc -> Clips.takeProfile());
-        line(String.format("%-8s profile per round: blit %.1f ms, copy %.1f ms, map %.1f ms", quality,
+        line(String.format("%-36s profile per round: blit %.1f ms, copy %.1f ms, map %.1f ms", quality,
                 prof[0] / 1e6 / ROUNDS, prof[1] / 1e6 / ROUNDS, prof[2] / 1e6 / ROUNDS));
         off /= ROUNDS;
         on /= ROUNDS;
-        line(String.format("%-8s off %6.1f fps, recording %6.1f fps -> cost %4.1f%% (render thread: %.0f µs/frame, %.0f µs per capture)",
+        line(String.format("%-36s off %6.1f fps, recording %6.1f fps -> cost %4.1f%% (render thread: %.0f µs/frame, %.0f µs per capture)",
                 quality, off, on, 100 * (1 - on / off), hook / ROUNDS, grab / ROUNDS));
+    }
+
+    private void variant(ClientGameTestContext ctx, String label, String encoder, boolean lowPrio, int threads) {
+        ctx.runOnClient(mc -> {
+            Clips.forceEncoder(encoder);
+            dev.rclient.clips.EncoderSession.lowPriority = lowPrio;
+            dev.rclient.clips.Ffmpeg.threads = threads;
+        });
+        compare(ctx, label);
     }
 
     /** {fps, hook µs per frame} over one round. */
