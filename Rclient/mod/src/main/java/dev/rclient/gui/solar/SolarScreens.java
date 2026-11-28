@@ -18,6 +18,10 @@ public final class SolarScreens {
         return new AccountsScreen(parent);
     }
 
+    public static Screen clips(Screen parent) {
+        return new ClipsScreen(parent);
+    }
+
     public static Screen changelog(Screen parent) {
         return new ChangelogScreen(parent);
     }

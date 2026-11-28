@@ -71,6 +71,8 @@ public class SolarTitleScreen extends Screen {
             int s = 20, qx = width - 4 - s;
             addRenderableWidget(SolarButton.iconOnly(qx, 4, s, Icon.SCREENSHOTS, "Screenshots folder", SolarUi::openScreenshots));
             qx -= s + GAP;
+            addRenderableWidget(SolarButton.iconOnly(qx, 4, s, Icon.FOLDER, "Clips", () -> { Minecraft mc = Minecraft.getInstance(); mc.setScreen(SolarScreens.clips(this)); }));
+            qx -= s + GAP;
             addRenderableWidget(SolarButton.iconOnly(qx, 4, s, Icon.DISCORD, "Discord", () -> SolarUi.openLink(this, SolarUi.DISCORD)));
             qx -= s + GAP;
             addRenderableWidget(SolarButton.iconOnly(qx, 4, s, Icon.WEBSITE, "Website", () -> SolarUi.openLink(this, SolarUi.WEBSITE)));
