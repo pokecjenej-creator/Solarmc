@@ -27,6 +27,7 @@ dependencies {
 def sharedFiles = [
 	'dev/rclient/oneconfig/Rconfig.java',
 	'dev/rclient/mixin/oneconfig/KeybindGroupMixin.java',
+	'dev/rclient/cosmetic/CapeCatalog.java',
 ]
 def sharedDir = layout.buildDirectory.dir('shared-src')
 tasks.register('syncShared', Sync) {
@@ -42,7 +43,7 @@ processResources {
 	filesMatching('fabric.mod.json') { expand 'version': version }
 	// shared assets (SolarConfig logo, icon) from the main mod
 	from('../mod/src/main/resources') {
-		include 'assets/rclient/icon.png', 'assets/rclient/brand/**'
+		include 'assets/rclient/icon.png', 'assets/rclient/brand/**', 'assets/rclient/textures/capes/**'
 	}
 }
 
@@ -67,6 +68,7 @@ loom {
 	runs {
 		client {
 			vmArg '-Drclient.selftest=true'
+			vmArg '-Drclient.testCape=anim_rain'
 			programArgs '--username', 'SolarDev'
 		}
 	}

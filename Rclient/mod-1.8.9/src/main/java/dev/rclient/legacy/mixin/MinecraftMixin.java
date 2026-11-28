@@ -1,6 +1,7 @@
 package dev.rclient.legacy.mixin;
 
 import dev.rclient.legacy.Branding;
+import dev.rclient.legacy.CapeLookup;
 import dev.rclient.legacy.SelfTest;
 import dev.rclient.oneconfig.Rconfig;
 import net.minecraft.client.Minecraft;
@@ -22,6 +23,7 @@ public abstract class MinecraftMixin {
     @Inject(method = "tick", at = @At("TAIL"))
     private void rclient$tick(CallbackInfo ci) {
         Rconfig.tick();
+        CapeLookup.tick((Minecraft) (Object) this);
         SelfTest.tick((Minecraft) (Object) this);
     }
 }

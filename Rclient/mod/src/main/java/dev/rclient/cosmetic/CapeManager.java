@@ -24,21 +24,6 @@ public final class CapeManager {
     private CapeManager() {}
 
     private static final String ENDPOINT = "https://ovuqtzkvkpfdubvoejvx.supabase.co/functions/v1/rclient";
-    private static final Set<String> KNOWN_CAPES = Set.of(
-            "classic", "bronze", "silver", "gold", "reaper", "legend", "recruiter", "ambassador",
-            // Cosmetics Store capes
-            "aurora", "ember", "ocean", "nebula", "sakura", "obsidian",
-            // Corrupted Universe community event capes
-            "cu_rift", "cu_core",
-            // animated store capes (frames in CapeSkins.ANIMATED)
-            "anim_plasma", "anim_pulse", "anim_rain", "anim_inferno",
-            // 1.0.20
-            "thunder", "forest", "royal", "checker", "honey", "anim_aurora", "anim_galaxy", "anim_waves",
-            // 1.0.22
-            "cape_sunrise", "cape_desert", "cape_circuit", "cape_mountain", "cape_coral", "cape_camo", "cape_stripes",
-            "cape_paw", "cape_moon", "cape_blue_fire", "cape_maple", "cape_pixel", "cape_marble", "cape_glacier",
-            "cape_dragon_scale", "cape_mushroom", "cape_hearts", "anim_fireworks", "anim_lava_lamp", "anim_storm",
-            "anim_warp", "anim_rainbow", "anim_winter", "anim_heartbeat", "anim_swirl");
     private static final long REFRESH_MS = 30_000;
     private static final int MAX_PER_REQUEST = 200;
 
@@ -72,7 +57,7 @@ public final class CapeManager {
     /** Cape id for this player, or null. */
     public static String capeFor(UUID uuid) {
         String preview = isSelf(uuid) ? PREVIEW.get("cape") : null;
-        if (preview != null) return "none".equals(preview) || !KNOWN_CAPES.contains(preview) ? null : preview;
+        if (preview != null) return "none".equals(preview) || !CapeCatalog.isKnown(preview) ? null : preview;
         return CAPES.get(uuid);
     }
 
@@ -170,7 +155,7 @@ public final class CapeManager {
             return;
         }
         wasConnected = true;
-        if (TEST_CAPE != null && KNOWN_CAPES.contains(TEST_CAPE)) CAPES.put(mc.player.getUUID(), TEST_CAPE);
+        if (TEST_CAPE != null && CapeCatalog.isKnown(TEST_CAPE)) CAPES.put(mc.player.getUUID(), TEST_CAPE);
 
         Set<UUID> present = new HashSet<>();
         present.add(mc.player.getUUID());
@@ -226,7 +211,7 @@ public final class CapeManager {
                     for (Map.Entry<String, JsonElement> e : capes.entrySet()) {
                         String id = e.getValue().getAsString();
                         UUID u = parse(e.getKey());
-                        if (u != null && KNOWN_CAPES.contains(id)) found.put(u, id);
+                        if (u != null && CapeCatalog.isKnown(id)) found.put(u, id);
                     }
                 }
                 JsonObject root = JsonParser.parseString(res.body()).getAsJsonObject();
