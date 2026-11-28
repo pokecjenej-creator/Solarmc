@@ -1,10 +1,21 @@
 package dev.rclient.legacy;
 
-/** Solar Client names on 1.8.9: the window title, and "SolarConfig" wherever OneConfig shows its own name. */
+/** Solar Client names on the Ornithe versions (1.8 - 1.13): the window title, and "SolarConfig" wherever OneConfig shows its own name. */
 public final class Branding {
     private Branding() {}
 
-    public static final String WINDOW_TITLE = "Solar Client 1.8.9";
+    private static final String NAME = "Solar Client";
+
+    /** "Solar Client 1.12.2" for the running Minecraft version (window title, title-screen corner). */
+    public static String title(String mcVersion) {
+        return mcVersion == null || mcVersion.isEmpty() ? NAME : NAME + " " + mcVersion;
+    }
+
+    /** Title for the Minecraft version this game runs (from Fabric Loader). */
+    public static String title() {
+        return title(net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("minecraft")
+                .map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse(null));
+    }
     private static final String ONECONFIG = "OneConfig";
     private static final String SOLARCONFIG = "SolarConfig";
 

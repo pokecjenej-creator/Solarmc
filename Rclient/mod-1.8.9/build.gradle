@@ -6,8 +6,15 @@ plugins {
 	id 'ploceus' version '1.18-SNAPSHOT'
 }
 
+// One Ornithe version per build: gradlew build -Pmc=1.12.2 (default 1.8.9). Each version has versions/<mc>.properties
+// (Feather build) and src/v<mc with _>/java for the few classes that differ between versions.
+def mc = (findProperty('mc') ?: '1.8.9').toString()
+def versionProps = new Properties()
+file("versions/${mc}.properties").withInputStream { versionProps.load(it) }
+layout.buildDirectory = file("build/${mc}")
+
 base { archivesName = 'rclient' }
-version = "${project.mod_version}+${project.minecraft_version}"
+version = "${project.mod_version}+${mc}"
 group = 'dev.rclient'
 
 ploceus {
@@ -15,10 +22,17 @@ ploceus {
 }
 
 dependencies {
-	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings ploceus.featherMappings(project.feather_build)
+	minecraft "com.mojang:minecraft:${mc}"
+	mappings ploceus.featherMappings(versionProps.feather_build)
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	ploceus.dependOsl(project.osl_version)
+	// OSL modules the mod uses, nested in the jar: versions without OneClient bundles have no OSL installed.
+	// Fabric Loader keeps the newest copy when a bundle ships OSL too. Same module versions dependOsl picked.
+	def nested = ['core', 'entrypoints', 'lifecycle-events', 'executors', 'crash-reports', 'text-components',
+			'resource-loader', 'localization', 'branding']
+	configurations.modImplementation.dependencies
+			.findAll { it.group == 'net.ornithemc.osl-gen2' && it.name in nested }
+			.each { include "${it.group}:${it.name}:${it.version}" }
 	testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
@@ -35,12 +49,14 @@ tasks.register('syncShared', Sync) {
 	into sharedDir
 }
 sourceSets.main.java.srcDir(sharedDir)
+sourceSets.main.java.srcDir("src/v${mc.replace('.', '_')}/java")
 tasks.named('compileJava') { dependsOn 'syncShared' }
 tasks.matching { it.name == 'sourcesJar' }.configureEach { dependsOn 'syncShared' }
 
 processResources {
 	inputs.property 'version', version
-	filesMatching('fabric.mod.json') { expand 'version': version }
+	inputs.property 'mc', mc
+	filesMatching('fabric.mod.json') { expand 'version': version, 'mc': mc }
 	// shared assets (SolarConfig logo, icon) from the main mod
 	from('../mod/src/main/resources') {
 		include 'assets/rclient/icon.png', 'assets/rclient/brand/**', 'assets/rclient/textures/capes/**'
@@ -59,14 +75,15 @@ test { useJUnitPlatform() }
 tasks.register('dist', Copy) {
 	from remapJar
 	into rootProject.file('../dist/builds')
-	rename { "rclient-${project.minecraft_version}.jar" }
+	rename { "rclient-${mc}.jar" }
 }
 
-// Dev run: OneConfig 1.8.9 and its libraries from devmods/ (see devmods/README.txt), plus the self-test that checks
+// Dev run: OneConfig and its libraries from devmods/<mc>/ (see devmods/README.txt; none exist for most versions), plus the self-test that checks
 // SolarConfig and closes the game (dev/rclient/legacy/SelfTest.java).
 loom {
 	runs {
 		client {
+			runDir "run/${mc}"
 			vmArg '-Drclient.selftest=true'
 			vmArg '-Drclient.testCape=anim_rain'
 			programArgs '--username', 'SolarDev'
@@ -74,8 +91,9 @@ loom {
 	}
 }
 tasks.register('copyDevMods', Copy) {
-	from 'devmods'
+	from "devmods/${mc}"
 	include '*.jar'
-	into 'run/mods'
+	into "run/${mc}/mods"
 }
 tasks.matching { it.name == 'runClient' }.configureEach { dependsOn 'copyDevMods' }
+

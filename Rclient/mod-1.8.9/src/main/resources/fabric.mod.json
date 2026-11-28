@@ -3,7 +3,7 @@
   "id": "rclient",
   "version": "${version}",
   "name": "Solar Client",
-  "description": "Solar Client by LilReaper6 for Minecraft 1.8.9: Solar branding and the SolarConfig skin for OneConfig.",
+  "description": "Solar Client by LilReaper6 for Minecraft ${mc}: Solar branding and the SolarConfig skin for OneConfig.",
   "authors": [
     "LilReaper6"
   ],
@@ -21,7 +21,7 @@
   ],
   "depends": {
     "fabricloader": ">=0.16.0",
-    "minecraft": "1.8.9",
+    "minecraft": "${mc}",
     "java": ">=17",
     "osl-entrypoints": "*"
   }

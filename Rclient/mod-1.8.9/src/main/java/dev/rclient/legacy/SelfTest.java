@@ -5,8 +5,6 @@ import dev.rclient.oneconfig.Rconfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.resource.Identifier;
-import net.minecraft.world.WorldSettings;
-import net.minecraft.world.gen.WorldGeneratorType;
 import net.ornithemc.osl.localization.api.L10n;
 
 /**
@@ -22,7 +20,8 @@ public final class SelfTest {
     public static void tick(Minecraft mc) {
         if (!ON) return;
         ticks++;
-        if (openedAt < 0 && (Rconfig.active() || ticks > 20 * 90)) {
+        boolean ready = Rconfig.present() ? Rconfig.active() : ticks > 100; // without OneConfig there is no skin to wait for
+        if (openedAt < 0 && (ready || ticks > 20 * 90)) {
             RClient.LOG.info("[selftest] OneConfig present={} SolarConfig skin active={}", Rconfig.present(), Rconfig.active());
             RClient.LOG.info("[selftest] keybind title='{}'", L10n.get("oneconfig.preferences.keybind.title"));
             RClient.LOG.info("[selftest] keybind description='{}'", L10n.get("oneconfig.preferences.keybind.description"));
@@ -52,7 +51,7 @@ public final class SelfTest {
             mc.openScreen(null);
             mc.options.pauseOnUnfocus = false;
             mc.startGame("solar-selftest", "solar-selftest",
-                    new WorldSettings(1L, WorldSettings.GameMode.CREATIVE, false, false, WorldGeneratorType.FLAT));
+                    SelfTestWorld.flatCreative());
         }
         if (openedAt >= 0 && worldAt < 0 && ticks > openedAt + 120 && mc.player != null && mc.world != null) {
             worldAt = ticks;
@@ -66,6 +65,9 @@ public final class SelfTest {
             mc.openScreen(null); // the window may have lost focus during the run
             if (mc.getServer() != null) for (var w : mc.getServer().worlds) w.setTimeOfDay(6000);
             mc.world.setTimeOfDay(6000);
+            // face the way the camera looks, so third person shows the back (and the cape)
+            mc.player.yaw = mc.player.headYaw = mc.player.lastHeadYaw = 0;
+            mc.player.bodyYaw = mc.player.lastBodyYaw = 0;
         }
         if (worldAt >= 0 && ticks == worldAt + 140) {
             RClient.LOG.info("[selftest] own cape={}", CapeLookup.capeFor(mc.player.getUuid()));

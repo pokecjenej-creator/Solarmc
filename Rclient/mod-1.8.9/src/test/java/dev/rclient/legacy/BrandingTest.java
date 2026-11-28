@@ -24,7 +24,14 @@ class BrandingTest {
     }
 
     @Test
-    void windowTitleNamesTheVersion() {
-        assertEquals("Solar Client 1.8.9", Branding.WINDOW_TITLE);
+    void windowTitleNamesTheRunningVersion() {
+        assertEquals("Solar Client 1.8.9", Branding.title("1.8.9"));
+        assertEquals("Solar Client 1.12.2", Branding.title("1.12.2"));
+    }
+
+    @Test
+    void unknownVersionStillSaysSolarClient() {
+        assertEquals("Solar Client", Branding.title(null));
+        assertEquals("Solar Client", Branding.title(""));
     }
 }
