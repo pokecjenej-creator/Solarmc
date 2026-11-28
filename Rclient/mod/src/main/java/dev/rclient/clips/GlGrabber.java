@@ -1,4 +1,4 @@
-//? if <1.21.6 {
+//? if <26.2 {
 package dev.rclient.clips;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
@@ -12,9 +12,10 @@ import java.nio.ByteBuffer;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
- * 1.21.1-1.21.5 (OpenGL only): scaled glBlitFramebuffer into our own framebuffer, glReadPixels into one of three
+ * Up to 26.1 (OpenGL only): scaled glBlitFramebuffer into our own framebuffer, glReadPixels into one of three
  * pixel-pack buffers, mapped once its fence has signalled; never waits on the GPU. Every GL binding touched is
- * restored, so Minecraft's state tracking stays correct.
+ * restored, so Minecraft's state tracking stays correct. Also used on 1.21.6-26.1 instead of Blaze3D's
+ * copyTextureToBuffer, which checks glGetError around the read and cost ~2.4 ms of render thread per capture.
  */
 final class GlGrabber implements FrameGrabber {
     private static final int FREE = 0, COPYING = 1, MAPPED = 2;
@@ -72,6 +73,7 @@ final class GlGrabber implements FrameGrabber {
         int prevSkipRows = GL11.glGetInteger(GL11.GL_PACK_SKIP_ROWS);
         int prevSkipPixels = GL11.glGetInteger(GL11.GL_PACK_SKIP_PIXELS);
         int prevAlign = GL11.glGetInteger(GL11.GL_PACK_ALIGNMENT);
+        long t0 = System.nanoTime();
         boolean scissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
         if (scissor) GL11.glDisable(GL11.GL_SCISSOR_TEST);
         try {
@@ -82,6 +84,8 @@ final class GlGrabber implements FrameGrabber {
             }
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFbo);
             GL30.glBlitFramebuffer(0, 0, source.width, source.height, 0, 0, width, height, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR);
+            Clips.profile[0] += System.nanoTime() - t0;
+            t0 = System.nanoTime();
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, drawFbo);
             GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
             GL11.glPixelStorei(GL11.GL_PACK_SKIP_ROWS, 0);
@@ -101,6 +105,7 @@ final class GlGrabber implements FrameGrabber {
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevDraw);
             if (scissor) GL11.glEnable(GL11.GL_SCISSOR_TEST);
+            Clips.profile[1] += System.nanoTime() - t0;
         }
     }
 
@@ -128,7 +133,9 @@ final class GlGrabber implements FrameGrabber {
         fence[slot] = 0;
         int prevPack = GL11.glGetInteger(GL21.GL_PIXEL_PACK_BUFFER_BINDING);
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, pbo[slot]);
+        long m0 = System.nanoTime();
         ByteBuffer data = GL30.glMapBufferRange(GL21.GL_PIXEL_PACK_BUFFER, 0, bytes, GL30.GL_MAP_READ_BIT);
+        Clips.profile[2] += System.nanoTime() - m0;
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, prevPack);
         if (data == null) {
             state[slot] = FREE;

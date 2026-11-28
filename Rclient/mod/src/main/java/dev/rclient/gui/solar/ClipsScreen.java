@@ -24,7 +24,7 @@ import java.util.Map;
  * delete). Saving a clip is the clip key (F8 by default).
  */
 public class ClipsScreen extends Screen {
-    private static final int W = 340, ROW_H = 30;
+    private static final int W = 340, ROW_H = 30, BTN = 54;
 
     private final Screen parent;
     private List<Path> clips = List.of();
@@ -69,14 +69,14 @@ public class ClipsScreen extends Screen {
         for (int i = scroll; i < clips.size() && i < scroll + rows; i++) {
             Path clip = clips.get(i);
             int ry = listTop + (i - scroll) * ROW_H;
-            int bx = x + W - 3 * 64 - 8;
-            addRenderableWidget(new SolarButton(bx, ry + 4, 60, 20, Component.literal("Open"), () -> SolarUi.openPath(clip)));
+            int bx = x + W - 3 * BTN - 8;
+            addRenderableWidget(new SolarButton(bx, ry + 4, BTN - 4, 20, Component.literal("Open"), () -> SolarUi.openPath(clip)));
             ClipUpload.Shared shared = ClipUpload.shared(clip);
             String label = busy.containsKey(clip) ? busy.get(clip) : shared != null ? "Copy link" : "Share";
-            SolarButton share = new SolarButton(bx + 64, ry + 4, 60, 20, Component.literal(label), () -> share(clip));
+            SolarButton share = new SolarButton(bx + BTN, ry + 4, BTN - 4, 20, Component.literal(label), () -> share(clip));
             share.active = !busy.containsKey(clip);
             addRenderableWidget(share);
-            SolarButton delete = new SolarButton(bx + 128, ry + 4, 60, 20, Component.literal("Delete"), () -> delete(clip));
+            SolarButton delete = new SolarButton(bx + 2 * BTN, ry + 4, BTN - 4, 20, Component.literal("Delete"), () -> delete(clip));
             delete.active = !busy.containsKey(clip);
             addRenderableWidget(delete);
         }
@@ -190,8 +190,10 @@ public class ClipsScreen extends Screen {
             SolarUi.panel(ctx, x, ry, W, ROW_H - 2);
             String name = clip.getFileName().toString();
             if (name.endsWith(".mp4")) name = name.substring(0, name.length() - 4);
-            int nameW = W - 3 * 64 - 16;
-            ctx.drawString(font, font.plainSubstrByWidth(name, nameW), x + 6, ry + 5, Theme.TEXT, true);
+            if (name.startsWith("Solar ")) name = name.substring(6);
+            int nameW = W - 3 * BTN - 16;
+            if (font.width(name) > nameW) name = font.plainSubstrByWidth(name, nameW - font.width("…")) + "…";
+            ctx.drawString(font, name, x + 6, ry + 5, Theme.TEXT, true);
             long size;
             try {
                 size = Files.size(clip);

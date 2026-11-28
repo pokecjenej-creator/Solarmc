@@ -79,7 +79,10 @@ public final class Ffmpeg {
     static boolean works(Path ffmpeg, String encoder) {
         List<String> cmd = new ArrayList<>(List.of(ffmpeg.toString(), "-hide_banner", "-loglevel", "error",
                 "-f", "lavfi", "-i", "color=c=black:s=320x180:r=30", "-frames:v", "5", "-c:v", encoder));
-        cmd.addAll(List.of("-pix_fmt", "yuv420p", "-f", "null", "-"));
+        cmd.addAll(encoderOptions(encoder, 2));
+        String pix = pixelFormat(encoder);
+        if (pix != null) cmd.addAll(List.of("-pix_fmt", pix));
+        cmd.addAll(List.of("-f", "null", "-"));
         try {
             Process p = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
             if (!p.waitFor(20, TimeUnit.SECONDS)) {
@@ -93,7 +96,7 @@ public final class Ffmpeg {
     }
 
     /**
-     * Raw RGBA frames on stdin (bottom-up rows, as GPUs read them back) to rolling MPEG-TS segments of
+     * Raw RGBA frames on stdin (top-down rows; vflip only for bottom-up input) to rolling MPEG-TS segments of
      * {@link #SEGMENT_SECONDS} seconds named seg000.ts.., wrapping after {@code wrap} files.
      */
     public static List<String> recordArgs(Path ffmpeg, String encoder, int w, int h, int fps, int mbps,
@@ -103,9 +106,10 @@ public final class Ffmpeg {
         if (vflip) cmd.addAll(List.of("-vf", "vflip"));
         cmd.addAll(List.of("-c:v", encoder));
         cmd.addAll(encoderOptions(encoder, mbps));
-        // NVENC converts RGBA itself on the GPU; everything else gets 4:2:0 from ffmpeg
-        if (!encoder.equals("h264_nvenc")) cmd.addAll(List.of("-pix_fmt", "yuv420p"));
+        String pix = pixelFormat(encoder);
+        if (pix != null) cmd.addAll(List.of("-pix_fmt", pix));
         cmd.addAll(List.of(
+                "-g", String.valueOf(fps * SEGMENT_SECONDS),
                 "-force_key_frames", "expr:gte(t,n_forced*" + SEGMENT_SECONDS + ")",
                 "-f", "segment", "-segment_time", String.valueOf(SEGMENT_SECONDS), "-segment_format", "mpegts",
                 "-segment_wrap", String.valueOf(wrap), "-reset_timestamps", "1",
@@ -113,12 +117,21 @@ public final class Ffmpeg {
         return cmd;
     }
 
+    /** Input format for the encoder: NVENC converts RGBA itself on the GPU, MF/QSV hardware wants NV12. */
+    static String pixelFormat(String encoder) {
+        return switch (encoder) {
+            case "h264_nvenc" -> null;
+            case "h264_mf", "h264_qsv" -> "nv12";
+            default -> "yuv420p";
+        };
+    }
+
     static List<String> encoderOptions(String encoder, int mbps) {
         String rate = mbps + "M";
         String max = (mbps * 3 / 2) + "M";
         return switch (encoder) {
-            case "h264_nvenc" -> List.of("-preset", "p2", "-tune", "ll", "-rc", "vbr", "-b:v", rate, "-maxrate", max);
-            case "h264_amf" -> List.of("-quality", "speed", "-rc", "vbr_peak", "-b:v", rate, "-maxrate", max);
+            case "h264_nvenc" -> List.of("-preset", "p2", "-tune", "ll", "-rc", "vbr", "-b:v", rate, "-maxrate", max, "-forced-idr", "1");
+            case "h264_amf" -> List.of("-quality", "speed", "-rc", "vbr_peak", "-b:v", rate, "-maxrate", max, "-forced_idr", "1");
             case "h264_qsv" -> List.of("-preset", "veryfast", "-b:v", rate, "-maxrate", max);
             case "h264_mf" -> List.of("-hw_encoding", "1", "-b:v", rate);
             case "h264_videotoolbox" -> List.of("-realtime", "1", "-b:v", rate);

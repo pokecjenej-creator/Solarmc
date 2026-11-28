@@ -39,8 +39,12 @@ final class GpuGrabber implements FrameGrabber {
         for (Slot s : slots) {
             if (s.state == FREE) {
                 s.state = COPYING;
+                long t0 = System.nanoTime();
                 GpuApi.blit(source, view);
+                long t1 = System.nanoTime();
                 GpuApi.copyToBuffer(texture, s.buffer, () -> copied(s));
+                Clips.profile[0] += t1 - t0;
+                Clips.profile[1] += System.nanoTime() - t1;
                 return;
             }
         }
@@ -51,7 +55,9 @@ final class GpuGrabber implements FrameGrabber {
             s.state = FREE;
             return;
         }
+        long t0 = System.nanoTime();
         s.mapped = GpuApi.map(s.buffer);
+        Clips.profile[2] += System.nanoTime() - t0;
         s.state = MAPPED;
         if (!sink.offer(s.mapped.data(), () -> released.add(s))) unmap(s);
     }

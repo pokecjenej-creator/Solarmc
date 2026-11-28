@@ -179,7 +179,12 @@ public final class Clips {
                 stop();
                 start(w, h, want);
             }
-            if (grabber != null && clock.due(System.nanoTime())) grabber.grab(target);
+            if (grabber != null && clock.due(System.nanoTime())) {
+                long g0 = System.nanoTime();
+                grabber.grab(target);
+                grabNanos += System.nanoTime() - g0;
+                grabCalls++;
+            }
         } catch (Throwable t) {
             RClient.LOG.error("Solar Clips: capture failed, recording turned off", t);
             stop();
@@ -191,13 +196,21 @@ public final class Clips {
         }
     }
 
-    private static long hookNanos, hookCalls;
+    private static long hookNanos, hookCalls, grabNanos, grabCalls;
+    /** Dev profiling (nanos): blit, copy submit, map. */
+    static final long[] profile = new long[3];
 
-    /** Render-thread time spent in the clip hook since the last call: {calls, nanos}. Used by the dev game test. */
+    /** {blit, copy, map} nanos since the last call (dev game test). */
+    public static long[] takeProfile() {
+        long[] r = profile.clone();
+        java.util.Arrays.fill(profile, 0);
+        return r;
+    }
+
+    /** Render-thread time in the clip hook since the last call: {frames, nanos, captures, capture nanos} (dev game test). */
     public static long[] takeHookStats() {
-        long[] r = {hookCalls, hookNanos};
-        hookCalls = 0;
-        hookNanos = 0;
+        long[] r = {hookCalls, hookNanos, grabCalls, grabNanos};
+        hookCalls = hookNanos = grabCalls = grabNanos = 0;
         return r;
     }
 
@@ -212,7 +225,7 @@ public final class Clips {
             Files.createDirectories(bufferDir());
             int wrap = settings.length() / Ffmpeg.SEGMENT_SECONDS + 3;
             List<String> cmd = Ffmpeg.recordArgs(ffmpeg.get(), encoder, w, h, settings.fps(), settings.bitrateMbps(),
-                    true, bufferDir(), wrap);
+                    false, bufferDir(), wrap); // EncoderSession flips the rows
             session = new EncoderSession(cmd, w, h, settings.fps(), clipsDir().resolve("ffmpeg.log"), msg -> failure = msg);
             grabber = FrameGrabber.create(w, h, session::offer);
             clock = new FrameClock(settings.fps());

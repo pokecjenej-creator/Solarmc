@@ -20,7 +20,7 @@ interface FrameGrabber {
     void close();
 
     static FrameGrabber create(int width, int height, Sink sink) {
-        //? if >=1.21.6 {
+        //? if >=26.2 {
         /*return new GpuGrabber(width, height, sink);
         *///?} else {
         return new GlGrabber(width, height, sink);

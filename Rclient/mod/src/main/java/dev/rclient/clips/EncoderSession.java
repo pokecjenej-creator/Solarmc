@@ -3,8 +3,6 @@ package dev.rclient.clips;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
-import java.nio.channels.Channels;
-import java.nio.channels.WritableByteChannel;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -22,7 +20,7 @@ public final class EncoderSession implements AutoCloseable {
     public final int width, height, fps;
     private final int frameBytes;
     private final Process process;
-    private final WritableByteChannel stdin;
+    private final OutputStream stdin;
     private final AtomicReference<Pending> slot = new AtomicReference<>();
     private final Thread writer;
     private final Consumer<String> onFailure;
@@ -37,11 +35,10 @@ public final class EncoderSession implements AutoCloseable {
         this.onFailure = onFailure;
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log.toFile());
         this.process = pb.start();
-        OutputStream out = process.getOutputStream();
-        this.stdin = Channels.newChannel(out);
+        this.stdin = process.getOutputStream();
         this.writer = new Thread(this::writeLoop, "Solar clips writer");
         writer.setDaemon(true);
-        writer.setPriority(Thread.NORM_PRIORITY - 1);
+        writer.setPriority(Thread.MIN_PRIORITY);
         writer.start();
     }
 
@@ -60,7 +57,9 @@ public final class EncoderSession implements AutoCloseable {
     }
 
     private void writeLoop() {
-        ByteBuffer last = ByteBuffer.allocateDirect(frameBytes);
+        // frames arrive bottom-up (GPU readback); rows are flipped while copying, so ffmpeg needs no vflip pass
+        byte[] last = new byte[frameBytes];
+        int row = width * 4;
         boolean haveFrame = false;
         FrameClock clock = new FrameClock(fps);
         try {
@@ -68,11 +67,9 @@ public final class EncoderSession implements AutoCloseable {
                 Pending p = slot.getAndSet(null);
                 if (p != null) {
                     try {
-                        ByteBuffer src = p.data().duplicate();
-                        src.limit(src.position() + frameBytes);
-                        last.clear();
-                        last.put(src);
-                        last.flip();
+                        ByteBuffer src = p.data();
+                        int base = src.position();
+                        for (int y = 0; y < height; y++) src.get(base + (height - 1 - y) * row, last, y * row, row);
                         haveFrame = true;
                     } finally {
                         p.release().run();
@@ -81,10 +78,10 @@ public final class EncoderSession implements AutoCloseable {
                 if (haveFrame) {
                     int n = clock.framesToWrite(System.nanoTime());
                     for (int i = 0; i < n; i++) {
-                        last.rewind();
-                        while (last.hasRemaining()) stdin.write(last);
+                        stdin.write(last);
                         framesWritten++;
                     }
+                    if (n > 0) stdin.flush();
                 }
                 if (!process.isAlive()) throw new IOException("ffmpeg exited with code " + process.exitValue());
                 // wake a few times per frame so a new frame is picked up quickly

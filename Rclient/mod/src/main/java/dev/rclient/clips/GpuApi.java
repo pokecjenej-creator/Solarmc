@@ -14,8 +14,11 @@ import java.nio.ByteBuffer;
 final class GpuApi {
     private GpuApi() {}
 
-    /** Usage flags as vanilla's TracyFrameCapture passes them: texture COPY_SRC|RENDER_ATTACHMENT, buffer MAP_READ|COPY_DST. */
-    private static final int TEXTURE_USAGE = 10, BUFFER_USAGE = 9;
+    /**
+     * Usage flags as vanilla's TracyFrameCapture: texture COPY_SRC|RENDER_ATTACHMENT, buffer MAP_READ|COPY_DST.
+     * (HINT_CLIENT_STORAGE was measured: it made the readback 5x slower on NVIDIA.)
+     */
+    private static final int TEXTURE_USAGE = 10, BUFFER_USAGE = 1 | 8;
 
     record Mapped(ByteBuffer data, AutoCloseable view) {}
 
@@ -27,9 +30,9 @@ final class GpuApi {
         //?}
     }
 
-    /** OpenGL texture name of a target's colour texture (only used before 1.21.6). */
+    /** OpenGL texture name of a target's colour texture (GL readback, up to 26.1). */
     static int colorTextureId(RenderTarget target) {
-        //? if >=1.21.6 {
+        //? if >=26.2 {
         /*throw new UnsupportedOperationException();
         *///?} elif >=1.21.5 {
         /*return ((com.mojang.blaze3d.opengl.GlTexture) target.getColorTexture()).glId();

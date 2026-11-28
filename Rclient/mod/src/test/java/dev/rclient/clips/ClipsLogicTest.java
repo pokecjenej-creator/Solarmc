@@ -39,10 +39,12 @@ class ClipsLogicTest {
         assertTrue(s.contains("-c:v h264_nvenc"));
         assertTrue(s.contains("-segment_time 2"));
         assertTrue(s.contains("-segment_wrap 18"));
-        assertFalse(s.contains("-pix_fmt yuv420p"), "NVENC takes RGBA directly");
+        assertEquals(1, s.split("-pix_fmt", -1).length - 1, "NVENC takes RGBA directly (only the input format is set)");
+        assertTrue(s.contains("-forced-idr 1"), "the segmenter only splits on IDR frames");
+        assertTrue(s.contains("-g 60"));
         String noFlip = String.join(" ", Ffmpeg.recordArgs(Path.of("ffmpeg"), "h264_mf", 1280, 720, 30, 6, false, Path.of("buf"), 18));
         assertFalse(noFlip.contains("vflip"));
-        assertTrue(noFlip.contains("-pix_fmt yuv420p"));
+        assertTrue(noFlip.contains("-pix_fmt nv12"));
     }
 
     @Test
