@@ -1,5 +1,21 @@
 # Solar Client changelog
 
+## 1.0.25 (2026-11-28)
+
+### New
+- Solar partner servers at the top of the Multiplayer list.
+- Friends screen, party follow and toasts.
+- Solar mod hot-fixes tested; signing docs; macOS build prep.
+- Solar Clips instant replay, Clips screen and share uploads.
+- Rewards screen with login streak and daily quests, in title and pause menus.
+- Friends state, presence and notices.
+- Daily rewards data, toasts and partner server ping.
+
+### Fixed
+- Two Json.parseFeaturedServers after merging daily rewards and partner servers.
+- Segments split on IDR, raw GL readback up to 26.1, measured game test.
+- Rewards screen fits all quests, progress text no longer overlaps the coin.
+
 ## 1.0.24 (2026-11-28)
 
 ### New
