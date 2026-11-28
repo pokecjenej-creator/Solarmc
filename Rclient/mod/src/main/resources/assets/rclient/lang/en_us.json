@@ -1,4 +1,5 @@
 {
   "modmenu.nameTranslation.oneconfig": "SolarConfig",
-  "key.rclient.emote": "Solar emote wheel"
+  "key.rclient.emote": "Solar emote wheel",
+  "key.rclient.clip": "Save Solar clip"
 }

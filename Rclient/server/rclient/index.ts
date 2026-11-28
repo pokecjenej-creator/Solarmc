@@ -257,6 +257,54 @@ const profileCache = new Map<string, { p: Profile; until: number }>();
 
 class UserError extends Error {}
 
+// ---------------- clips ----------------
+// Solar Clips shared from the game: private bucket "clips", one row per clip in rclient.clips. The game asks for a
+// one-time upload URL (size and quota checked here), PUTs the mp4, and shares .../rclient?clip=<id>, which
+// redirects to a 1 h signed download URL.
+const CLIP_BUCKET = "clips";
+const CLIP_MAX_BYTES = 100 * 1024 * 1024;
+const CLIP_MAX_PER_PLAYER = 20;
+const CLIP_ID_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+
+function clipId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  return Array.from(bytes, (b) => CLIP_ID_ALPHABET[b % CLIP_ID_ALPHABET.length]).join("");
+}
+
+async function clipUpload(uuid: string, body: any) {
+  const size = Number(body.size);
+  if (!Number.isFinite(size) || size <= 0) throw new UserError("That clip is empty.");
+  if (size > CLIP_MAX_BYTES) throw new UserError("Clips over 100 MB can't be shared.");
+  const name = String(body.name ?? "clip.mp4").replace(/[^\w .()-]/g, "").slice(0, 80) || "clip.mp4";
+  const [{ count }] = await sql`select count(*)::int as count from rclient.clips where uuid = ${uuid}`;
+  if (count >= CLIP_MAX_PER_PLAYER) {
+    throw new UserError(`You can share up to ${CLIP_MAX_PER_PLAYER} clips. Delete an old one in Solar › Clips first.`);
+  }
+  const id = clipId();
+  const path = `${uuid}/${id}.mp4`;
+  const { data, error } = await storage.from(CLIP_BUCKET).createSignedUploadUrl(path);
+  if (error || !data) throw new Error(`clip upload url: ${error?.message}`);
+  await sql`insert into rclient.clips (id, uuid, path, name, size) values (${id}, ${uuid}, ${path}, ${name}, ${size})`;
+  return { id, uploadUrl: data.signedUrl, url: `${Deno.env.get("SUPABASE_URL")}/functions/v1/rclient?clip=${id}` };
+}
+
+async function clipDelete(uuid: string, id: string) {
+  const [row] = await sql`select path from rclient.clips where id = ${id} and uuid = ${uuid}`;
+  if (!row) throw new UserError("That clip isn't shared any more.");
+  await storage.from(CLIP_BUCKET).remove([row.path]);
+  await sql`delete from rclient.clips where id = ${id}`;
+  return { ok: true };
+}
+
+async function openClip(id: string): Promise<Response> {
+  if (!/^[A-Za-z0-9]{10}$/.test(id)) return json({ error: "Clip not found." }, 404);
+  const [row] = await sql`select path from rclient.clips where id = ${id}`;
+  if (!row) return json({ error: "Clip not found." }, 404);
+  const { data, error } = await storage.from(CLIP_BUCKET).createSignedUrl(row.path, 3600);
+  if (error || !data) return json({ error: "Clip not found." }, 404);
+  return new Response(null, { status: 302, headers: { Location: data.signedUrl, "Cache-Control": "no-store" } });
+}
+
 async function sha(s: string) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -1041,6 +1089,8 @@ Deno.serve(async (req) => {
   // launcher update check (cargo-packager-updater does a GET; 204 = no update for you)
   if (req.method === "GET") {
     const url = new URL(req.url);
+    const clip = url.searchParams.get("clip");
+    if (clip !== null) return await openClip(clip);
     if (url.searchParams.get("action") !== "update") return json({ error: "unknown action" }, 400);
     try {
       const update = await updateFor(url.searchParams, req.headers.get("X-MC-Token") ?? "");
@@ -1098,6 +1148,8 @@ Deno.serve(async (req) => {
       case "store": return json(await store(profile.uuid));
       case "buy": return json(await buy(profile.uuid, String(body.item ?? "")));
       case "equip_item": return json(await equipItem(profile.uuid, body.slot, body.item));
+      case "clip_upload": return json(await clipUpload(profile.uuid, body));
+      case "clip_delete": return json(await clipDelete(profile.uuid, String(body.id ?? "")));
       case "equip": {
         const r = await equip(profile.uuid, String(body.cape ?? ""));
         return r.error ? json(r, 400) : json(await cosmetics(profile.uuid));

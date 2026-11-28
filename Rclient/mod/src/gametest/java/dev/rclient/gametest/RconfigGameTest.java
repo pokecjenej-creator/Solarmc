@@ -21,7 +21,8 @@ public class RconfigGameTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext ctx) {
-        runChecks(ctx);
+        String only = System.getProperty("rclient.gametestOnly");
+        if (only == null || only.isEmpty() || only.equals("rconfig")) runChecks(ctx);
         // Fabric requires a client game test to end on the vanilla title screen: use the Solar menu's fallback
         dev.rclient.gui.solar.SolarTitleScreen.failed = true;
         ctx.setScreen(net.minecraft.client.gui.screens.TitleScreen::new);

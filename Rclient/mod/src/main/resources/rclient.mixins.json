@@ -8,6 +8,7 @@
     "TitleScreenSwapMixin",
     "PauseScreenButtonsMixin",
     "MinecraftClientMixin",
+    "FrameEndMixin",
     "PlayerSkinMixin",
     "EmotePoseMixin",
     "TabListBadgeMixin",

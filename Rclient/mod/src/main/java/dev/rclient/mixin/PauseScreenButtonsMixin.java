@@ -47,5 +47,9 @@ public abstract class PauseScreenButtonsMixin extends Screen {
             Minecraft mc = Minecraft.getInstance();
             mc.setScreen(SolarScreens.rewards(self));
         }));
+        addRenderableWidget(SolarButton.iconOnly(x - 72, y, 20, Icon.FOLDER, "Clips", () -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.setScreen(SolarScreens.clips(self));
+        }));
     }
 }
