@@ -18,8 +18,10 @@ This modified version is also GPL-3.0; keep this source available when you share
   - **Vanilla (clean)**: latest release
   
   Switch between them on Home (`components/rclient_modes.rs`), then press Play.
-- OneClient's own per-version instances (1.21.1, 1.21.10, 26.1.2, 26.2, 26.3) get the Solar mod too and show as
-  "Solar Client <version>" on Home; OneClient instances without a Solar jar (1.8.9) are left off Home's list.
+- OneClient's own per-version instances (1.8.9, 1.21.1, 1.21.10, 26.1.2, 26.2, 26.3) get the Solar mod too and show as
+  "Solar Client <version>" on Home; OneClient instances without a Solar jar are left off Home's list.
+- Versions without OneClient bundles (1.9.4, 1.10.2, 1.11.2, 1.12.2: `EXTRA_VERSIONS` in `src/rclient.rs`) get a
+  "Solar Client <version>" instance on Ornithe, set to Java 25 (the Ornithe Solar mod needs Java 17+).
 
 ## Build
 
@@ -31,7 +33,7 @@ Output: `target/rclient/oneclient_app.exe`. The `rclient` profile uses thin LTO 
 Upstream's `--release` (fat LTO, 1 codegen unit) works too but is much slower.
 
 To update the bundled mod, build it in `Rclient/mod` (Stonecutter, `gradlew distAll`) and copy
-`Rclient/dist/builds/rclient-{1.21.1,1.21.10,1.21.11,26.1.2,26.2,26.3}.jar` into `packages/oneclient_app/rclient/`
+`Rclient/dist/builds/rclient-<version>.jar` (Fabric 1.21+/26.x from `Rclient/mod`, 1.8.9 - 1.12.2 from `Rclient/mod-1.8.9`) into `packages/oneclient_app/rclient/`
 (`release.ps1` does this; the list must match `MOD_JARS` in `src/rclient.rs`).
 
 Also added: Playtime and Referral tabs, and an Rclient cape section in the Wardrobe (server: Supabase

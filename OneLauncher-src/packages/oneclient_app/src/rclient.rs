@@ -27,8 +27,12 @@ const POLYPLUS_PROJECT: &str = "Iw9mZi4a";
 
 /// The Solar mod for every Minecraft version OneClient ships bundles for. 1.8.9 runs on Ornithe (built from
 /// Rclient/mod-1.8.9), the rest on Fabric (Rclient/mod).
-const MOD_JARS: [(&str, &str, &[u8]); 7] = [
+const MOD_JARS: [(&str, &str, &[u8]); 11] = [
     ("1.8.9", "rclient-1.8.9.jar", include_bytes!("../rclient/rclient-1.8.9.jar")),
+    ("1.9.4", "rclient-1.9.4.jar", include_bytes!("../rclient/rclient-1.9.4.jar")),
+    ("1.10.2", "rclient-1.10.2.jar", include_bytes!("../rclient/rclient-1.10.2.jar")),
+    ("1.11.2", "rclient-1.11.2.jar", include_bytes!("../rclient/rclient-1.11.2.jar")),
+    ("1.12.2", "rclient-1.12.2.jar", include_bytes!("../rclient/rclient-1.12.2.jar")),
     ("1.21.1", "rclient-1.21.1.jar", include_bytes!("../rclient/rclient-1.21.1.jar")),
     ("1.21.10", "rclient-1.21.10.jar", include_bytes!("../rclient/rclient-1.21.10.jar")),
     ("1.21.11", "rclient-1.21.11.jar", include_bytes!("../rclient/rclient-1.21.11.jar")),
@@ -36,6 +40,57 @@ const MOD_JARS: [(&str, &str, &[u8]); 7] = [
     ("26.2", "rclient-26.2.jar", include_bytes!("../rclient/rclient-26.2.jar")),
     ("26.3", "rclient-26.3.jar", include_bytes!("../rclient/rclient-26.3.jar")),
 ];
+
+/// Versions OneClient has no bundles (and so no instance) for, where the launcher makes a Solar instance itself.
+/// The Ornithe Solar mod nests the libraries it needs, so these run without OneClient's bundles.
+pub const EXTRA_VERSIONS: [(&str, GameLoader); 4] = [
+    ("1.12.2", GameLoader::Ornithe),
+    ("1.11.2", GameLoader::Ornithe),
+    ("1.10.2", GameLoader::Ornithe),
+    ("1.9.4", GameLoader::Ornithe),
+];
+
+/// Tag of the Solar instance for an extra version (OneClient limits tags to 20 characters).
+pub fn extra_tag(mc_version: &str) -> String {
+    format!("rc:solar@{mc_version}")
+}
+
+/// Java the extra Solar instances run on: the Ornithe Solar mod targets Java 17+, while vanilla's metadata asks for
+/// Java 8 below 1.17. Ornithe ships LWJGL builds that run on modern Java (OneClient runs 1.8.9 on 25 too).
+const SOLAR_JAVA: u32 = 25;
+
+/// The Java major an instance must run on for the Solar mod, when its metadata would pick an older one.
+pub fn modern_java_for(cluster: &Cluster) -> Option<u32> {
+    cluster
+        .tags
+        .iter()
+        .any(|t| *t == extra_tag(&cluster.mc_version))
+        .then_some(SOLAR_JAVA)
+}
+
+/// Points the instance at a Java runtime new enough for the Solar mod (installs one if needed), once.
+async fn use_modern_java(state: &Arc<LauncherState>, cluster: &Cluster) -> anyhow::Result<()> {
+    let Some(major) = modern_java_for(cluster) else { return Ok(()) };
+    let marker = cluster.dir()?.join(format!(".rclient-java-{major}"));
+    if marker.exists() {
+        return Ok(());
+    }
+    let runtime = state.java.prepare(major, true, true, None).await?;
+    state
+        .clusters
+        .update_profile(
+            cluster.id,
+            oneclient_cluster::ProfileUpdate {
+                java_path: oneclient_common::patch::Patch::Set(runtime.absolute_path.clone()),
+                ..Default::default()
+            },
+        )
+        .await?;
+    std::fs::create_dir_all(cluster.dir()?)?;
+    std::fs::write(&marker, &runtime.absolute_path)?;
+    tracing::info!(cluster_id = cluster.id, major, "Solar instance runs on Java {major}");
+    Ok(())
+}
 
 /// The Solar mod jar (file name, bytes) for a Minecraft version, if one is bundled.
 pub fn mod_jar_for(mc_version: &str) -> Option<(&'static str, &'static [u8])> {
@@ -47,7 +102,11 @@ pub fn mod_jar_for(mc_version: &str) -> Option<(&'static str, &'static [u8])> {
 
 /// One of OneClient's own per-version instances (made from the bundle catalog) that gets the Solar mod.
 pub fn is_solar_version_instance(cluster: &Cluster) -> bool {
-    cluster.kind == ClusterKind::OneClient && !cluster.user_created && mod_jar_for(&cluster.mc_version).is_some()
+    if mod_jar_for(&cluster.mc_version).is_none() {
+        return false;
+    }
+    let oneclient_own = cluster.kind == ClusterKind::OneClient && !cluster.user_created;
+    oneclient_own || cluster.tags.iter().any(|t| *t == extra_tag(&cluster.mc_version))
 }
 
 /// Home's version list leaves out OneClient instances without the Solar mod, and OneClient's 1.21.11 instance
@@ -177,10 +236,35 @@ pub async fn ensure_modes(state: &Arc<LauncherState>) -> anyhow::Result<()> {
         }
     }
 
-    // OneClient's own per-version instances (1.21.1, 26.2, ...) get the Solar mod too, so every version in the
-    // list is Solar Client (SolarConfig, HUD, capes) and not plain OneClient.
+    // Versions without OneClient bundles (1.9.4 - 1.12.2) get a Solar instance of their own.
+    let mut clusters = clusters;
+    for (version, loader) in EXTRA_VERSIONS {
+        let tag = extra_tag(version);
+        if clusters.iter().any(|c| c.tags.iter().any(|t| *t == tag)) {
+            continue;
+        }
+        let options = CreateClusterOptions::new(format!("{} {version}", Mode::Rclient.name()), version.to_string(), loader)
+            .kind(ClusterKind::Modded)
+            .user_created(true)
+            .tags(vec![tag])
+            .description("Solar Client: branding and Solar capes");
+        let global = state.settings.read().global_game_settings.clone();
+        match state.clusters.create(&global, options).await {
+            Ok(cluster) => {
+                tracing::info!(cluster_id = cluster.id, mc_version = version, "created Solar instance");
+                clusters.push(cluster);
+            }
+            Err(err) => tracing::error!(mc_version = version, "could not create the Solar instance: {err:#}"),
+        }
+    }
+
+    // OneClient's own per-version instances (1.21.1, 26.2, ...) and the extra Solar instances get the Solar mod, so
+    // every version in the list is Solar Client (SolarConfig, HUD, capes) and not plain OneClient.
     for cluster in clusters.iter().filter(|c| is_solar_version_instance(c)) {
         leave_out_polyplus(state, cluster).await;
+        if let Err(err) = use_modern_java(state, cluster).await {
+            tracing::error!(mc_version = %cluster.mc_version, "could not set up Java for the Solar instance: {err:#}");
+        }
         if let Err(err) = install_rclient_mod(state, cluster).await {
             tracing::error!(mc_version = %cluster.mc_version, "installing the Solar mod failed: {err:#}");
         }
@@ -426,22 +510,49 @@ mod tests {
             assert_eq!(name, format!("rclient-{v}.jar"));
             assert!(bytes.starts_with(b"PK"), "{name} is not a jar");
         }
-        assert!(mod_jar_for("1.12.2").is_none());
+        assert!(mod_jar_for("1.16.5").is_none());
     }
 
     #[test]
     fn oneclient_version_instances_become_solar() {
         assert!(is_solar_version_instance(&cluster("26.2", ClusterKind::OneClient, false)));
         assert!(is_solar_version_instance(&cluster("1.8.9", ClusterKind::OneClient, false)));
-        assert!(!is_solar_version_instance(&cluster("1.12.2", ClusterKind::OneClient, false)));
+        assert!(!is_solar_version_instance(&cluster("1.16.5", ClusterKind::OneClient, false)));
         // the user's own instances stay as they made them
         assert!(!is_solar_version_instance(&cluster("26.2", ClusterKind::Modded, true)));
     }
 
     #[test]
+    fn versions_without_bundles_get_their_own_solar_instance() {
+        for (version, loader) in EXTRA_VERSIONS {
+            assert_eq!(loader, GameLoader::Ornithe, "{version} runs on Ornithe");
+            assert!(mod_jar_for(version).is_some(), "no Solar jar for {version}");
+            assert!(extra_tag(version).len() <= 20, "OneClient limits tags to 20 characters");
+        }
+    }
+
+    #[test]
+    fn tagged_instances_are_solar() {
+        let mut solar = cluster("1.12.2", ClusterKind::Modded, true);
+        solar.tags = vec![extra_tag("1.12.2")];
+        assert!(is_solar_version_instance(&solar));
+        assert!(!is_solar_version_instance(&cluster("1.12.2", ClusterKind::Modded, true)));
+    }
+
+    #[test]
+    fn extra_instances_need_modern_java() {
+        // the Solar mod targets Java 17+, and vanilla metadata asks for Java 8 below 1.17
+        let mut solar = cluster("1.12.2", ClusterKind::Modded, true);
+        solar.tags = vec![extra_tag("1.12.2")];
+        assert_eq!(modern_java_for(&solar), Some(25));
+        assert_eq!(modern_java_for(&cluster("1.12.2", ClusterKind::Modded, true)), None);
+        assert_eq!(modern_java_for(&cluster("1.8.9", ClusterKind::OneClient, false)), None);
+    }
+
+    #[test]
     fn home_hides_plain_oneclient_instances() {
-        // 1.12.2 has no Solar mod, and 1.21.11 is already the Solar Client mode instance
-        assert!(!shown_on_home(&cluster("1.12.2", ClusterKind::OneClient, false)));
+        // 1.16.5 has no Solar mod yet, and 1.21.11 is already the Solar Client mode instance
+        assert!(!shown_on_home(&cluster("1.16.5", ClusterKind::OneClient, false)));
         assert!(shown_on_home(&cluster("1.8.9", ClusterKind::OneClient, false)));
         assert!(!shown_on_home(&cluster(RCLIENT_MC, ClusterKind::OneClient, false)));
         assert!(shown_on_home(&cluster("26.3", ClusterKind::OneClient, false)));
