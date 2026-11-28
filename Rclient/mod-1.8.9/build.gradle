@@ -1,0 +1,79 @@
+// Solar Client for Minecraft 1.8.9 (Ornithe: Fabric Loader + Calamus gen2 intermediary + Feather mappings).
+// OneClient's 1.8.9 bundles run on this setup, so the Solar mod sits next to OneConfig 1.8.9 like on 1.21.x.
+// Version-independent classes (SolarConfig skin, Solar API, cosmetic data, ...) are shared with ../mod: see syncShared.
+plugins {
+	id 'fabric-loom' version '1.18-SNAPSHOT'
+	id 'ploceus' version '1.18-SNAPSHOT'
+}
+
+base { archivesName = 'rclient' }
+version = "${project.mod_version}+${project.minecraft_version}"
+group = 'dev.rclient'
+
+ploceus {
+	setIntermediaryGeneration(2)
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	mappings ploceus.featherMappings(project.feather_build)
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	ploceus.dependOsl(project.osl_version)
+	testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Plain-Java classes from the main mod (no Minecraft imports), copied in at build time so there is one source of truth.
+def sharedFiles = [
+	'dev/rclient/oneconfig/Rconfig.java',
+	'dev/rclient/mixin/oneconfig/KeybindGroupMixin.java',
+]
+def sharedDir = layout.buildDirectory.dir('shared-src')
+tasks.register('syncShared', Sync) {
+	from('../mod/src/main/java') { include sharedFiles }
+	into sharedDir
+}
+sourceSets.main.java.srcDir(sharedDir)
+tasks.named('compileJava') { dependsOn 'syncShared' }
+tasks.matching { it.name == 'sourcesJar' }.configureEach { dependsOn 'syncShared' }
+
+processResources {
+	inputs.property 'version', version
+	filesMatching('fabric.mod.json') { expand 'version': version }
+	// shared assets (SolarConfig logo, icon) from the main mod
+	from('../mod/src/main/resources') {
+		include 'assets/rclient/icon.png', 'assets/rclient/brand/**'
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.encoding = 'UTF-8'
+	// OneClient runs 1.8.9 on Java 25, so the mod can use modern Java.
+	it.options.release = 17
+}
+
+test { useJUnitPlatform() }
+
+// Same file name pattern as the main mod's dist builds: rclient-<mc>.jar
+tasks.register('dist', Copy) {
+	from remapJar
+	into rootProject.file('../dist/builds')
+	rename { "rclient-${project.minecraft_version}.jar" }
+}
+
+// Dev run: OneConfig 1.8.9 and its libraries from devmods/ (see devmods/README.txt), plus the self-test that checks
+// SolarConfig and closes the game (dev/rclient/legacy/SelfTest.java).
+loom {
+	runs {
+		client {
+			vmArg '-Drclient.selftest=true'
+			programArgs '--username', 'SolarDev'
+		}
+	}
+}
+tasks.register('copyDevMods', Copy) {
+	from 'devmods'
+	include '*.jar'
+	into 'run/mods'
+}
+tasks.matching { it.name == 'runClient' }.configureEach { dependsOn 'copyDevMods' }

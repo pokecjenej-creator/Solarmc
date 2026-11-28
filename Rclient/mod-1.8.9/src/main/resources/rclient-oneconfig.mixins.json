@@ -1,0 +1,8 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.rclient.mixin.oneconfig",
+  "compatibilityLevel": "JAVA_17",
+  "client": ["KeybindGroupMixin"],
+  "injectors": { "defaultRequire": 0 }
+}

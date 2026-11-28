@@ -76,9 +76,14 @@ if (-not $SkipBuild) {
     $oldJava = $env:JAVA_HOME
     $env:JAVA_HOME = $jdk.FullName
     Push-Location $ModDir
-    try { Invoke-Tool 'Mod build' { & .\gradlew.bat distAll --console=plain -q } } finally { Pop-Location; $env:JAVA_HOME = $oldJava }
+    try {
+        Invoke-Tool 'Mod build' { & .\gradlew.bat distAll --console=plain -q }
+        # 1.8.9 (Ornithe) is its own Gradle project next to the main mod
+        Push-Location (Resolve-Path "$PSScriptRoot\..\mod-1.8.9")
+        try { Invoke-Tool 'Mod build 1.8.9' { & .\gradlew.bat dist --console=plain -q } } finally { Pop-Location }
+    } finally { Pop-Location; $env:JAVA_HOME = $oldJava }
     # one jar per Minecraft version OneClient ships bundles for (must match MOD_JARS in oneclient_app\src\rclient.rs)
-    foreach ($mc in '1.21.1', '1.21.10', '1.21.11', '26.1.2', '26.2', '26.3') {
+    foreach ($mc in '1.8.9', '1.21.1', '1.21.10', '1.21.11', '26.1.2', '26.2', '26.3') {
         Copy-Item (Join-Path $ModDir "..\dist\builds\rclient-$mc.jar") (Join-Path $Root "packages\oneclient_app\rclient\rclient-$mc.jar") -Force
     }
     Write-Host "Mod rebuilt with the changelog and bundled into the launcher"

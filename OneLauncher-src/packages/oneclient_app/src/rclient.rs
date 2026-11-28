@@ -25,8 +25,10 @@ pub const RCLIENT_LOADER: &str = "0.20.1";
 /// Modrinth project id of Polyfrost's Poly+ mod (left out of Rclient's bundles).
 const POLYPLUS_PROJECT: &str = "Iw9mZi4a";
 
-/// The Solar mod for every Minecraft version OneClient ships bundles for (1.8.9 runs on Legacy Fabric and has none).
-const MOD_JARS: [(&str, &str, &[u8]); 6] = [
+/// The Solar mod for every Minecraft version OneClient ships bundles for. 1.8.9 runs on Ornithe (built from
+/// Rclient/mod-1.8.9), the rest on Fabric (Rclient/mod).
+const MOD_JARS: [(&str, &str, &[u8]); 7] = [
+    ("1.8.9", "rclient-1.8.9.jar", include_bytes!("../rclient/rclient-1.8.9.jar")),
     ("1.21.1", "rclient-1.21.1.jar", include_bytes!("../rclient/rclient-1.21.1.jar")),
     ("1.21.10", "rclient-1.21.10.jar", include_bytes!("../rclient/rclient-1.21.10.jar")),
     ("1.21.11", "rclient-1.21.11.jar", include_bytes!("../rclient/rclient-1.21.11.jar")),
@@ -419,26 +421,28 @@ mod tests {
 
     #[test]
     fn every_bundle_version_has_a_solar_jar() {
-        for v in ["1.21.1", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3"] {
+        for v in ["1.8.9", "1.21.1", "1.21.10", "1.21.11", "26.1.2", "26.2", "26.3"] {
             let (name, bytes) = mod_jar_for(v).unwrap_or_else(|| panic!("no Solar jar for {v}"));
             assert_eq!(name, format!("rclient-{v}.jar"));
-            assert!(bytes.len() > 100_000);
+            assert!(bytes.starts_with(b"PK"), "{name} is not a jar");
         }
-        assert!(mod_jar_for("1.8.9").is_none());
+        assert!(mod_jar_for("1.12.2").is_none());
     }
 
     #[test]
     fn oneclient_version_instances_become_solar() {
         assert!(is_solar_version_instance(&cluster("26.2", ClusterKind::OneClient, false)));
-        assert!(!is_solar_version_instance(&cluster("1.8.9", ClusterKind::OneClient, false)));
+        assert!(is_solar_version_instance(&cluster("1.8.9", ClusterKind::OneClient, false)));
+        assert!(!is_solar_version_instance(&cluster("1.12.2", ClusterKind::OneClient, false)));
         // the user's own instances stay as they made them
         assert!(!is_solar_version_instance(&cluster("26.2", ClusterKind::Modded, true)));
     }
 
     #[test]
     fn home_hides_plain_oneclient_instances() {
-        // 1.8.9 has no Solar mod, and 1.21.11 is already the Solar Client mode instance
-        assert!(!shown_on_home(&cluster("1.8.9", ClusterKind::OneClient, false)));
+        // 1.12.2 has no Solar mod, and 1.21.11 is already the Solar Client mode instance
+        assert!(!shown_on_home(&cluster("1.12.2", ClusterKind::OneClient, false)));
+        assert!(shown_on_home(&cluster("1.8.9", ClusterKind::OneClient, false)));
         assert!(!shown_on_home(&cluster(RCLIENT_MC, ClusterKind::OneClient, false)));
         assert!(shown_on_home(&cluster("26.3", ClusterKind::OneClient, false)));
         assert!(shown_on_home(&cluster("1.8.9", ClusterKind::Modded, true)));
