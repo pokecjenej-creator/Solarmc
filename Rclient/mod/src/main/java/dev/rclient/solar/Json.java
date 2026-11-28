@@ -63,6 +63,48 @@ public final class Json {
         return new Wardrobe(coins, equipped, items, capes);
     }
 
+    // ---- daily rewards ("daily" / "daily_claim") ----
+
+    /** rewards: coins for streak day 1..7 (day 7 and later pay the last one); reward: what the next claim pays. */
+    public record Login(int streak, boolean claimable, boolean claimedToday, int needMinutes, int reward, List<Integer> rewards) {}
+
+    /** progress/goal: minutes for playtime quests, joins for the partner quest. */
+    public record Quest(String id, String name, String description, int progress, int goal, int coins, boolean done) {}
+
+    /** day: UTC date; resetAt: ISO time of the next reset; claimed: coins just paid by daily_claim (else 0). */
+    public record Daily(String day, String resetAt, int playMinutes, long coins, Login login, List<Quest> quests, int claimed) {}
+
+    public static Daily parseDaily(String body) {
+        JsonObject o = JsonParser.parseString(body).getAsJsonObject();
+        JsonObject l = o.has("login") && o.get("login").isJsonObject() ? o.getAsJsonObject("login") : new JsonObject();
+        List<Integer> rewards = new ArrayList<>();
+        for (JsonElement e : array(l, "rewards")) rewards.add(e.getAsInt());
+        Login login = new Login(num(l, "streak"), bool(l, "claimable"), bool(l, "claimedToday"), num(l, "needMinutes"),
+                num(l, "reward"), rewards);
+        List<Quest> quests = new ArrayList<>();
+        for (JsonElement e : array(o, "quests")) {
+            JsonObject q = e.getAsJsonObject();
+            quests.add(new Quest(str(q, "id"), str(q, "name"), str(q, "description"), num(q, "progress"),
+                    num(q, "goal"), num(q, "coins"), bool(q, "done")));
+        }
+        long coins = o.has("coins") ? o.get("coins").getAsLong() : 0;
+        return new Daily(str(o, "day"), str(o, "resetAt"), num(o, "playMinutes"), coins, login, quests, num(o, "claimed"));
+    }
+
+    /** Addresses of the pinned partner servers from the public "featured" reply. */
+    public static List<String> parseFeaturedServers(String body) {
+        List<String> out = new ArrayList<>();
+        for (JsonElement e : array(JsonParser.parseString(body).getAsJsonObject(), "featured")) {
+            JsonObject o = e.getAsJsonObject();
+            if ("server".equals(str(o, "kind")) && bool(o, "pinned") && !str(o, "value").isEmpty()) out.add(str(o, "value"));
+        }
+        return out;
+    }
+
+    private static int num(JsonObject o, String key) {
+        return o.has(key) && o.get(key).isJsonPrimitive() ? o.get(key).getAsInt() : 0;
+    }
+
     /** The server's {"error": "..."} message, or null. */
     static String error(String body) {
         try {

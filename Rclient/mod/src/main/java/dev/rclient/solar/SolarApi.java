@@ -52,6 +52,24 @@ public final class SolarApi {
         return call("server_ping", mcToken, extra);
     }
 
+    /** Today's login streak and quests. Dev/game test: -Drclient.testDaily=&lt;json reply&gt; answers without the network. */
+    public static CompletableFuture<Json.Daily> daily(String mcToken) {
+        String test = System.getProperty("rclient.testDaily");
+        if (test != null) return CompletableFuture.supplyAsync(() -> Json.parseDaily(test));
+        return call("daily", mcToken, null).thenApply(Json::parseDaily);
+    }
+
+    /** Claims today's login reward; the reply's claimed is the coins paid. */
+    public static CompletableFuture<Json.Daily> claimDaily(String mcToken) {
+        if (System.getProperty("rclient.testDaily") != null) return daily(mcToken);
+        return call("daily_claim", mcToken, null).thenApply(Json::parseDaily);
+    }
+
+    /** Pinned partner server addresses (public, the same list as the launcher's Home). */
+    public static CompletableFuture<List<String>> featuredServers() {
+        return call("featured", null, null).thenApply(Json::parseFeaturedServers);
+    }
+
     /** Posts a ready JSON body (with its "action") signed in as this player; used by the emote sharing. */
     public static CompletableFuture<String> post(String jsonBody, String mcToken) {
         JsonObject body = com.google.gson.JsonParser.parseString(jsonBody).getAsJsonObject();
