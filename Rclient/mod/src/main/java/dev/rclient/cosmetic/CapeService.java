@@ -110,7 +110,8 @@ public final class CapeService {
     static Map<UUID, String> parseCapes(String body) {
         Map<UUID, String> out = new HashMap<>();
         try {
-            JsonElement root = JsonParser.parseString(body);
+            // the instance parse works on every Gson (1.16.5 ships 2.8, which has no parseString)
+            @SuppressWarnings("deprecation") JsonElement root = new JsonParser().parse(body);
             if (!root.isJsonObject()) return out;
             JsonElement capes = root.getAsJsonObject().get("capes");
             if (capes == null || !capes.isJsonObject()) return out;

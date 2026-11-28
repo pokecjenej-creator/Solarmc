@@ -9,6 +9,6 @@ Solar branding (window title) and Solar capes, static and animated. One Minecraf
 - No Fabric API needed in the instance: Fabric API's `fabric-resource-loader-v0` (+ `fabric-api-base`) is nested so the
   cape textures load.
 - Shared plain-Java classes from `../mod` (`CapeCatalog`, `CapeService`) are copied in at build time (`sharedFiles`).
-- Built and checked in game so far: **1.20.1**.
+- Built and checked in game so far: **1.16.5** (textures, title screen), **1.20.1** (animated cape on the player).
 - Dev check: `gradlew runClient -Pmc=<mc>` runs the self-test: cape textures load, a creative world with a test cape,
   a screenshot from behind in `run/<mc>/screenshots/`, then the game closes.
