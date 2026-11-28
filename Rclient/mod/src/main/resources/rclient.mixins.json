@@ -13,7 +13,8 @@
     "TabListBadgeMixin",
     "NameTagBadgeMixin",
     "MinecraftAccountAccessor",
-    "LanguageMixin"
+    "LanguageMixin",
+    "oneconfig.KeybindGroupMixin"
   ],
   "injectors": {
     "defaultRequire": 1

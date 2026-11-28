@@ -102,6 +102,9 @@ public class RconfigGameTest implements FabricClientGameTest {
 
             clickInMenu(ctx, 425, 150, "rconfig-mod-settings");
             clickInMenu(ctx, 95, 375, "rconfig-hud-editor");
+            // Pages with OneConfig's own option texts: nothing may say "OneConfig" (only SolarConfig).
+            clickInMenu(ctx, 95, 219, "rconfig-preferences");
+            clickInMenu(ctx, 95, 156, "rconfig-keybinds");
         }
     }
 
