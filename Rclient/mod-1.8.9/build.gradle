@@ -42,6 +42,7 @@ def sharedFiles = [
 	'dev/rclient/oneconfig/Rconfig.java',
 	'dev/rclient/mixin/oneconfig/KeybindGroupMixin.java',
 	'dev/rclient/cosmetic/CapeCatalog.java',
+	'dev/rclient/cosmetic/CapeService.java',
 ]
 def sharedDir = layout.buildDirectory.dir('shared-src')
 tasks.register('syncShared', Sync) {
