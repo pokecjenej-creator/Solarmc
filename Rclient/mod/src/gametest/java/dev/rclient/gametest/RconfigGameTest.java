@@ -147,6 +147,15 @@ public class RconfigGameTest implements FabricClientGameTest {
         ctx.waitTicks(5);
     }
 
+    private static final String DAILY_FIXTURE = """
+            {"day":"2026-11-28","resetAt":"RESET","playMinutes":42,"coins":1340,
+             "login":{"streak":2,"claimedToday":false,"claimable":true,"needMinutes":0,"reward":20,
+                      "rewards":[10,15,20,25,30,35,50]},
+             "quests":[
+               {"id":"play_30","name":"Play 30 minutes","description":"","goal":30,"coins":25,"progress":30,"done":true},
+               {"id":"play_90","name":"Play 90 minutes","description":"","goal":90,"coins":40,"progress":42,"done":false},
+               {"id":"partner","name":"Join a partner server","description":"","goal":1,"coins":25,"progress":0,"done":false}]}""";
+
     /** News and Accounts opened from the Solar title screen (accounts come from the fake launcher dir). */
     private static void menuScreens(ClientGameTestContext ctx) {
         ctx.setScreen(() -> new dev.rclient.gui.solar.NewsScreen(new dev.rclient.gui.solar.SolarTitleScreen()));
@@ -157,6 +166,13 @@ public class RconfigGameTest implements FabricClientGameTest {
         ctx.waitFor(mc -> mc.screen instanceof dev.rclient.gui.solar.WardrobeScreen w && w.settled(), 20 * 20);
         ctx.waitTicks(10);
         ctx.takeScreenshot("wardrobe-title");
+        // Rewards with a fixed reply (no network): day 3 claimable, one quest done
+        System.setProperty("rclient.testDaily", DAILY_FIXTURE.replace("RESET",
+                java.time.LocalDate.now(java.time.ZoneOffset.UTC).plusDays(1) + "T00:00:00.000Z"));
+        ctx.setScreen(() -> new dev.rclient.gui.solar.RewardsScreen(new dev.rclient.gui.solar.SolarTitleScreen()));
+        ctx.waitFor(mc -> mc.screen instanceof dev.rclient.gui.solar.RewardsScreen r && r.settled(), 20 * 20);
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("rewards");
         ctx.setScreen(() -> new dev.rclient.gui.solar.AccountsScreen(new dev.rclient.gui.solar.SolarTitleScreen()));
         ctx.waitTicks(20);
         ctx.takeScreenshot("accounts");
@@ -180,6 +196,10 @@ public class RconfigGameTest implements FabricClientGameTest {
         ctx.takeScreenshot("wardrobe-world");
         ctx.setScreen(() -> null);
         ctx.waitTicks(5);
+        // quest toast as the daily watcher shows it
+        ctx.runOnClient(mc -> dev.rclient.compat.Toasts.show("Quest complete!", "Play 30 minutes  +25 coins"));
+        ctx.waitTicks(30);
+        ctx.takeScreenshot("rewards-toast");
     }
 
     /** Cosmetics Store 3D models on your own player (dev overrides -Drclient.testHat/testAura/testBoots). */
