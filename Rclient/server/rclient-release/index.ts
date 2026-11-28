@@ -10,9 +10,10 @@ const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false 
 const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
 const BUCKET = "rclient-updates";
 // latest.json, the Windows installers (SolarClient-* and old Rclient-* names), the Linux AppImages
-// and the cape textures (capes/<id>.png)
-const ALLOWED = /^(latest\.json|(SolarClient|Rclient)-Setup\.exe|(SolarClient|Rclient)-\d+\.\d+\.\d+-setup\.exe|SolarClient(-\d+\.\d+\.\d+)?-x86_64\.AppImage|capes\/[a-z_]{1,20}\.png|news\/update-\d+\.\d+\.\d+\.png)$/;
-const PLATFORMS = new Set(["windows-x86_64", "linux-x86_64"]);
+// the macOS builds (dmg for people, .app.tar.gz for the updater), the cape textures (capes/<id>.png) and
+// the Solar mod hot-fixes (mods/mods.json, signed with the updater key, + mods/rclient-<mc>-<sha256 prefix>.jar)
+const ALLOWED = /^(latest\.json|mods\/mods\.json|mods\/rclient-\d+(\.\d+){1,2}-[0-9a-f]{12}\.jar|SolarClient(-\d+\.\d+\.\d+)?-(aarch64|x86_64|universal)\.(dmg|app\.tar\.gz)|(SolarClient|Rclient)-Setup\.exe|(SolarClient|Rclient)-\d+\.\d+\.\d+-setup\.exe|SolarClient(-\d+\.\d+\.\d+)?-x86_64\.AppImage|capes\/[a-z_]{1,20}\.png|news\/update-\d+\.\d+\.\d+\.png)$/;
+const PLATFORMS = new Set(["windows-x86_64", "linux-x86_64", "darwin-aarch64", "darwin-x86_64"]);
 
 async function sha256(s: string) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
