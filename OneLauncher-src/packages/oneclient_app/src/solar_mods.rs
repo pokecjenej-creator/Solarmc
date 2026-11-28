@@ -130,11 +130,12 @@ fn cached_jar_in(dir: &Path, mc: &str, bundle_time: u64) -> Option<Vec<u8>> {
 }
 
 /// Brings the cache in line with a verified manifest: downloads what is new, deletes what is no longer wanted.
-async fn sync_cache(
-    dir: &Path,
-    want: &CacheState,
-    download: impl AsyncFn(&str) -> anyhow::Result<Vec<u8>>,
-) -> anyhow::Result<()> {
+async fn sync_cache<F, Fut>(dir: &Path, want: &CacheState, download: F) -> anyhow::Result<()>
+where
+    // owned url + owned future (no async closure borrowing): keeps the future Send for the UI task
+    F: Fn(String) -> Fut,
+    Fut: std::future::Future<Output = anyhow::Result<Vec<u8>>> + Send,
+{
     std::fs::create_dir_all(dir)?;
     let mut state = read_state(dir);
 
@@ -152,7 +153,7 @@ async fn sync_cache(
             continue;
         }
         let result = async {
-            let bytes = download(&entry.url).await?;
+            let bytes = download(entry.url.clone()).await?;
             anyhow::ensure!(bytes.len() as u64 == entry.size, "size mismatch");
             anyhow::ensure!(sha256_hex(&bytes) == entry.sha256, "checksum mismatch");
             anyhow::ensure!(bytes.starts_with(b"PK"), "not a jar");
@@ -216,9 +217,12 @@ pub async fn refresh_from(
         verify_manifest(&raw, pubkey, jar_prefix)?
     };
     let want = wanted(&manifest, bundle_time);
-    let download = async |jar_url: &str| -> anyhow::Result<Vec<u8>> {
-        let response = http.get(jar_url).timeout(JAR_TIMEOUT).send().await?.error_for_status()?;
-        Ok(response.bytes().await?.to_vec())
+    let download = |jar_url: String| {
+        let http = http.clone();
+        async move {
+            let response = http.get(jar_url).timeout(JAR_TIMEOUT).send().await?.error_for_status()?;
+            anyhow::Ok(response.bytes().await?.to_vec())
+        }
     };
     sync_cache(dir, &want, download).await
 }
@@ -279,7 +283,7 @@ mod tests {
         let mut want = CacheState::new();
         want.insert("1.21.11".into(), entry(&good, 200));
         let g = good.clone();
-        rt.block_on(sync_cache(&dir, &want, async |_: &str| Ok(g.clone()))).unwrap();
+        rt.block_on(sync_cache(&dir, &want, move |_| std::future::ready(anyhow::Ok(g.clone())))).unwrap();
         assert_eq!(cached_jar_in(&dir, "1.21.11", 100), Some(good.clone()));
         // ... but not by a launcher whose bundle is newer
         assert_eq!(cached_jar_in(&dir, "1.21.11", 300), None);
@@ -287,11 +291,11 @@ mod tests {
         // a corrupt download never replaces the verified jar
         let mut want2 = CacheState::new();
         want2.insert("1.21.11".into(), entry(b"PKnewer", 250));
-        rt.block_on(sync_cache(&dir, &want2, async |_: &str| Ok(b"PKevil!".to_vec()))).unwrap();
+        rt.block_on(sync_cache(&dir, &want2, |_| std::future::ready(anyhow::Ok(b"PKevil!".to_vec())))).unwrap();
         assert_eq!(cached_jar_in(&dir, "1.21.11", 100), Some(good.clone()));
 
         // dropped from the manifest -> back to the bundled jar
-        rt.block_on(sync_cache(&dir, &CacheState::new(), async |_: &str| unreachable!())).unwrap();
+        rt.block_on(sync_cache(&dir, &CacheState::new(), |_| async { unreachable!() })).unwrap();
         assert_eq!(cached_jar_in(&dir, "1.21.11", 100), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
