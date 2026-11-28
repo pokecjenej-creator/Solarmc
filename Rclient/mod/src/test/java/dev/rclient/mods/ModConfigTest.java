@@ -75,6 +75,20 @@ class ModConfigTest {
     }
 
     @Test
+    void firstRunWithPolyCrosshairDisablesSolarCrosshair() {
+        SolarMod cross = new SolarMod("crosshair", "Crosshair", Category.HUD, false, true) {};
+        FirstRun.apply(List.of(cross), true);
+        assertFalse(cross.enabled());
+    }
+
+    @Test
+    void firstRunWithoutPolyCrosshairKeepsSolarCrosshair() {
+        SolarMod cross = new SolarMod("crosshair", "Crosshair", Category.HUD, false, true) {};
+        FirstRun.apply(List.of(cross), false);
+        assertTrue(cross.enabled());
+    }
+
+    @Test
     void colorStoredAsHex() {
         TestMods.Coords m = new TestMods.Coords();
         m.color.set(0xFF00FF80);

@@ -27,6 +27,7 @@ public class RClient implements ClientModInitializer {
         CosmeticLayer.register(); // Cosmetics Store hats, auras and boots as 3D models on players
         dev.rclient.emote.EmoteKey.register(); // emote wheel (B)
         dev.rclient.clips.Clips.init(); // instant-replay clips (F8), off until turned on in Solar > Clips
+        dev.rclient.mods.SolarMods.init(); // built-in Solar mods (Coordinates, Crosshair, ...) and their HUD
         LOG.info("{} {} loaded (by {})", NAME, VERSION, OWNER);
     }
 
