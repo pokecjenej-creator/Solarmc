@@ -1,5 +1,14 @@
 # Solar Client changelog
 
+## 1.0.24 (2026-11-28)
+
+### New
+- Solar Client for Minecraft 1.8.9: SolarConfig instead of OneConfig, Solar branding and Solar capes, including animated ones.
+- New versions in the version list: Solar Client 1.9.4, 1.10.2, 1.11.2, 1.12.2, 1.16.5 and 1.20.1, with Solar branding and Solar capes.
+
+### Fixed
+- The Keybinds page in SolarConfig no longer says "OneConfig".
+
 ## 1.0.23 (2026-11-28)
 
 ### Fixed
