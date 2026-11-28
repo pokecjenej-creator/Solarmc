@@ -2,7 +2,7 @@
 
 The Solar mod for Minecraft versions that run on Ornithe (1.8 - 1.13). Despite the folder name it builds any of them:
 `gradlew dist -Pmc=1.12.2` (default 1.8.9). Each version has `versions/<mc>.properties` (Feather build) and
-`src/v<mc with _>/java` for the few classes that differ. Built and checked so far: **1.8.9, 1.12.2**. OneClient's 1.8.9 bundles run on **Ornithe** (Fabric Loader + Calamus gen2 intermediary +
+`src/v<mc with _>/java` for the few classes that differ. Built and checked in game so far: **1.8.9, 1.9.4, 1.10.2, 1.11.2, 1.12.2**. OneClient's 1.8.9 bundles run on **Ornithe** (Fabric Loader + Calamus gen2 intermediary +
 Feather mappings + OSL), so this is a separate Gradle project from `../mod` (Stonecutter, 1.21.1 – 26.3).
 
 - Build: `gradlew dist -Pmc=<mc>` (JDK 25) → `../dist/builds/rclient-<mc>.jar`. `release.ps1` does this and bundles the jar
