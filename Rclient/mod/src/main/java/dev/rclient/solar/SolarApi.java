@@ -72,7 +72,7 @@ public final class SolarApi {
 
     /** Pinned partner server addresses (public, the same list as the launcher's Home). */
     public static CompletableFuture<List<String>> featuredServers() {
-        return call("featured", null, null).thenApply(Json::parseFeaturedServers);
+        return call("featured", null, null).thenApply(Json::parsePartnerAddresses);
     }
 
     /** A friends/party action (friends_sync, friend_add, party_invite, ...); every one returns the full friends state. */

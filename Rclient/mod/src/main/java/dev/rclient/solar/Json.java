@@ -108,8 +108,8 @@ public final class Json {
         return new Daily(str(o, "day"), str(o, "resetAt"), num(o, "playMinutes"), coins, login, quests, num(o, "claimed"));
     }
 
-    /** Addresses of the pinned partner servers from the public "featured" reply. */
-    public static List<String> parseFeaturedServers(String body) {
+    /** Addresses of the pinned partner servers from the public "featured" reply (daily "join a partner server" quest). */
+    public static List<String> parsePartnerAddresses(String body) {
         List<String> out = new ArrayList<>();
         for (JsonElement e : array(JsonParser.parseString(body).getAsJsonObject(), "featured")) {
             JsonObject o = e.getAsJsonObject();

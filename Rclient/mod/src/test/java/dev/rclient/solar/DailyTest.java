@@ -58,7 +58,7 @@ class DailyTest {
                   {"id":1,"kind":"server","title":"A","value":"play.a.net:25565","pinned":true},
                   {"id":2,"kind":"modpack","title":"FO","value":"fabulously-optimized","pinned":true},
                   {"id":3,"kind":"server","title":"B","value":"b.org","pinned":false}]}""";
-        assertEquals(List.of("play.a.net:25565"), Json.parseFeaturedServers(body));
+        assertEquals(List.of("play.a.net:25565"), Json.parsePartnerAddresses(body));
     }
 
     // ---- toasts ----
