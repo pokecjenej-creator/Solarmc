@@ -20,9 +20,12 @@ public abstract class FrameEndMixin {
     /*@Inject(method = "renderFrame", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/GpuSurface;blitFromTexture(Lcom/mojang/blaze3d/systems/CommandEncoder;Lcom/mojang/blaze3d/textures/GpuTextureView;)V"))
     *///?} elif >=26.1 {
     /*@Inject(method = "renderFrame", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/pipeline/RenderTarget;blitToScreen()V"))
-    *///?} else {
-    @Inject(method = "runTick", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/platform/Window;updateDisplay"))
-    //?}
+    *///?} elif >=1.21.3 {
+    // full descriptor: Loom only remaps INVOKE targets that have one (without it the obfuscated game can't find it)
+    @Inject(method = "runTick", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/platform/Window;updateDisplay(Lcom/mojang/blaze3d/TracyFrameCapture;)V"))
+    //?} else {
+    /*@Inject(method = "runTick", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/platform/Window;updateDisplay()V"))
+    *///?}
     private void rclient$clipFrame(boolean renderLevel, CallbackInfo ci) {
         if (Clips.active()) ClipsHook.frameEnd((Minecraft) (Object) this);
     }
