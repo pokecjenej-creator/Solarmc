@@ -1,5 +1,18 @@
 # Solar Client changelog
 
+## 1.0.26 (2026-11-29)
+
+### New
+- Right Shift from raw key press, layout fixes, Solar Mods game test.
+- Fetch an LGPL ffmpeg for Solar Clips on first Solar launch.
+- Solar Client instance made from the Solar Client Better modpack (26.2).
+- Lunar-style Solar Mods menu, mod options, HUD editor, Right Shift.
+- HUD hook, Coordinates, Crosshair and HUD mods.
+- Solar mod model, HUD positions and config.
+
+### Improved
+- Finish recorder FPS work, drop dev bench knobs.
+
 ## Unreleased
 
 ### New
