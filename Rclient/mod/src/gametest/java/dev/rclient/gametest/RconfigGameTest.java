@@ -30,6 +30,9 @@ public class RconfigGameTest implements FabricClientGameTest {
     }
 
     private void runChecks(ClientGameTestContext ctx) {
+        // an earlier suite may have ended on the vanilla title screen (failed = true); bring the Solar menu back
+        dev.rclient.gui.solar.SolarTitleScreen.failed = false;
+        ctx.setScreen(net.minecraft.client.gui.screens.TitleScreen::new);
         ctx.waitForScreen(dev.rclient.gui.solar.SolarTitleScreen.class);
         // geometry of every cosmetic for the store icons (Rclient/cosmetics/render-icons.py)
         String dump = System.getProperty("rclient.cosmeticDump");
