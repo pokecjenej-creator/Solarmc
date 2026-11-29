@@ -71,7 +71,6 @@ final class GlGrabber implements FrameGrabber {
         for (int i = 0; i < 3; i++) if (state[i] == FREE) { slot = i; break; }
         if (slot < 0) return;
         int srcTex = GpuApi.colorTextureId(source);
-        long t0 = System.nanoTime();
         GpuApi.disableScissor(); // left on by the last GUI pass; it would clip the blit
         GpuApi.bindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFbo);
         if (srcTex != attachedSource) {
@@ -80,8 +79,6 @@ final class GlGrabber implements FrameGrabber {
         }
         GpuApi.bindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFbo);
         GL30.glBlitFramebuffer(0, 0, source.width, source.height, 0, 0, width, height, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR);
-        Clips.profile[0] += System.nanoTime() - t0;
-        t0 = System.nanoTime();
         GpuApi.bindFramebuffer(GL30.GL_READ_FRAMEBUFFER, drawFbo);
         // Minecraft leaves PACK_ROW_LENGTH at its last readback's width (it sets all of these before each of its own)
         GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
@@ -96,7 +93,6 @@ final class GlGrabber implements FrameGrabber {
         GpuApi.bindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, 0);
         state[slot] = COPYING;
         order[slot] = frame;
-        Clips.profile[1] += System.nanoTime() - t0;
     }
 
     @Override
@@ -115,11 +111,9 @@ final class GlGrabber implements FrameGrabber {
         if (r != GL32.GL_ALREADY_SIGNALED && r != GL32.GL_CONDITION_SATISFIED) return;
         GL32.glDeleteSync(fence[slot]);
         fence[slot] = 0;
-        long m0 = System.nanoTime();
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, pbo[slot]);
         ByteBuffer data = GL30.glMapBufferRange(GL21.GL_PIXEL_PACK_BUFFER, 0, bytes, GL30.GL_MAP_READ_BIT);
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
-        Clips.profile[2] += System.nanoTime() - m0;
         if (data == null) {
             state[slot] = FREE;
             return;

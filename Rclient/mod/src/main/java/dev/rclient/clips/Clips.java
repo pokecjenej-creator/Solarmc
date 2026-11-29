@@ -179,7 +179,7 @@ public final class Clips {
                 stop();
                 start(w, h, want);
             }
-            if (grabber != null && benchMode != 2 && clock.due(System.nanoTime())) {
+            if (grabber != null && clock.due(System.nanoTime())) {
                 long g0 = System.nanoTime();
                 grabber.grab(target);
                 grabNanos += System.nanoTime() - g0;
@@ -197,25 +197,6 @@ public final class Clips {
     }
 
     private static long hookNanos, hookCalls, grabNanos, grabCalls;
-    /** Dev game test only: 0 normal, 1 capture but drop frames, 2 encode a fixed frame without capturing,
-     * 3 copy on the render thread and unmap at once. */
-    public static volatile int benchMode;
-
-    /** Dev game test only: use this encoder from now on (restarts the recorder). */
-    public static void forceEncoder(String e) {
-        encoder = e;
-        status = describeReady();
-    }
-    /** Dev profiling (nanos): blit, copy submit, map. */
-    static final long[] profile = new long[3];
-
-    /** {blit, copy, map} nanos since the last call (dev game test). */
-    public static long[] takeProfile() {
-        long[] r = profile.clone();
-        java.util.Arrays.fill(profile, 0);
-        return r;
-    }
-
     /** Render-thread time in the clip hook since the last call: {frames, nanos, captures, capture nanos} (dev game test). */
     public static long[] takeHookStats() {
         long[] r = {hookCalls, hookNanos, grabCalls, grabNanos};
@@ -236,19 +217,7 @@ public final class Clips {
             List<String> cmd = Ffmpeg.recordArgs(ffmpeg.get(), encoder, w, h, settings.fps(), settings.bitrateMbps(),
                     false, bufferDir(), wrap); // EncoderSession flips the rows
             session = new EncoderSession(cmd, w, h, settings.fps(), clipsDir().resolve("ffmpeg.log"), msg -> failure = msg);
-            EncoderSession enc = session;
-            FrameGrabber.Sink sink = benchMode == 1 ? (frame, release) -> false : enc::offer;
-            if (benchMode == 3) {
-                byte[] copy = new byte[w * h * 4];
-                java.nio.ByteBuffer heap = java.nio.ByteBuffer.wrap(copy);
-                sink = (frame, release) -> {
-                    frame.get(frame.position(), copy, 0, copy.length);
-                    release.run();
-                    return enc.offer(heap, () -> {});
-                };
-            }
-            grabber = FrameGrabber.create(w, h, sink);
-            if (benchMode == 2) enc.offer(java.nio.ByteBuffer.allocateDirect(w * h * 4), () -> {});
+            grabber = FrameGrabber.create(w, h, session::offer);
             clock = new FrameClock(settings.fps());
             sessionKey = key;
             status = describeReady();
