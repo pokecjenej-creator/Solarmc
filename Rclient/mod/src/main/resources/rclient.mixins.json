@@ -23,7 +23,8 @@
     "JoinMultiplayerScreenMixin",
     "CrosshairMixin",
     "MouseClickMixin",
-    "ScreenSwapMixin"
+    "ScreenSwapMixin",
+    "KeyPressMixin"
   ],
   "injectors": {
     "defaultRequire": 1

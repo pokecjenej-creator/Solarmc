@@ -11,6 +11,8 @@ import java.util.List;
 public final class Memory extends TextHudMod {
     public Memory() { super("memory", "Memory Usage", false); }
 
+    @Override public String glyph() { return "MB"; }
+
     @Override public String description() { return "Memory the game is using."; }
 
     @Override public HudPosition defaultPosition() { return new HudPosition(HudPosition.Anchor.TOP_RIGHT, 4, 46, 1f); }

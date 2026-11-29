@@ -61,7 +61,7 @@ public class SolarModsScreen extends Screen {
         // top bar: tabs, Edit HUD Layout, close
         String[] names = {"Mods", "Settings", "Cosmetics"};
         Icon[] icons = {Icon.MODS, Icon.OPTIONS, Icon.WARDROBE};
-        int tx = x + 64;
+        int tx = x + 9 + font.width("SOLAR MODS") + 10;
         for (int i = 0; i < 3; i++) {
             int t = i;
             int tw = font.width(names[i]) + Icon.SIZE + 14;
@@ -257,7 +257,6 @@ public class SolarModsScreen extends Screen {
         int ry = y + TOP + 14;
         ctx.drawString(font, "HUD scale", x + 12, ry + 4, Theme.TEXT, false);
         ctx.drawString(font, "Size of every Solar HUD widget", x + 12, ry + 14 - 1, Theme.TEXT_DIM, false);
-        Minecraft mc = Minecraft.getInstance();
         String key = dev.rclient.mods.MenuKey.boundName();
         ctx.drawString(font, "Menu key: " + key, x + 12, ry + 28, Theme.TEXT, false);
         ctx.drawString(font, "Reset", x + 12, ry + 52, Theme.TEXT, false);

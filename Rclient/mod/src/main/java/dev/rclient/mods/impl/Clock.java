@@ -17,6 +17,8 @@ public final class Clock extends TextHudMod {
 
     public Clock() { super("clock", "Clock", false); }
 
+    @Override public String glyph() { return "12:00"; }
+
     @Override public String description() { return "Real-world time from your computer."; }
 
     @Override public HudPosition defaultPosition() { return new HudPosition(HudPosition.Anchor.TOP_RIGHT, 4, 32, 1f); }

@@ -207,8 +207,9 @@ public class HudEditorScreen extends Screen {
         }
         String hint = shown().isEmpty() ? "Turn on a HUD mod in the Mods tab to place it here."
                 : "Drag to move  •  drag the corner or scroll to resize  •  right-click for options";
-        ctx.fill(width / 2 - font.width(hint) / 2 - 6, 4, width / 2 + font.width(hint) / 2 + 6, 18, 0xAA000000);
-        ctx.drawString(font, hint, (width - font.width(hint)) / 2, 7, Theme.TEXT, false);
+        int hy = height - 46;
+        ctx.fill(width / 2 - font.width(hint) / 2 - 6, hy - 3, width / 2 + font.width(hint) / 2 + 6, hy + 11, 0xAA000000);
+        ctx.drawString(font, hint, (width - font.width(hint)) / 2, hy, Theme.TEXT, false);
     }
 
     private static void dashed(GuiGraphics ctx, int x, int y, int w, int h, int color) {

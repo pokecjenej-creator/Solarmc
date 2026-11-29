@@ -1,7 +1,6 @@
 package dev.rclient.mods;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import dev.rclient.compat.Gfx;
 import dev.rclient.gui.solar.SolarModsScreen;
 import dev.rclient.oneconfig.Rconfig;
 import net.minecraft.client.KeyMapping;
@@ -10,13 +9,18 @@ import net.minecraft.client.gui.screens.Screen;
 
 /**
  * The Solar menu key (Right Shift by default, changeable in Controls). OneConfig also opens its menu on Right Shift;
- * when that happens while our key is held, its screen is swapped for the Solar Mods menu. SolarConfig itself opens
+ * when that happens right after our key was pressed, its screen is swapped for the Solar Mods menu. SolarConfig itself opens
  * from the menu's "More mods (SolarConfig)" button.
  */
 public final class MenuKey {
     private static final String ONECONFIG_UI = "org.polyfrost.oneconfig.api.ui.v1.OneConfigUI";
     private static KeyMapping key;
-    private static boolean wasDown, oneConfigShown;
+    private static boolean oneConfigShown;
+    /** When the menu key was last pressed (raw key event, also seen while a screen is open). */
+    private static long lastPress;
+    private static boolean openRequested, closeRequested;
+    /** The last press closed the menu: a OneConfig screen from that same press is dropped, not swapped. */
+    private static boolean pressClosed;
     private static java.lang.reflect.Method isOneConfigScreen;
     private static boolean lookedUp;
 
@@ -47,33 +51,40 @@ public final class MenuKey {
         return key == null ? "Right Shift" : key.getTranslatedKeyMessage().getString();
     }
 
-    /** Opens the menu on the key in game; the same key closes it again (unless typing in its search box). */
+    /** Opens the menu on the key in game; also catches a OneConfig screen that slipped past {@link #swap}. */
     public static void tick(Minecraft mc) {
         if (key == null) return;
-        boolean opened = false;
-        while (key.consumeClick()) {
-            if (mc.screen == null) {
-                mc.setScreen(new SolarModsScreen(null));
-                opened = true;
-            }
+        // Opened from the raw press: other mods may also bind this key, and before 1.21.9 a key clicks only one binding.
+        while (key.consumeClick()) { } // the raw press (onKeyPressed) decides
+        boolean open = openRequested, close = closeRequested;
+        openRequested = closeRequested = false;
+        if (open && mc.screen == null) mc.setScreen(new SolarModsScreen(null));
+        else if (close && mc.screen instanceof SolarModsScreen s && !s.typing()) s.onClose();
+        if (mc.screen != null && !SolarModsScreen.allowOneConfig && recentPress(1000) && Rconfig.present() && isOneConfig(mc.screen)) {
+            mc.setScreen(pressClosed ? null : new SolarModsScreen(null));
         }
-        int k = boundKey();
-        boolean down = k > 0 && Gfx.keyDown(k);
-        if (down && !wasDown && !opened && mc.screen instanceof SolarModsScreen s && !s.typing()) s.onClose();
-        wasDown = down;
+    }
+
+    private static boolean recentPress(long ms) {
+        return System.currentTimeMillis() - lastPress < ms;
+    }
+
+    /** Raw key press (KeyPressMixin): the menu key closes the Solar Mods menu unless its search box has focus. */
+    public static void onKeyPressed(int k) {
+        if (key == null || k != boundKey()) return;
+        lastPress = System.currentTimeMillis();
+        Minecraft mc = Minecraft.getInstance();
+        pressClosed = false;
+        if (mc.screen == null) openRequested = true;
+        else if (mc.screen instanceof SolarModsScreen s && !s.typing()) closeRequested = pressClosed = true;
     }
 
     /**
      * Called before every setScreen: returns true to cancel it. A OneConfig screen opened by OneConfig's own Right
-     * Shift handler becomes the Solar Mods menu; one opened from "More mods" goes through.
+     * Shift handler becomes the Solar Mods menu; one opened from "More mods" or any other way goes through.
      */
     public static boolean swap(Minecraft mc, Screen next) {
-        if (next == null || !Rconfig.present()) {
-            if (oneConfigShown) SolarModsScreen.allowOneConfig = oneConfigShown = false;
-            return false;
-        }
-        boolean oneConfig = isOneConfig(next);
-        if (!oneConfig) {
+        if (next == null || !Rconfig.present() || !isOneConfig(next)) {
             if (oneConfigShown) SolarModsScreen.allowOneConfig = oneConfigShown = false;
             return false;
         }
@@ -81,9 +92,8 @@ public final class MenuKey {
             oneConfigShown = true;
             return false;
         }
-        int k = key == null ? 0 : boundKey();
-        if (k <= 0 || !Gfx.keyDown(k)) return false; // opened some other way (mod list, command): leave it
-        if (!(mc.screen instanceof SolarModsScreen)) mc.setScreen(new SolarModsScreen(mc.screen));
+        if (!recentPress(300)) return false; // opened some other way (mod list, command): leave it
+        if (!pressClosed && !(mc.screen instanceof SolarModsScreen)) mc.setScreen(new SolarModsScreen(mc.screen));
         return true;
     }
 

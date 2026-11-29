@@ -80,17 +80,6 @@ public final class Gfx {
         //?}
     }
 
-    /** Is this GLFW key held right now (works while a screen is open). */
-    public static boolean keyDown(int key) {
-        //? if >=26.3 {
-        /*return com.mojang.blaze3d.platform.InputConstants.isKeyDown(key);
-        *///?} elif >=1.21.9 {
-        /*return com.mojang.blaze3d.platform.InputConstants.isKeyDown(net.minecraft.client.Minecraft.getInstance().getWindow(), key);
-        *///?} else {
-        return com.mojang.blaze3d.platform.InputConstants.isKeyDown(net.minecraft.client.Minecraft.getInstance().getWindow().getWindow(), key);
-        //?}
-    }
-
     public static ResourceLocation id(String ns, String path) {
         return ResourceLocation.fromNamespaceAndPath(ns, path);
     }

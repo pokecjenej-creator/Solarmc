@@ -15,9 +15,11 @@ public final class Cps extends TextHudMod {
 
     public Cps() { super("cps", "CPS", Category.PVP, false); }
 
+    @Override public String glyph() { return "CPS"; }
+
     @Override public String description() { return "Your clicks per second."; }
 
-    @Override public HudPosition defaultPosition() { return new HudPosition(HudPosition.Anchor.TOP_LEFT, 4, 40, 1f); }
+    @Override public HudPosition defaultPosition() { return new HudPosition(HudPosition.Anchor.TOP, 0, 18, 1f); }
 
     @Override
     protected List<String> lines(Minecraft mc, boolean preview) {

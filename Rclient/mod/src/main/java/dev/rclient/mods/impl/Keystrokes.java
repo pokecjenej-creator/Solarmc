@@ -26,7 +26,7 @@ public final class Keystrokes extends HudMod {
 
     @Override public String glyph() { return "WASD"; }
 
-    @Override public HudPosition defaultPosition() { return new HudPosition(HudPosition.Anchor.BOTTOM_LEFT, 4, 4, 1f); }
+    @Override public HudPosition defaultPosition() { return new HudPosition(HudPosition.Anchor.BOTTOM_RIGHT, 4, 4, 1f); }
 
     @Override public int width() { return W; }
 

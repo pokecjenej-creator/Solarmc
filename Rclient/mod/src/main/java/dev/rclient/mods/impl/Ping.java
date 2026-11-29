@@ -11,6 +11,8 @@ import java.util.List;
 public final class Ping extends TextHudMod {
     public Ping() { super("ping", "Ping", false); }
 
+    @Override public String glyph() { return "MS"; }
+
     @Override public String description() { return "Your ping to the server (from the tab list)."; }
 
     @Override public HudPosition defaultPosition() { return new HudPosition(HudPosition.Anchor.TOP_RIGHT, 4, 18, 1f); }

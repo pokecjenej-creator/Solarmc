@@ -27,9 +27,11 @@ public final class ArmorStatus extends HudMod {
 
     public ArmorStatus() { super("armorstatus", "Armor Status", Category.PVP, false, false); }
 
+    @Override public String glyph() { return "ARM"; }
+
     @Override public String description() { return "Your armor and held item with durability."; }
 
-    @Override public HudPosition defaultPosition() { return new HudPosition(HudPosition.Anchor.RIGHT, 4, 0, 1f); }
+    @Override public HudPosition defaultPosition() { return new HudPosition(HudPosition.Anchor.RIGHT, 4, -16, 1f); }
 
     private List<ItemStack> items(boolean preview) {
         Minecraft mc = Minecraft.getInstance();
