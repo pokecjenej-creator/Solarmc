@@ -1,5 +1,12 @@
 # Solar Client changelog
 
+## Unreleased
+
+### New
+- Right Shift opens the new Solar Mods menu: search, categories, mod cards with Enabled/Disabled and options. SolarConfig is still there under "More mods".
+- Built-in mods: Coordinates, custom Crosshair, FPS, CPS, Ping, Clock, Direction, Memory, Keystrokes, Armor Status, Potion Effects.
+- Edit HUD Layout: drag and resize Solar widgets.
+
 ## 1.0.25 (2026-11-28)
 
 ### New

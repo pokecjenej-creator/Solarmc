@@ -20,7 +20,11 @@
     "OnlineServerEntryMixin",
     "OnlineServerEntryInvoker",
     "JoinMultiplayerScreenAccessor",
-    "JoinMultiplayerScreenMixin"
+    "JoinMultiplayerScreenMixin",
+    "CrosshairMixin",
+    "MouseClickMixin",
+    "ScreenSwapMixin",
+    "KeyPressMixin"
   ],
   "injectors": {
     "defaultRequire": 1

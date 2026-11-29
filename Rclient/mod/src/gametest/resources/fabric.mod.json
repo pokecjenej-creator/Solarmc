@@ -6,6 +6,7 @@
   "environment": "client",
   "entrypoints": {
     "fabric-client-gametest": [
+      "dev.rclient.gametest.SolarModsGameTest",
       "dev.rclient.gametest.RconfigGameTest",
       "dev.rclient.gametest.FeaturedServersGameTest",
       "dev.rclient.gametest.ClipsGameTest"

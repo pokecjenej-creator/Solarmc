@@ -73,7 +73,7 @@ public class RconfigGameTest implements FabricClientGameTest {
             List<String> pages = ctx.computeOnClient(mc -> pageIds());
             RClient.LOG.info("[gametest] OneConfig pages: {}", String.join(", ", pages));
 
-            // Right Shift should open OneConfig (its own default key; Rclient registers no Right Shift binding).
+            // Right Shift opens the Solar Mods menu (OneConfig's own Right Shift screen is swapped for it).
             ctx.getInput().holdKey(InputConstants.KEY_RSHIFT);
             ctx.waitTicks(3);
             ctx.getInput().releaseKey(InputConstants.KEY_RSHIFT);
