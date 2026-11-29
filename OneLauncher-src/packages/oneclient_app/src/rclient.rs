@@ -1,8 +1,8 @@
 //! Rclient: the three launch modes on top of OneClient's instance ("cluster") system.
 //!
-//! * **Rclient** – Fabric 1.21.11 with OneClient's performance bundles (Sodium, Lithium,
-//!   FerriteCore, EntityCulling, ImmediatelyFast, ModernFix, C2ME, Iris, ...) plus the Rclient
-//!   branding/HUD/capes mod. Bundles are installed and updated by OneClient's own bundle system.
+//! * **Solar Client** – Fabric 26.2 made from Solar Client's own modpack (`rclient/solar-pack.mrpack`:
+//!   Sodium, Lithium, FerriteCore, EntityCulling, ImmediatelyFast, Iris, HUD and QoL mods with their settings)
+//!   plus the Solar mod. The pack's mods download from Modrinth when the instance is made.
 //! * **Fabric (clean)** – latest release on Fabric with an empty mods folder.
 //! * **Vanilla (clean)** – latest release, no loader, no mods.
 //!
@@ -18,9 +18,11 @@ use oneclient_core::LauncherState;
 use oneclient_core::clusters::{Cluster, ClusterKind};
 use oneclient_core::GameVersionKind;
 
-/// OneClient ships bundles for 1.21.1, 1.21.10, 1.21.11 and 26.x; 1.21.11 is the newest 1.21.
-pub const RCLIENT_MC: &str = "1.21.11";
-pub const RCLIENT_LOADER: &str = "0.20.1";
+/// Minecraft version of the Solar Client modpack (must match `SOLAR_PACK`).
+pub const RCLIENT_MC: &str = "26.2";
+
+/// Solar Client's modpack (OneClient share export, ~350 KB; the mods themselves download from Modrinth).
+const SOLAR_PACK: &[u8] = include_bytes!("../rclient/solar-pack.mrpack");
 
 /// Modrinth project id of Polyfrost's Poly+ mod (left out of Rclient's bundles).
 const POLYPLUS_PROJECT: &str = "Iw9mZi4a";
@@ -114,8 +116,8 @@ pub fn is_solar_version_instance(cluster: &Cluster) -> bool {
     oneclient_own || cluster.tags.iter().any(|t| *t == extra_tag(&cluster.mc_version))
 }
 
-/// Home's version list leaves out OneClient instances without the Solar mod, and OneClient's 1.21.11 instance
-/// (the Solar Client mode instance already is 1.21.11).
+/// Home's version list leaves out OneClient instances without the Solar mod, and OneClient's own instance of the
+/// Solar pack's version (the Solar Client mode instance already is that version).
 pub fn shown_on_home(cluster: &Cluster) -> bool {
     if cluster.kind != ClusterKind::OneClient || cluster.user_created {
         return true;
@@ -151,9 +153,9 @@ impl Mode {
 
     fn tag(self) -> &'static str {
         match self {
-            // versioned, so moving Rclient to a new MC version creates a fresh instance.
-            // OneClient limits tags to 20 characters.
-            Mode::Rclient => "rc:rclient@1.21.11",
+            // versioned, so moving Solar Client to a new pack/MC version creates a fresh instance.
+            // OneClient limits tags to 20 characters. (Before the Solar pack: "rc:rclient@1.21.11".)
+            Mode::Rclient => "rc:pack@26.2",
             Mode::Fabric => "rclient:mode:fabric",
             Mode::Vanilla => "rclient:mode:vanilla",
         }
@@ -205,9 +207,16 @@ pub async fn ensure_modes(state: &Arc<LauncherState>) -> anyhow::Result<()> {
                 }
             }
             Some(cluster) => cluster,
+            None if mode == Mode::Rclient => match create_pack_instance(state).await {
+                Ok(cluster) => cluster,
+                Err(err) => {
+                    tracing::error!("setting up the Solar Client modpack failed: {err:#}");
+                    continue;
+                }
+            },
             None => {
                 let (version, loader, kind) = match mode {
-                    Mode::Rclient => (RCLIENT_MC.to_string(), GameLoader::Fabric, ClusterKind::Modded),
+                    Mode::Rclient => unreachable!("made from the Solar pack above"),
                     Mode::Fabric => match &latest {
                         Some(v) => (v.clone(), GameLoader::Fabric, ClusterKind::Modded),
                         None => continue,
@@ -217,15 +226,10 @@ pub async fn ensure_modes(state: &Arc<LauncherState>) -> anyhow::Result<()> {
                         None => continue,
                     },
                 };
-                let mut options = CreateClusterOptions::new(mode.name(), version, loader)
+                let options = CreateClusterOptions::new(mode.name(), version, loader)
                     .kind(kind)
                     .user_created(true)
                     .tags(vec![mode.tag().to_string()]);
-                if mode == Mode::Rclient {
-                    options = options
-                        .loader_version(RCLIENT_LOADER)
-                        .description("Solar Client by LilReaper6 – FPS boost (OneClient performance bundles), HUD and capes");
-                }
                 let global = state.settings.read().global_game_settings.clone();
                 let cluster = state.clusters.create(&global, options).await?;
                 tracing::info!(cluster_id = cluster.id, mode = mode.name(), "created Rclient mode instance");
@@ -234,9 +238,6 @@ pub async fn ensure_modes(state: &Arc<LauncherState>) -> anyhow::Result<()> {
         };
 
         if mode == Mode::Rclient {
-            if let Err(err) = enable_bundles(state, &cluster).await {
-                tracing::error!("setting up the Rclient performance bundles failed: {err:#}");
-            }
             if let Err(err) = install_rclient_mod(state, &cluster).await {
                 tracing::error!("installing the Rclient mod failed: {err:#}");
             }
@@ -279,41 +280,43 @@ pub async fn ensure_modes(state: &Arc<LauncherState>) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Turns on OneClient's bundles for the Rclient instance (once) and installs them, exactly like
-/// OneClient does for its own instances: same curated mod list, same pinned versions, and
-/// OneClient keeps them updated before each launch.
-async fn enable_bundles(state: &Arc<LauncherState>, cluster: &Cluster) -> anyhow::Result<()> {
-    let ctx = state.services.content();
-    if !cluster.uses_bundles() {
-        state.clusters.set_takes_bundles(cluster.id).await?;
-    } else if cluster.dir()?.join(".rclient-bundles").exists() {
-        return Ok(());
-    }
-    leave_out_polyplus(state, cluster).await;
+/// Makes the Solar Client instance from Solar Client's own modpack (mods, their settings and options.txt), with the
+/// launcher's normal modpack import, then marks it as the Solar Client mode instance.
+async fn create_pack_instance(state: &Arc<LauncherState>) -> anyhow::Result<Cluster> {
+    use oneclient_core::clusters::{ModpackSource, create_modpack_instance, install_modpack_instance, prepare_modpack};
 
-    let session = oneclient_events::GroupedProgressSession::start(
-        &state.services.events,
-        "Setting up Solar Client performance mods",
-    );
-    let result = oneclient_content::bundles::install_cluster_bundles(
-        cluster.id,
-        state.bundles.as_ref(),
-        Some(&session),
-        &ctx,
-        None,
-    )
-    .await;
-    if let Err(err) =
-        oneclient_core::apply_bundle_java_override(state, cluster.id, true, true, Some(&session)).await
-    {
-        tracing::warn!("rclient java override: {err:#}");
+    let path = std::env::temp_dir().join("solar-client-pack.mrpack");
+    std::fs::write(&path, SOLAR_PACK)?;
+    let session = oneclient_events::GroupedProgressSession::start(&state.services.events, "Setting up Solar Client");
+    let result = async {
+        let prepared = prepare_modpack(state, &ModpackSource::File(path.clone()), Some(&session)).await?;
+        let cluster = create_modpack_instance(state, &prepared).await?;
+        install_modpack_instance(state, cluster.id, &prepared, Some(&session)).await?;
+        let update = oneclient_cluster::ClusterUpdate {
+            tags: Some(vec![Mode::Rclient.tag().to_string()]),
+            description: oneclient_common::patch::Patch::Set(
+                "Solar Client by LilReaper6 – optimized modpack, HUD, SolarConfig and capes".to_string(),
+            ),
+            ..Default::default()
+        };
+        let cluster = state.clusters.update(cluster.id, update).await?;
+        // the pack's own name stays if "Solar Client" is still taken by the old 1.21.11 instance
+        let named = oneclient_cluster::ClusterUpdate { name: Some(Mode::Rclient.name().to_string()), ..Default::default() };
+        let cluster = match state.clusters.update(cluster.id, named).await {
+            Ok(renamed) => renamed,
+            Err(err) => {
+                tracing::debug!("kept the pack's instance name: {err:#}");
+                state.clusters.get(cluster.id).await?
+            }
+        };
+        anyhow::Ok(cluster)
     }
+    .await;
     session.finish();
-    result?;
-    std::fs::create_dir_all(cluster.dir()?)?;
-    std::fs::write(cluster.dir()?.join(".rclient-bundles"), "ok")?;
-    tracing::info!(cluster_id = cluster.id, "installed OneClient performance bundles for Rclient");
-    Ok(())
+    let _ = std::fs::remove_file(&path);
+    let cluster = result?;
+    tracing::info!(cluster_id = cluster.id, "created the Solar Client instance from the Solar pack");
+    Ok(cluster)
 }
 
 /// Leaves Polyfrost's Poly+ mod out of every bundle of the instance: Solar Client turns Poly+ off.
@@ -569,7 +572,7 @@ mod tests {
 
     #[test]
     fn home_hides_plain_oneclient_instances() {
-        // 1.18.2 has no Solar mod yet, and 1.21.11 is already the Solar Client mode instance
+        // 1.18.2 has no Solar mod yet, and RCLIENT_MC is already the Solar Client mode instance
         assert!(!shown_on_home(&cluster("1.18.2", ClusterKind::OneClient, false)));
         assert!(shown_on_home(&cluster("1.8.9", ClusterKind::OneClient, false)));
         assert!(!shown_on_home(&cluster(RCLIENT_MC, ClusterKind::OneClient, false)));
