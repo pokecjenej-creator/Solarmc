@@ -88,7 +88,7 @@ public class ClipsGameTest implements FabricClientGameTest {
         }
     }
 
-    private static final int ROUNDS = 4, ROUND_TICKS = 300;
+    private static final int ROUNDS = 3, ROUND_TICKS = 200;
 
     private void warmUp(ClientGameTestContext ctx, int ticks) {
         for (int i = 0; i < ticks / 20; i++) {
@@ -103,10 +103,10 @@ public class ClipsGameTest implements FabricClientGameTest {
         for (int r = 0; r < ROUNDS; r++) {
             ctx.runOnClient(mc -> Clips.setEnabled(false));
             ctx.waitTicks(20);
-            if (r == 0) ctx.runOnClient(mc -> Clips.takeProfile());
             off += sample(ctx)[0];
             ctx.runOnClient(mc -> {
-                Clips.settings().quality = quality;
+                Clips.settings().quality = quality.split(" ")[0];
+                Clips.settingsChanged();
                 Clips.setEnabled(true);
             });
             ctx.waitFor(mc -> Clips.recording(), 20 * 60);
@@ -116,9 +116,6 @@ public class ClipsGameTest implements FabricClientGameTest {
             hook += s[1];
             grab += s[2];
         }
-        long[] prof = ctx.computeOnClient(mc -> Clips.takeProfile());
-        line(String.format("%-8s profile per round: blit %.1f ms, copy %.1f ms, map %.1f ms", quality,
-                prof[0] / 1e6 / ROUNDS, prof[1] / 1e6 / ROUNDS, prof[2] / 1e6 / ROUNDS));
         off /= ROUNDS;
         on /= ROUNDS;
         line(String.format("%-8s off %6.1f fps, recording %6.1f fps -> cost %4.1f%% (render thread: %.0f µs/frame, %.0f µs per capture)",

@@ -23,6 +23,8 @@ public final class Ffmpeg {
 
     public static final String SEGMENT_PREFIX = "seg";
     public static final int SEGMENT_SECONDS = 2;
+    /** Decoder/encoder threads for the recorder (few: the game needs the cores; hardware encoders don't need them). */
+    static final int THREADS = 2;
 
     /** The encoders of {@link #PREFERRED} that `ffmpeg -encoders` lists, in preference order. */
     public static List<String> parseEncoders(String encodersOutput) {
@@ -45,6 +47,10 @@ public final class Ffmpeg {
         if (prop != null && !prop.isBlank()) candidates.add(Path.of(prop));
         String launcher = System.getProperty("solar.launcherDir");
         if (launcher != null && !launcher.isBlank()) candidates.add(Path.of(launcher, "ffmpeg", exe));
+        // where the launcher installs it (<data dir>/ffmpeg), also when it didn't pass -Dsolar.ffmpeg
+        for (Path base : appDataDirs()) {
+            for (String app : List.of("Rclient", "Rclient-dev")) candidates.add(base.resolve("LilReaper6").resolve(app).resolve("ffmpeg").resolve(exe));
+        }
         if (gameDir != null) candidates.add(gameDir.resolve("solar").resolve("ffmpeg").resolve(exe));
         String path = System.getenv("PATH");
         if (path != null) {
@@ -60,6 +66,19 @@ public final class Ffmpeg {
         }
         for (Path p : candidates) if (Files.isRegularFile(p)) return Optional.of(p);
         return Optional.empty();
+    }
+
+    /** The launcher's data folders' parents, as in LauncherAccounts (Windows, Linux, macOS). */
+    private static List<Path> appDataDirs() {
+        List<Path> dirs = new ArrayList<>();
+        String appData = System.getenv("APPDATA");
+        if (appData != null) dirs.add(Path.of(appData));
+        String xdg = System.getenv("XDG_DATA_HOME");
+        if (xdg != null) dirs.add(Path.of(xdg));
+        String home = System.getProperty("user.home");
+        dirs.add(Path.of(home, ".local", "share"));
+        dirs.add(Path.of(home, "Library", "Application Support"));
+        return dirs;
     }
 
     /** Lists the usable encoders and test-encodes a few frames with each until one works. */
@@ -102,6 +121,7 @@ public final class Ffmpeg {
     public static List<String> recordArgs(Path ffmpeg, String encoder, int w, int h, int fps, int mbps,
                                           boolean vflip, Path bufferDir, int wrap) {
         List<String> cmd = new ArrayList<>(List.of(ffmpeg.toString(), "-hide_banner", "-loglevel", "warning", "-nostdin",
+                "-threads", String.valueOf(THREADS), "-filter_threads", "1",
                 "-f", "rawvideo", "-pix_fmt", "rgba", "-s", w + "x" + h, "-framerate", String.valueOf(fps), "-i", "pipe:0"));
         if (vflip) cmd.addAll(List.of("-vf", "vflip"));
         cmd.addAll(List.of("-c:v", encoder));

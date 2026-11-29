@@ -35,11 +35,33 @@ public final class EncoderSession implements AutoCloseable {
         this.onFailure = onFailure;
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log.toFile());
         this.process = pb.start();
+        lowerPriority(process.pid());
         this.stdin = process.getOutputStream();
         this.writer = new Thread(this::writeLoop, "Solar clips writer");
         writer.setDaemon(true);
         writer.setPriority(Thread.MIN_PRIORITY);
         writer.start();
+    }
+
+
+    /** ffmpeg runs below normal priority so it never competes with the game. Windows: ffmpeg's process to BelowNormal (Java can't set process priority itself). Elsewhere: renice. */
+    private static void lowerPriority(long pid) {
+        List<String> cmd = Ffmpeg.isWindows()
+                ? List.of("powershell", "-NoProfile", "-NonInteractive", "-Command",
+                        "(Get-Process -Id " + pid + ").PriorityClass = 'BelowNormal'")
+                : List.of("renice", "-n", "10", "-p", String.valueOf(pid));
+        Thread t = new Thread(() -> {
+            try {
+                new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+                        .waitFor(20, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (Exception ignored) {
+                // normal priority then
+            } catch (Throwable ignored) {
+                // never let this hurt recording
+            }
+        }, "Solar clips priority");
+        t.setDaemon(true);
+        t.start();
     }
 
     /** Hands a frame (exactly width*height*4 bytes) to the writer. False if it is still busy: drop the frame. */
