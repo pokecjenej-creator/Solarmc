@@ -1,4 +1,14 @@
 fn main() {
+    // When the bundled Solar mod jars last changed: a mod hot-fix published before this is older than the
+    // bundled jar and is ignored (src/solar_mods.rs). Rerun only when the jars change, so it stays stable.
+    println!("cargo:rerun-if-changed=rclient");
+    println!("cargo:rerun-if-changed=build.rs");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    println!("cargo:rustc-env=SOLAR_BUNDLE_TIME={now}");
+
     // cfg(windows) in a build script is the HOST; also check the TARGET so a Linux build made on
     // Windows (cargo zigbuild) doesn't try to embed a Windows resource
     #[cfg(windows)]

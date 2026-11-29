@@ -2,11 +2,18 @@
 // Auth: requests carry the player's Minecraft access token (X-MC-Token); it is resolved with
 // Mojang's profile endpoint, so a player can only ever act as their own Minecraft account.
 // Playtime is counted here from heartbeats (max 150 s per beat), never trusted from the client.
+// Daily rewards ("daily", "daily_claim"): a login streak and daily quests, paid from counters this function keeps.
+// Friends/parties: friend_*, friends_* and party_* (see friends.ts).
 // Public actions: "lookup" (which cape/tags a list of players has), "news" and "announcements_active".
 // Admin actions (admin_*): only for accounts in rclient.admins.
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { NEW_ITEMS } from "./catalog.ts";
+import {
+  currentStreak, type DayStats, LOGIN_MIN_SECONDS, nextResetIso, partnerHost, QUESTS, questProgress, rewardForStreak,
+  STREAK_REWARDS, streakAfterClaim, utcDay,
+} from "./daily.ts";
+import { friendsAction, FriendsError } from "./friends.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
@@ -173,9 +180,20 @@ async function eventState() {
 async function serverPing(uuid: string, server: unknown) {
   const host = String(server ?? "").toLowerCase();
   const ev = EVENTS.find((e) => e.server === host);
+  // partner servers: the mod pings once per join; it counts towards today's "join a partner server" quest
+  const partner = partnerHost(host, await partnerHosts());
+  let quests: string[] = [];
+  if (partner) {
+    const day = utcDay(new Date());
+    await sql`
+      insert into rclient.daily_play (uuid, day, partner_joins) values (${uuid}, ${day}, 1)
+      on conflict (uuid, day) do update set partner_joins = rclient.daily_play.partner_joins + 1`;
+    quests = await payQuests(uuid, day);
+    if (!ev) return { ok: true, counted: false, partner: true, questsCompleted: quests };
+  }
   if (!ev) throw new UserError("Not an event server.");
   const [state] = await sql`select active from rclient.events where id = ${ev.id}`;
-  if (!state?.active) return { ok: true, counted: false };
+  if (!state?.active) return { ok: true, counted: false, partner: !!partner, questsCompleted: quests };
   const [row] = await sql`
     insert into rclient.event_play (event, uuid, seconds, last_ping) values (${ev.id}, ${uuid}, 0, now())
     on conflict (event, uuid) do update set
@@ -198,7 +216,7 @@ async function serverPing(uuid: string, server: unknown) {
       paid += m.coins;
     });
   }
-  return { ok: true, counted: true, coins: paid };
+  return { ok: true, counted: true, coins: paid, partner: !!partner, questsCompleted: quests };
 }
 
 /** Public: the event's community progress, rewards and top players (and your own hours when signed in). */
@@ -385,14 +403,112 @@ async function redeem(uuid: string, rawCode: string) {
 }
 
 async function heartbeat(uuid: string) {
+  // the old row is read in the same statement so the added seconds can also go to today's daily counter
   const [r] = await sql`
-    update rclient.players set
-      total_seconds = total_seconds + case
+    with old as (select last_heartbeat from rclient.players where uuid = ${uuid} for update),
+    d as (
+      select case
         when last_heartbeat is not null and now() - last_heartbeat <= make_interval(secs => ${HEARTBEAT_MAX_GAP})
-        then greatest(0, extract(epoch from now() - last_heartbeat))::bigint else 0 end,
-      last_heartbeat = now()
-    where uuid = ${uuid} returning total_seconds`;
-  return { hours: hours(r.total_seconds) };
+        then greatest(0, extract(epoch from now() - last_heartbeat))::bigint else 0 end as delta
+      from old)
+    update rclient.players p set total_seconds = p.total_seconds + d.delta, last_heartbeat = now()
+    from d where p.uuid = ${uuid} returning p.total_seconds, d.delta`;
+  const day = utcDay(new Date());
+  await sql`
+    insert into rclient.daily_play (uuid, day, play_seconds) values (${uuid}, ${day}, ${Number(r.delta)})
+    on conflict (uuid, day) do update set play_seconds = rclient.daily_play.play_seconds + excluded.play_seconds`;
+  const paid = await payQuests(uuid, day);
+  return { hours: hours(r.total_seconds), questsCompleted: paid };
+}
+
+// ---------------- daily login streak and quests (rules in daily.ts) ----------------
+
+async function dayStats(uuid: string, day: string): Promise<DayStats> {
+  const [d] = await sql`select play_seconds, partner_joins from rclient.daily_play where uuid = ${uuid} and day = ${day}`;
+  return { playSeconds: Number(d?.play_seconds ?? 0), partnerJoins: Number(d?.partner_joins ?? 0) };
+}
+
+/** Pays every quest of `day` that is done and not paid yet; returns the ids paid now. */
+async function payQuests(uuid: string, day: string): Promise<string[]> {
+  const stats = await dayStats(uuid, day);
+  const paid: string[] = [];
+  for (const q of QUESTS) {
+    if (!questProgress(q, stats).done) continue;
+    await sql.begin(async (tx) => {
+      const [claim] = await tx`
+        insert into rclient.daily_claims (uuid, day, kind, coins) values (${uuid}, ${day}, ${q.id}, ${q.coins})
+        on conflict do nothing returning kind`;
+      if (!claim) return;
+      await tx`update rclient.players set coin_bonus = coin_bonus + ${q.coins} where uuid = ${uuid}`;
+      await tx`insert into rclient.coin_log (uuid, amount, reason) values (${uuid}, ${q.coins}, ${`daily ${q.id}`})`;
+      paid.push(q.id);
+    });
+  }
+  return paid;
+}
+
+async function dailyState(uuid: string) {
+  const now = new Date();
+  const day = utcDay(now);
+  const stats = await dayStats(uuid, day);
+  const [p] = await sql`select login_streak, login_last_day from rclient.players where uuid = ${uuid}`;
+  const lastDay = p?.login_last_day ? utcDay(new Date(p.login_last_day)) : null;
+  const streak = currentStreak(Number(p?.login_streak ?? 0), lastDay, day);
+  const claimedToday = lastDay === day;
+  const nextStreak = streakAfterClaim(streak, lastDay, day) ?? streak;
+  const needSeconds = Math.max(0, LOGIN_MIN_SECONDS - stats.playSeconds);
+  return {
+    day,
+    resetAt: nextResetIso(now),
+    playMinutes: Math.floor(stats.playSeconds / 60),
+    coins: (await balance(uuid)).coins,
+    login: {
+      streak,
+      claimedToday,
+      claimable: !claimedToday && needSeconds === 0,
+      needMinutes: Math.ceil(needSeconds / 60),
+      // what the next claim pays (today's, or tomorrow's once today is claimed)
+      reward: rewardForStreak(claimedToday ? streak + 1 : nextStreak),
+      rewards: STREAK_REWARDS,
+    },
+    quests: QUESTS.map((q) => ({
+      id: q.id, name: q.name, description: q.description, goal: q.goal, coins: q.coins, ...questProgress(q, stats),
+    })),
+  };
+}
+
+async function dailyClaim(uuid: string) {
+  const day = utcDay(new Date());
+  let claimed = 0;
+  await sql.begin(async (tx) => {
+    const [p] = await tx`select login_streak, login_last_day from rclient.players where uuid = ${uuid} for update`;
+    const lastDay = p.login_last_day ? utcDay(new Date(p.login_last_day)) : null;
+    const next = streakAfterClaim(Number(p.login_streak), lastDay, day);
+    if (next === null) throw new UserError("You already claimed today's reward. Come back tomorrow!");
+    const [d] = await tx`select play_seconds from rclient.daily_play where uuid = ${uuid} and day = ${day}`;
+    const need = Math.ceil(Math.max(0, LOGIN_MIN_SECONDS - Number(d?.play_seconds ?? 0)) / 60);
+    if (need > 0) throw new UserError(`Play ${need} more minute${need === 1 ? "" : "s"} today to unlock it.`);
+    const coins = rewardForStreak(next);
+    const [claim] = await tx`
+      insert into rclient.daily_claims (uuid, day, kind, coins) values (${uuid}, ${day}, 'login', ${coins})
+      on conflict do nothing returning kind`;
+    if (!claim) throw new UserError("You already claimed today's reward. Come back tomorrow!");
+    await tx`update rclient.players set login_streak = ${next}, login_last_day = ${day}, coin_bonus = coin_bonus + ${coins}
+             where uuid = ${uuid}`;
+    await tx`insert into rclient.coin_log (uuid, amount, reason) values (${uuid}, ${coins}, ${`daily login day ${next}`})`;
+    claimed = coins;
+  });
+  return { ...(await dailyState(uuid)), claimed };
+}
+
+let partnerCache: { hosts: string[]; until: number } | null = null;
+
+/** Pinned partner servers (the ones on the launcher's Home), cached for a minute. */
+async function partnerHosts(): Promise<string[]> {
+  if (partnerCache && partnerCache.until > Date.now()) return partnerCache.hosts;
+  const rows = await sql`select value from rclient.featured where kind = 'server' and pinned`;
+  partnerCache = { hosts: rows.map((r) => String(r.value)), until: Date.now() + 60_000 };
+  return partnerCache.hosts;
 }
 
 async function progress(uuid: string) {
@@ -1010,6 +1126,10 @@ Deno.serve(async (req) => {
       if (!(await isAdmin(profile.uuid))) return json({ error: "Admins only." }, 403);
       return json(await admin(action, body, profile));
     }
+    if (action.startsWith("friend") || action.startsWith("party_")) {
+      const state = await friendsAction(sql, profile.uuid, action, body);
+      if (state) return json(state);
+    }
     switch (action) {
       case "me": return json(await summary(profile.uuid));
       case "leaderboard": return json(await leaderboard());
@@ -1020,6 +1140,8 @@ Deno.serve(async (req) => {
       }
       case "heartbeat": return json(await heartbeat(profile.uuid));
       case "server_ping": return json(await serverPing(profile.uuid, body.server));
+      case "daily": return json(await dailyState(profile.uuid));
+      case "daily_claim": return json(await dailyClaim(profile.uuid));
       case "emote": return json(await emote(profile.uuid, body));
       case "emotes": return json(await emotes(body));
       case "cosmetics": return json(await cosmetics(profile.uuid));
@@ -1035,7 +1157,7 @@ Deno.serve(async (req) => {
       default: return json({ error: "unknown action" }, 400);
     }
   } catch (e) {
-    if (e instanceof UserError) return json({ error: e.message }, 400);
+    if (e instanceof UserError || e instanceof FriendsError) return json({ error: e.message }, 400);
     console.error(e);
     return json({ error: "Server error, try again later." }, 500);
   }

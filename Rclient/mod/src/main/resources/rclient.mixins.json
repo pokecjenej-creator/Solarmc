@@ -15,7 +15,12 @@
     "NameTagBadgeMixin",
     "MinecraftAccountAccessor",
     "LanguageMixin",
-    "oneconfig.KeybindGroupMixin"
+    "oneconfig.KeybindGroupMixin",
+    "ServerSelectionListMixin",
+    "OnlineServerEntryMixin",
+    "OnlineServerEntryInvoker",
+    "JoinMultiplayerScreenAccessor",
+    "JoinMultiplayerScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

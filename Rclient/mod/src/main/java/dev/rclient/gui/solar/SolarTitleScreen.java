@@ -23,7 +23,7 @@ import java.util.function.Supplier;
 
 /**
  * Solar Client main menu (replaces Minecraft's title screen, see mixin/TitleScreenSwapMixin): SolarMC logo, a panel
- * of icon buttons (play, Wardrobe, News, What's new, Mods, Options, Quit), the account card (opens Accounts), quick
+ * of icon buttons (play, Wardrobe, Friends, News, What's new, Mods, Options, Quit), the account card (opens Accounts), quick
  * links (website, Discord, screenshots) and a "What's new" card. If it ever fails, {@link #failed} switches back to
  * the vanilla title screen for the rest of the session.
  */
@@ -55,12 +55,15 @@ public class SolarTitleScreen extends Screen {
             y += BTN_H + GAP;
             add(x, y, BTN_W, Icon.MULTIPLAYER, "Multiplayer", () -> new JoinMultiplayerScreen(this));
             y += BTN_H + GAP;
-            add(x, y, half, Icon.WARDROBE, "Wardrobe", () -> SolarScreens.wardrobe(this));
-            add(x + half + GAP, y, half, Icon.NEWS, "News", () -> SolarScreens.news(this));
+            // "Wardrobe" is the longest label, so its button is a little wider
+            int wardW = 76, friendsW = (BTN_W - 2 * GAP - wardW) / 2;
+            add(x, y, wardW, Icon.WARDROBE, "Wardrobe", () -> SolarScreens.wardrobe(this));
+            add(x + wardW + GAP, y, friendsW, Icon.FRIENDS, "Friends", () -> SolarScreens.friends(this));
+            add(x + wardW + friendsW + 2 * GAP, y, BTN_W - wardW - friendsW - 2 * GAP, Icon.NEWS, "News", () -> SolarScreens.news(this));
             y += BTN_H + GAP;
             boolean modMenu = FabricLoader.getInstance().isModLoaded("modmenu");
-            add(x, y, modMenu ? half : BTN_W, Icon.CHANGELOG, "What's new", () -> SolarScreens.changelog(this));
-            if (modMenu) add(x + half + GAP, y, half, Icon.MODS, "Mods", this::modMenu);
+            add(x, y, half, Icon.CHANGELOG, "What's new", () -> SolarScreens.changelog(this));
+            add(x + half + GAP, y, half, Icon.COIN, "Rewards", () -> SolarScreens.rewards(this));
             y += BTN_H + GAP;
             add(x, y, half, Icon.OPTIONS, "Options", this::options);
             addRenderableWidget(new SolarButton(x + half + GAP, y, half, BTN_H, Icon.QUIT, Component.literal("Quit Game"),
@@ -76,6 +79,13 @@ public class SolarTitleScreen extends Screen {
             addRenderableWidget(SolarButton.iconOnly(qx, 4, s, Icon.DISCORD, "Discord", () -> SolarUi.openLink(this, SolarUi.DISCORD)));
             qx -= s + GAP;
             addRenderableWidget(SolarButton.iconOnly(qx, 4, s, Icon.WEBSITE, "Website", () -> SolarUi.openLink(this, SolarUi.WEBSITE)));
+            if (modMenu) {
+                qx -= s + GAP;
+                addRenderableWidget(SolarButton.iconOnly(qx, 4, s, Icon.MODS, "Mods", () -> {
+                    Minecraft mc = Minecraft.getInstance();
+                    mc.setScreen(modMenu());
+                }));
+            }
 
             addRenderableWidget(new AccountCard(this));
 

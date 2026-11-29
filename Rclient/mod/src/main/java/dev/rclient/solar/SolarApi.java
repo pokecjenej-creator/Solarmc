@@ -31,6 +31,11 @@ public final class SolarApi {
         return call("news", null, null).thenApply(Json::parseNews);
     }
 
+    /** Public: the partner servers admins pinned (same list the launcher shows on Home). */
+    public static CompletableFuture<List<Json.FeaturedServer>> featured() {
+        return call("featured", null, null).thenApply(Json::parseFeaturedServers);
+    }
+
     public static CompletableFuture<Json.Wardrobe> wardrobe(String mcToken) {
         CompletableFuture<String> store = call("store", mcToken, null);
         CompletableFuture<String> cosmetics = call("cosmetics", mcToken, null);
@@ -50,6 +55,29 @@ public final class SolarApi {
         JsonObject extra = new JsonObject();
         extra.addProperty("server", host);
         return call("server_ping", mcToken, extra);
+    }
+
+    /** Today's login streak and quests. Dev/game test: -Drclient.testDaily=&lt;json reply&gt; answers without the network. */
+    public static CompletableFuture<Json.Daily> daily(String mcToken) {
+        String test = System.getProperty("rclient.testDaily");
+        if (test != null) return CompletableFuture.supplyAsync(() -> Json.parseDaily(test));
+        return call("daily", mcToken, null).thenApply(Json::parseDaily);
+    }
+
+    /** Claims today's login reward; the reply's claimed is the coins paid. */
+    public static CompletableFuture<Json.Daily> claimDaily(String mcToken) {
+        if (System.getProperty("rclient.testDaily") != null) return daily(mcToken);
+        return call("daily_claim", mcToken, null).thenApply(Json::parseDaily);
+    }
+
+    /** Pinned partner server addresses (public, the same list as the launcher's Home). */
+    public static CompletableFuture<List<String>> featuredServers() {
+        return call("featured", null, null).thenApply(Json::parsePartnerAddresses);
+    }
+
+    /** A friends/party action (friends_sync, friend_add, party_invite, ...); every one returns the full friends state. */
+    public static CompletableFuture<FriendsJson.State> friends(String action, String mcToken, JsonObject extra) {
+        return call(action, mcToken, extra).thenApply(FriendsJson::parse);
     }
 
     /** Posts a ready JSON body (with its "action") signed in as this player; used by the emote sharing. */

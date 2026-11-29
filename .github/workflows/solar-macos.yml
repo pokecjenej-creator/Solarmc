@@ -1,0 +1,78 @@
+# Builds the Solar Client launcher for macOS (Apple Silicon + Intel) on GitHub's macOS runners.
+# Manual only (Actions tab -> "Solar Client macOS build" -> Run workflow); it never publishes:
+# the .dmg / .app.tar.gz are kept as a workflow artifact for 14 days.
+# Signing + notarization run only when the Apple secrets below exist (see Rclient/release/macos/README.md):
+#   APPLE_CERTIFICATE (base64 .p12 of a "Developer ID Application" certificate), APPLE_CERTIFICATE_PASSWORD,
+#   APPLE_ID, APPLE_PASSWORD (app-specific password), APPLE_TEAM_ID
+# Without them the app is unsigned and Gatekeeper asks users to right-click -> Open the first time.
+name: Solar Client macOS build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: OneLauncher-src
+          key: ${{ matrix.target }}
+
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --version 0.11.8 --locked
+
+      - name: Import the Developer ID certificate (only if the secrets exist)
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then echo "No Apple certificate secret: unsigned build"; exit 0; fi
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security set-keychain-settings -t 3600 -u build.keychain
+          security import "$RUNNER_TEMP/certificate.p12" -k build.keychain -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" build.keychain
+          rm "$RUNNER_TEMP/certificate.p12"
+          ID="$(security find-identity -v -p codesigning build.keychain | awk -F'"' '/Developer ID Application/ {print $2; exit}')"
+          [ -n "$ID" ] || { echo "::error::No Developer ID Application certificate in the .p12"; exit 1; }
+          echo "APPLE_SIGNING_IDENTITY=$ID" >> "$GITHUB_ENV"
+
+      - name: Build and package
+        env:
+          SOLAR_BUILD_DIR: ${{ github.workspace }}/OneLauncher-src
+          MACOSX_DEPLOYMENT_TARGET: ${{ matrix.target == 'x86_64-apple-darwin' && '10.14' || '11.0' }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          # notarization only makes sense for a signed app
+          if [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; fi
+          bash Rclient/release/macos/build-macos.sh OneLauncher-src dist-macos ${{ matrix.target }}
+
+      - name: Smoke check
+        run: |
+          file OneLauncher-src/target/${{ matrix.target }}/rclient/SolarClient
+          hdiutil imageinfo dist-macos/*.dmg | head -5
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: solar-client-macos-${{ matrix.target }}
+          path: dist-macos/*
+          retention-days: 14

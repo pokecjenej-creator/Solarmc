@@ -1,5 +1,30 @@
 # Solar Client changelog
 
+## 1.0.25 (2026-11-28)
+
+### New
+- Solar partner servers at the top of the Multiplayer list.
+- Friends screen, party follow and toasts.
+- Solar mod hot-fixes tested; signing docs; macOS build prep.
+- Solar Clips instant replay, Clips screen and share uploads.
+- Rewards screen with login streak and daily quests, in title and pause menus.
+- Friends state, presence and notices.
+- Daily rewards data, toasts and partner server ping.
+
+### Fixed
+- Two Json.parseFeaturedServers after merging daily rewards and partner servers.
+- Segments split on IDR, raw GL readback up to 26.1, measured game test.
+- Rewards screen fits all quests, progress text no longer overlaps the coin.
+
+## 1.0.24 (2026-11-28)
+
+### New
+- Solar Client for Minecraft 1.8.9: SolarConfig instead of OneConfig, Solar branding and Solar capes, including animated ones.
+- New versions in the version list: Solar Client 1.9.4, 1.10.2, 1.11.2, 1.12.2, 1.16.5 and 1.20.1, with Solar branding and Solar capes.
+
+### Fixed
+- The Keybinds page in SolarConfig no longer says "OneConfig".
+
 ## 1.0.23 (2026-11-28)
 
 ### Fixed
