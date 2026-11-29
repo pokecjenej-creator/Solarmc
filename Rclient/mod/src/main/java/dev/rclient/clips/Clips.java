@@ -32,6 +32,7 @@ public final class Clips {
     private static volatile Optional<Path> ffmpeg = Optional.empty();
     private static volatile String encoder;
     private static volatile boolean probing, probed;
+    private static long lastProbe;
     private static volatile String status = "Recording is off.";
     private static volatile boolean saving;
     private static volatile String failure;
@@ -113,12 +114,14 @@ public final class Clips {
             return;
         }
         probing = true;
-        status = "Looking for a video encoder…";
+        lastProbe = System.nanoTime();
+        if (ffmpeg.isEmpty()) status = "Looking for a video encoder…";
         Thread t = new Thread(() -> {
             try {
                 ffmpeg = Ffmpeg.locate(FabricLoader.getInstance().getGameDir());
                 if (ffmpeg.isEmpty()) {
-                    status = "ffmpeg not found: Solar needs it to record clips.";
+                    // the launcher downloads it on the first Solar launch: look again next time
+                    status = "ffmpeg not found yet: the launcher is downloading it, try again in a minute.";
                     return;
                 }
                 String forced = settings.encoder;
@@ -127,7 +130,7 @@ public final class Clips {
                 status = encoder == null ? "No working video encoder found." : describeReady();
                 RClient.LOG.info("Solar Clips: ffmpeg {} encoder {}", ffmpeg.get(), encoder);
             } finally {
-                probed = true;
+                probed = ffmpeg.isPresent();
                 probing = false;
             }
         }, "Solar clips probe");
@@ -242,6 +245,8 @@ public final class Clips {
 
     public static void tick(Minecraft mc) {
         if (key == null) return;
+        // recording is on but ffmpeg wasn't there yet (the launcher downloads it on the first launch): look again
+        if (settings.enabled && !probed && !probing && System.nanoTime() - lastProbe > 30_000_000_000L) probeAsync();
         while (key.consumeClick()) saveClip();
     }
 
