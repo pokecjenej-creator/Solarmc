@@ -80,6 +80,11 @@ public final class SolarApi {
         return call(action, mcToken, extra).thenApply(FriendsJson::parse);
     }
 
+    /** A Solar Clubs action (club_state, club_create, club_top, ...); every one returns the club state. */
+    public static CompletableFuture<ClubsJson.State> clubs(String action, String mcToken, JsonObject extra) {
+        return call(action, mcToken, extra).thenApply(ClubsJson::parse);
+    }
+
     /** Posts a ready JSON body (with its "action") signed in as this player; used by the emote sharing. */
     public static CompletableFuture<String> post(String jsonBody, String mcToken) {
         JsonObject body = com.google.gson.JsonParser.parseString(jsonBody).getAsJsonObject();

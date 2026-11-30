@@ -44,19 +44,33 @@ public final class SolarBadge {
         return out.append(name);
     }
 
+    /** Name tags: the badge in front and the player's Solar club tag after the name ("<sun> LilReaper6 [SUN]"). */
+    public static Component decorateNameTag(UUID uuid, Component name) {
+        Component out = decorate(uuid, name);
+        dev.rclient.solar.ClubsJson.Tag club = CapeManager.clubFor(uuid);
+        if (out == null || club == null) return out;
+        return Component.empty().append(out).append(" ").append(clubTag(club));
+    }
+
     /**
-     * Tab list: the badge in front and the player's tags after the name, in small coloured capitals
-     * (e.g. "<sun> LilReaper6 OWNER"). Tags show for every player the server lists, Solar badge or not.
+     * Tab list: the badge in front, then the name, the player's Solar club tag and their tags, in small coloured
+     * capitals (e.g. "<sun> LilReaper6 [SUN] OWNER"). Tags show for every player the server lists, Solar badge or not.
      */
     public static Component decorateTab(UUID uuid, Component name) {
         Component out = decorate(uuid, name);
         List<CapeManager.Tag> tags = CapeManager.tagsFor(uuid);
-        if (out == null || tags.isEmpty()) return out;
+        dev.rclient.solar.ClubsJson.Tag club = CapeManager.clubFor(uuid);
+        if (out == null || (tags.isEmpty() && club == null)) return out;
         MutableComponent full = Component.empty().append(out);
+        if (club != null) full.append(" ").append(clubTag(club));
         for (int i = 0; i < Math.min(MAX_TAGS, tags.size()); i++) {
             full.append(" ").append(tag(tags.get(i)));
         }
         return full;
+    }
+
+    private static Component clubTag(dev.rclient.solar.ClubsJson.Tag club) {
+        return tag(new CapeManager.Tag("[" + club.tag() + "]", club.rgb()));
     }
 
     /** One tag in small capitals; letters the small font lacks fall back to the normal font, same colour. */
