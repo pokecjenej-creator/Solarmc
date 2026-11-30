@@ -1,0 +1,131 @@
+# Builds the Solar Client launcher for Windows (SolarClient.exe + NSIS installer) on a GitHub-hosted runner and,
+# once SignPath is set up, has both code signed by the SignPath Foundation (free certificate for open source).
+#
+# Manual only: Actions tab -> "Solar Client Windows build" -> Run workflow, enter the version.
+# It never publishes. The result is the workflow artifact "solar-client-windows" (14 days):
+#   SolarClient_<version>_x64-setup.exe  - signed when the SignPath secrets exist, unsigned otherwise
+# Publish it with:  Rclient\release\release.ps1 -Version <version> -Installer <downloaded setup.exe>
+# (that adds the updater .sig, which must be made after code signing, and uploads it as a staged release).
+#
+# SignPath setup (Rclient/release/signing/README.md, "SignPath Foundation"):
+#   repository secrets  SIGNPATH_API_TOKEN, SIGNPATH_ORGANIZATION_ID
+#   SignPath project "solar-client" with signing policy "release-signing" and the artifact configurations
+#   "solar-exe" and "solar-installer" from .signpath/ in this repository.
+name: Solar Client Windows build
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Launcher version (for example 1.0.27)
+        required: true
+
+permissions:
+  contents: read
+  # SignPath downloads the uploaded artifacts through the GitHub API
+  actions: read
+
+env:
+  SIGN: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must look like 1.0.27"; exit 1; }
+          # same edit as release.ps1 step 1: the workspace version in OneLauncher-src/Cargo.toml
+          sed -i -E '0,/^version = "[^"]+"/s//version = "'"$VERSION"'"/' OneLauncher-src/Cargo.toml
+          grep -m1 '^version = ' OneLauncher-src/Cargo.toml
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: OneLauncher-src
+
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --version 0.11.8 --locked
+
+      - name: Build SolarClient.exe
+        working-directory: OneLauncher-src
+        run: cargo build --profile rclient -p oneclient_app
+
+      - name: Upload unsigned SolarClient.exe
+        if: env.SIGN == 'true'
+        id: exe_unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: solar-exe-unsigned
+          path: OneLauncher-src/target/rclient/SolarClient.exe
+          retention-days: 1
+
+      - name: Sign SolarClient.exe (SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: solar-client
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: solar-exe
+          github-artifact-id: ${{ steps.exe_unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-exe
+
+      - name: Use the signed SolarClient.exe
+        if: env.SIGN == 'true'
+        run: cp signed-exe/SolarClient.exe OneLauncher-src/target/rclient/SolarClient.exe
+
+      - name: Package the installer
+        working-directory: OneLauncher-src
+        run: cargo packager -p oneclient_app -f nsis --profile rclient --out-dir ../dist-windows
+
+      - name: Upload unsigned installer
+        if: env.SIGN == 'true'
+        id: setup_unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: solar-installer-unsigned
+          path: dist-windows/*-setup.exe
+          retention-days: 1
+
+      - name: Sign the installer (SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: solar-client
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: solar-installer
+          github-artifact-id: ${{ steps.setup_unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-setup
+
+      - name: Use the signed installer
+        if: env.SIGN == 'true'
+        run: cp signed-setup/*-setup.exe dist-windows/
+
+      - name: Check signatures
+        shell: pwsh
+        run: |
+          foreach ($f in @('OneLauncher-src/target/rclient/SolarClient.exe') + (Get-ChildItem dist-windows -Filter *-setup.exe).FullName) {
+            $sig = Get-AuthenticodeSignature $f
+            Write-Host "$(Split-Path $f -Leaf): $($sig.Status) $($sig.SignerCertificate.Subject)"
+            if ($env:SIGN -eq 'true' -and $sig.Status -ne 'Valid') { Write-Error "$f is not validly signed"; exit 1 }
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: solar-client-windows
+          path: dist-windows/*-setup.exe
+          retention-days: 14

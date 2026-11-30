@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code Signing Policy · Solar Client</title>
+<meta name="description" content="How Solar Client's Windows files are built and code signed, and who approves each release.">
+<meta name="theme-color" content="#1A0F1C">
+<link rel="icon" href="assets/icon.png">
+<link rel="canonical" href="https://solarmc.fun/code-signing.html">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,700;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --night: #1A0F1C; --dusk: #2A1626; --sun: #FFC400; --light: #FFF3C4; --ash: #B3A57F; --line: #FFC40026;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--night); color: var(--light);
+  font: 400 17px/1.65 "Bricolage Grotesque", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+}
+a { color: var(--sun); }
+:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; border-radius: 4px; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 0 16px; }
+nav { border-bottom: 1px solid var(--line); }
+nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 68px; max-width: 1120px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--light); font-weight: 800; font-size: 19px; }
+.brand img { width: 34px; height: 34px; }
+nav .back { color: var(--ash); text-decoration: none; font-weight: 500; font-size: 15px; }
+nav .back:hover { color: var(--light); }
+main { padding: 56px 0 72px; }
+h1 { font-size: clamp(34px, 5vw, 52px); line-height: 1.05; font-weight: 800; letter-spacing: -.02em; margin: 0 0 10px; }
+.updated { color: var(--ash); margin: 0 0 36px; }
+.summary { background: var(--dusk); border: 1px solid var(--line); border-left: 4px solid var(--sun); border-radius: 8px; padding: 18px 22px; margin: 0 0 40px; }
+.summary p { margin: 0; }
+h2 { font-size: 24px; font-weight: 700; margin: 44px 0 10px; letter-spacing: -.01em; }
+h3 { font-size: 18px; font-weight: 700; margin: 24px 0 6px; }
+p, li { color: #EDE0B4; }
+ul { padding-left: 22px; margin: 8px 0 16px; }
+li { margin: 4px 0; }
+b { color: var(--light); }
+.table { width: 100%; border-collapse: collapse; margin: 12px 0 8px; font-size: 15px; }
+.table th, .table td { text-align: left; vertical-align: top; padding: 10px 12px; border-top: 1px solid var(--line); }
+.table th { color: var(--ash); font-weight: 500; font-size: 14px; border-top: 0; }
+.table td:first-child { color: var(--light); font-weight: 500; width: 34%; }
+.scroll { overflow-x: auto; }
+footer { border-top: 1px solid var(--line); padding: 30px 0 40px; font-size: 14px; color: var(--ash); }
+footer .wrap { display: flex; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; max-width: 1120px; }
+footer a { color: var(--ash); }
+@media (max-width: 560px) {
+  .table, .table tbody, .table tr, .table td { display: block; width: 100% !important; }
+  .table thead { display: none; }
+  .table tr { border-top: 1px solid var(--line); padding: 8px 0; }
+  .table td { border: 0; padding: 2px 0; }
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/icon.png" alt="">Solar Client</a>
+    <a class="back" href="./">Back to home</a>
+  </div>
+</nav>
+
+<main>
+  <div class="wrap">
+    <h1>Code Signing Policy</h1>
+    <p class="updated">Last updated: 30 November 2026</p>
+
+    <div class="summary">
+      <p><b>Free code signing provided by <a href="https://about.signpath.io" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org" rel="noopener">SignPath Foundation</a>.</b></p>
+    </div>
+
+    <p>The Solar Client launcher for Windows (<b>SolarClient.exe</b> and the installer <b>SolarClient-Setup.exe</b>) is signed so that Windows can show who made it and check that nobody changed it after it was built.</p>
+
+    <h2>How signed files are made</h2>
+    <ul>
+      <li>Every signed file is built from the public source code at <a href="https://github.com/pokecjenej-creator/Solarmc" rel="noopener">github.com/pokecjenej-creator/Solarmc</a> by GitHub Actions, on GitHub's own Windows machines (the workflow <a href="https://github.com/pokecjenej-creator/Solarmc/blob/main/.github/workflows/solar-windows.yml" rel="noopener">solar-windows.yml</a>).</li>
+      <li>SignPath checks that the files came from that build before it signs them. Files built anywhere else are never signed with this certificate.</li>
+      <li>Each signing request has to be approved by hand by an approver (below).</li>
+      <li>Solar Client is open source under the GPL-3.0 licence. It is a fork of <a href="https://github.com/Polyfrost/OneLauncher" rel="noopener">OneClient by Polyfrost</a>; only Solar Client's own files are signed with this certificate.</li>
+    </ul>
+
+    <h2>Team roles</h2>
+    <div class="scroll">
+    <table class="table">
+      <thead><tr><th>Role</th><th>Who</th></tr></thead>
+      <tbody>
+        <tr><td>Committers and reviewers</td><td><a href="https://github.com/pokecjenej-creator" rel="noopener">pokecjenej-creator</a> (LilReaper6)</td></tr>
+        <tr><td>Approvers</td><td><a href="https://github.com/pokecjenej-creator" rel="noopener">pokecjenej-creator</a> (LilReaper6)</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h2>Privacy</h2>
+    <p>Solar Client connects to other systems only for the features you use: signing in with Microsoft, downloading Minecraft, Java and mods, and Solar Client's own server for capes, cosmetics, coins, friends and playtime. What it sends and why is listed in the <a href="privacy.html">Privacy Policy</a>. It sends no crash reports and no ads.</p>
+
+    <h2>Reporting a problem</h2>
+    <p>If you think a signed Solar Client file does something it shouldn't, or the certificate is being misused, tell us on <a href="https://discord.gg/E5XSaURdcv" rel="noopener">Discord</a> or open an issue on <a href="https://github.com/pokecjenej-creator/Solarmc/issues" rel="noopener">GitHub</a>. You can also report it to SignPath Foundation at <a href="https://signpath.org" rel="noopener">signpath.org</a>.</p>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Solar Client by LilReaper6. Not affiliated with Mojang or Microsoft.</span>
+    <span><a href="./">Home</a> · <a href="privacy.html">Privacy Policy</a> · <a href="https://discord.gg/E5XSaURdcv" rel="noopener">Discord</a> · <a href="https://github.com/pokecjenej-creator/Solarmc" rel="noopener">GitHub</a></span>
+  </div>
+</footer>
+
+</body>
+</html>

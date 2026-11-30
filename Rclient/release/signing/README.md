@@ -25,9 +25,53 @@ Check the setup at any time (signs a throwaway copy of a Windows exe):
 | **Microsoft Artifact Signing** (formerly Trusted Signing, Azure) | about $10/month | Identity check by Microsoft. Individuals were limited to a few countries (US/Canada at launch); companies in more countries. Check the current list on the Azure page before paying. | `trusted-signing` |
 | **Certum Open Source Code Signing** | about €30–70/year | Individuals, open-source projects (Solar is GPL-3.0 like OneClient). Cloud key via "SimplySign Desktop", which shows up as a certificate in Windows. | `thumbprint` |
 | Any other OV/EV certificate (Sectigo, SSL.com, DigiCert …) on a token or in the cloud | €200+/year | Individuals or companies, identity check | `thumbprint` or `command` |
-| SignPath Foundation | free | Open-source projects whose builds run on a public GitHub repo with their CI integration. Not usable until the repo is public. | (their GitHub Action) |
+| **SignPath Foundation** (chosen) | free | Open-source projects whose builds run on a public GitHub repo with their CI integration. The repo is public now. | GitHub workflow, see below |
 
-`OneLauncher-src\.signpath\` is Polyfrost's SignPath setup for OneClient. It is not connected to Solar.
+`OneLauncher-src\.signpath\` is Polyfrost's SignPath setup for OneClient. It is not connected to Solar; Solar's is in
+`.signpath\` at the repository root.
+
+## SignPath Foundation (free, set up in this repo)
+
+SignPath only signs files that GitHub Actions built from this public repository, so signed releases are built by
+`.github\workflows\solar-windows.yml` instead of on this PC. Without the SignPath secrets the workflow still runs and
+produces an unsigned installer (useful to show SignPath that the build works).
+
+### Apply (once)
+
+1. Push this repo to GitHub (the workflow, `.signpath\` and `Rclient\website\code-signing.html` must be on `main`) and
+   put the website online so https://solarmc.fun/code-signing.html works. SignPath requires that page.
+2. Turn on two-factor authentication on the GitHub account pokecjenej-creator (required by SignPath).
+3. Run the workflow once: GitHub → Actions → "Solar Client Windows build" → Run workflow → version, e.g. `1.0.27`.
+   It must finish green.
+4. Apply at https://signpath.org/apply with: project name Solar Client, repository
+   https://github.com/pokecjenej-creator/Solarmc, licence GPL-3.0, homepage https://solarmc.fun, code signing policy
+   https://solarmc.fun/code-signing.html. Answer their questions honestly; approval takes days to weeks.
+
+### After approval
+
+1. In the SignPath portal, in the project they create (rename its slug to `solar-client`, or change `project-slug`
+   in the workflow):
+   - Artifact configurations: slug `solar-exe` with the contents of `.signpath\solar-exe.artifact-configuration.xml`,
+     slug `solar-installer` with `.signpath\solar-installer.artifact-configuration.xml`.
+   - Signing policy slug `release-signing`, with GitHub as the trusted build system and you as approver.
+   - Create a CI user / API token that may submit to that policy.
+2. GitHub → repo Settings → Secrets and variables → Actions: add `SIGNPATH_API_TOKEN` and `SIGNPATH_ORGANIZATION_ID`.
+
+### Each release
+
+1. Commit and push. Run the workflow with the new version. Approve both signing requests in the SignPath portal
+   (SolarClient.exe first, then the installer); the workflow waits for you.
+2. Download the artifact `solar-client-windows` from the run and unzip it.
+3. Publish it (adds the updater `.sig` and uploads a staged release, like every other release):
+
+```powershell
+& "C:\Users\PC\Documents\miencraft client\Rclient\release\release.ps1" -Version 1.0.27 -Installer "C:\Users\PC\Downloads\solar-client-windows\Solar Client_1.0.27_x64-setup.exe" -NoLinux
+```
+
+Notes:
+- The CI build uses the mod jars committed in `OneLauncher-src\packages\oneclient_app\rclient\`. Run
+  `Rclient\release\build-mods.ps1 -Bundle` and commit the jars before running the workflow when the mod changed.
+- The uninstaller inside the installer stays unsigned; Windows only checks the installer and SolarClient.exe.
 
 ## signing.json
 

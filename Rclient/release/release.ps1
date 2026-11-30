@@ -4,6 +4,8 @@
   Usage (PowerShell, from anywhere):
       & "C:\Users\PC\Documents\miencraft client\Rclient\release\release.ps1" -Version 1.0.1 -Notes "What changed"
   Add -SkipBuild to publish the installer that is already built for that version.
+  Add -Installer <path> to publish the installer from the "Solar Client Windows build" GitHub workflow
+  (code signed by SignPath); see Rclient\release\signing\README.md.
   Linux: if WSL has an "Ubuntu" distro (set up once with Rclient\release\linux\setup-linux.sh), the
   AppImage is built there too and published with the same update. -NoLinux skips it.
 
@@ -29,9 +31,19 @@ param(
     [switch]$SkipBuild,
     # release straight to everyone (latest.json + download links) instead of staging it for Admin -> Updates
     [switch]$Everyone,
-    [switch]$NoLinux
+    [switch]$NoLinux,
+    # publish an installer built (and code signed through SignPath) by the "Solar Client Windows build" GitHub
+    # workflow instead of building here; the updater .sig is made from it locally. Implies -SkipBuild.
+    [string]$Installer = ""
 )
 $ErrorActionPreference = 'Stop'
+
+if ($Installer) {
+    if (-not (Test-Path $Installer -PathType Leaf)) { throw "Installer not found: $Installer" }
+    if ((Split-Path $Installer -Leaf) -notlike "*_${Version}_*-setup.exe") { throw "$Installer is not the installer for $Version" }
+    $Installer = (Resolve-Path $Installer).Path
+    $SkipBuild = $true
+}
 
 $Root     = Resolve-Path "$PSScriptRoot\..\..\OneLauncher-src"
 $Secrets  = Join-Path $env:USERPROFILE '.rclient-release'
@@ -136,6 +148,22 @@ if (-not $SkipBuild) {
         Remove-Item Env:CARGO_PACKAGER_SIGN_PRIVATE_KEY, Env:CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue
         Pop-Location
     }
+}
+
+if ($Installer) {
+    # the CI installer replaces whatever was built here; its .sig must be made after code signing
+    if (Test-Path $Out) { Remove-Item $Out -Recurse -Force }
+    New-Item -ItemType Directory -Force $Out | Out-Null
+    $copy = Join-Path $Out (Split-Path $Installer -Leaf)
+    Copy-Item $Installer $copy
+    $env:CARGO_PACKAGER_SIGN_PRIVATE_KEY = [IO.File]::ReadAllText($KeyFile).Trim()
+    $env:CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD = [IO.File]::ReadAllText($PassFile).Trim()
+    try {
+        Invoke-Tool 'updater signature' { cargo packager signer sign $copy }
+    } finally {
+        Remove-Item Env:CARGO_PACKAGER_SIGN_PRIVATE_KEY, Env:CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue
+    }
+    Write-Host "Using the installer from GitHub Actions: $(Split-Path $Installer -Leaf)"
 }
 
 $setup = Get-ChildItem $Out -Filter "*_${Version}_*-setup.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
