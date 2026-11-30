@@ -3,7 +3,7 @@
 // Mojang's profile endpoint, so a player can only ever act as their own Minecraft account.
 // Playtime is counted here from heartbeats (max 150 s per beat), never trusted from the client.
 // Daily rewards ("daily", "daily_claim"): a login streak and daily quests, paid from counters this function keeps.
-// Friends/parties: friend_*, friends_* and party_* (see friends.ts).
+// Friends/parties: friend_*, friends_* and party_* (see friends.ts). Clubs: club_* (see clubs.ts).
 // Public actions: "lookup" (which cape/tags a list of players has), "news" and "announcements_active".
 // Admin actions (admin_*): only for accounts in rclient.admins.
 import postgres from "npm:postgres@3.4.5";
@@ -14,6 +14,7 @@ import {
   STREAK_REWARDS, streakAfterClaim, utcDay,
 } from "./daily.ts";
 import { friendsAction, FriendsError } from "./friends.ts";
+import { clubsAction, ClubsError, clubTags } from "./clubs.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
@@ -555,7 +556,7 @@ async function equip(uuid: string, id: string) {
 }
 
 async function lookup(raw: unknown) {
-  const empty = { capes: {}, tags: {}, tagColors: {}, hats: {}, auras: {}, boots: {}, backs: {}, faces: {}, pets: {}, solar: [] as string[] };
+  const empty = { capes: {}, tags: {}, tagColors: {}, hats: {}, auras: {}, boots: {}, backs: {}, faces: {}, pets: {}, clubs: {}, solar: [] as string[] };
   if (!Array.isArray(raw)) return empty;
   const uuids = [...new Set(raw.slice(0, 200).map((u) => String(u).replace(/-/g, "").toLowerCase()))]
     .filter((u) => /^[0-9a-f]{32}$/.test(u));
@@ -576,6 +577,8 @@ async function lookup(raw: unknown) {
     backs: pick("equipped_back"),
     faces: pick("equipped_face"),
     pets: pick("equipped_pet"),
+    // uuid -> {tag, color} of their Solar club (newer mods show [TAG] after the name in the tab list)
+    clubs: await clubTags(sql, uuids),
     // everyone among them who uses Solar Client (shown with the Solar logo in the tab list and name tags)
     solar: rows.map((r) => r.uuid),
   };
@@ -1130,6 +1133,10 @@ Deno.serve(async (req) => {
       const state = await friendsAction(sql, profile.uuid, action, body);
       if (state) return json(state);
     }
+    if (action.startsWith("club_")) {
+      const state = await clubsAction(sql, profile.uuid, action, body);
+      if (state) return json(state);
+    }
     switch (action) {
       case "me": return json(await summary(profile.uuid));
       case "leaderboard": return json(await leaderboard());
@@ -1157,7 +1164,7 @@ Deno.serve(async (req) => {
       default: return json({ error: "unknown action" }, 400);
     }
   } catch (e) {
-    if (e instanceof UserError || e instanceof FriendsError) return json({ error: e.message }, 400);
+    if (e instanceof UserError || e instanceof FriendsError || e instanceof ClubsError) return json({ error: e.message }, 400);
     console.error(e);
     return json({ error: "Server error, try again later." }, 500);
   }
