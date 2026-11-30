@@ -87,7 +87,11 @@ jobs:
 
       - name: Package the installer
         working-directory: OneLauncher-src
-        run: cargo packager -p oneclient_app -f nsis --profile rclient --out-dir ../dist-windows
+        # absolute: cargo-packager resolves a relative --out-dir from the package folder, not from here
+        run: |
+          cargo packager -p oneclient_app -f nsis --profile rclient --out-dir "$GITHUB_WORKSPACE/dist-windows"
+          ls -la "$GITHUB_WORKSPACE/dist-windows"
+          ls "$GITHUB_WORKSPACE"/dist-windows/*-setup.exe
 
       - name: Upload unsigned installer
         if: env.SIGN == 'true'
