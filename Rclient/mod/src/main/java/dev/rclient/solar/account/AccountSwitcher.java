@@ -45,6 +45,28 @@ public final class AccountSwitcher {
     public static CompletableFuture<Void> switchTo(LauncherAccounts.Account account, java.util.function.BooleanSupplier cancelled) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null) return CompletableFuture.failedFuture(new MsaRefresher.AuthException("Leave the world first"));
+
+        // Offline accounts don't need Microsoft auth - create directly
+        if (!"microsoft".equals(account.kind())) {
+            return CompletableFuture.supplyAsync(() -> prepareOffline(account))
+                    .thenCompose(p -> {
+                        CompletableFuture<Void> done = new CompletableFuture<>();
+                        mc.execute(() -> {
+                            if (cancelled.getAsBoolean()) {
+                                done.completeExceptionally(new java.util.concurrent.CancellationException("switch cancelled"));
+                                return;
+                            }
+                            try {
+                                apply(p);
+                                done.complete(null);
+                            } catch (Throwable t) {
+                                done.completeExceptionally(t);
+                            }
+                        });
+                        return done;
+                    });
+        }
+
         return CompletableFuture.supplyAsync(() -> prepare(REFRESHER.sessionFor(account, Instant.now())))
                 .thenCompose(p -> {
                     CompletableFuture<Void> done = new CompletableFuture<>();
@@ -87,6 +109,22 @@ public final class AccountSwitcher {
         ProfileKeyPairManager keys = ProfileKeyPairManager.create(api, user, mc.gameDirectory.toPath());
         ReportingContext reporting = ReportingContext.create(ReportEnvironment.local(), api);
         return new Prepared(user, api, keys, reporting, fetchProfile(s.id()), fetchProperties(api));
+    }
+
+    /** Builds an offline User for an offline launcher account (no network). */
+    static Prepared prepareOffline(LauncherAccounts.Account account) {
+        Minecraft mc = Minecraft.getInstance();
+        // Offline accounts use the vanilla offline UUID algorithm: MD5("OfflinePlayer:" + username)
+        UUID offlineId = UUID.nameUUIDFromBytes(("OfflinePlayer:" + account.username()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        //? if >=1.21.9 {
+        /*User user = new User(account.username(), offlineId, "", Optional.empty(), Optional.empty());
+        *///?} else {
+        User user = new User(account.username(), offlineId, "", Optional.empty(), Optional.empty(), User.Type.LEGACY);
+        //?}
+        UserApiService api = UserApiService.OFFLINE;
+        ProfileKeyPairManager keys = ProfileKeyPairManager.create(api, user, mc.gameDirectory.toPath());
+        ReportingContext reporting = ReportingContext.create(ReportEnvironment.local(), api);
+        return new Prepared(user, api, keys, reporting, null, UserApiService.OFFLINE_PROPERTIES);
     }
 
     /** The account's skin/profile, fetched here so the title screen never waits for it (null if unavailable). */

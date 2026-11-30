@@ -22,10 +22,6 @@ pub struct MinecraftAccount {
     /// launch until the user signs in to it again
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub signed_out: bool,
-    /// Solar Client: a Microsoft account that doesn't own Minecraft. It can only play the
-    /// official Minecraft Demo (the game is started with `--demo`).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub demo: bool,
 }
 
 fn default_account_kind() -> AccountKind {
@@ -35,10 +31,6 @@ fn default_account_kind() -> AccountKind {
 impl MinecraftAccount {
     pub fn is_microsoft(&self) -> bool {
         self.kind == AccountKind::Microsoft
-    }
-
-    pub fn is_demo(&self) -> bool {
-        self.demo
     }
 
     pub fn is_offline(&self) -> bool {

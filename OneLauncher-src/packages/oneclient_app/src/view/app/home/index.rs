@@ -70,7 +70,6 @@ impl Component for Home {
 
         let signed_in_account = try_default_account(&account);
         let signed_in = signed_in_account.is_some();
-        let demo = signed_in_account.as_ref().is_some_and(|a| a.is_demo());
         let partner_cluster = active.as_ref().map(|c| c.id);
         let partners_el = partners_section(partners.read().clone(), partner_cluster, dispatch.clone(), signed_in);
 
@@ -109,7 +108,7 @@ impl Component for Home {
                 let login = msa.clone();
                 // Without an account PLAY can't start the game: it opens the Microsoft sign-in instead.
                 let (button_text, button_enabled) = if signed_in {
-                    (if !enabled { text } else if demo { "PLAY DEMO" } else { "PLAY" }, enabled)
+                    (if !enabled { text } else { "PLAY" }, enabled)
                 } else if msa.pending {
                     ("SIGNING IN...", false)
                 } else {
@@ -138,18 +137,9 @@ impl Component for Home {
                             })
                             .text(button_text),
                     )
-                    .maybe_child(demo.then(|| {
-                        label()
-                            .text("This Microsoft account doesn't own Minecraft, so it plays the official Minecraft Demo (singleplayer, about 5 in-game days). Buy Minecraft: Java Edition for the full game.")
-                            .width(Size::px(520.))
-                            .text_align(TextAlign::Center)
-                            .font_size(text_size(13.))
-                            .color(colors::on_art_secondary())
-                            .into_element()
-                    }))
                     .maybe_child((!signed_in).then(|| {
                         label()
-                            .text("Sign in with Microsoft. No Minecraft yet? You can still play the free official Demo.")
+                            .text("Sign in with Microsoft to play, or use an offline account from Settings.")
                             .font_size(text_size(13.))
                             .color(colors::on_art_secondary())
                             .into_element()

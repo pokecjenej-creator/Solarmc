@@ -124,7 +124,7 @@ fn sign_in_card(
         )
         .child(
             label()
-                .text("No account yet? Press \"Skip for now\" and sign in later in Settings. Playing needs a Microsoft account that owns Minecraft.")
+                .text("No account yet? Press \"Skip for now\" to look around; add a Microsoft or offline account in Settings whenever you want to play.")
                 .font_size(text_size(12.))
                 .color(colors::fg_secondary()),
         )

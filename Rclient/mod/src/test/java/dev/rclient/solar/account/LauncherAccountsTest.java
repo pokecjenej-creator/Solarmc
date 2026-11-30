@@ -26,15 +26,15 @@ class LauncherAccountsTest {
         return p;
     }
 
-    private static String account(String id, String name, String kind, boolean signedOut, boolean demo) {
+    private static String account(String id, String name, String kind, boolean signedOut) {
         return "\"" + id + "\":{\"id\":\"" + id + "\",\"username\":\"" + name + "\",\"access_token\":\"at-" + name
                 + "\",\"refresh_token\":\"rt-" + name + "\",\"expires\":\"2026-11-26T18:30:00.123456Z\",\"kind\":\"" + kind
-                + "\"" + (signedOut ? ",\"signed_out\":true" : "") + (demo ? ",\"demo\":true" : "") + "}";
+                + "\"" + (signedOut ? ",\"signed_out\":true" : "") + "}";
     }
 
     @Test
     void readsMicrosoftAccount() throws Exception {
-        Path p = write("{\"users\":{" + account(A, "Alex", "microsoft", false, false) + "},\"default_user\":\"" + A + "\"}");
+        Path p = write("{\"users\":{" + account(A, "Alex", "microsoft", false) + "},\"default_user\":\"" + A + "\"}");
         List<LauncherAccounts.Account> list = LauncherAccounts.load(p);
         assertEquals(1, list.size());
         LauncherAccounts.Account a = list.get(0);
@@ -48,8 +48,8 @@ class LauncherAccountsTest {
 
     @Test
     void sortedByUsername() throws Exception {
-        Path p = write("{\"users\":{" + account(A, "zed", "microsoft", false, false) + ","
-                + account(B, "Alex", "microsoft", false, false) + "}}");
+        Path p = write("{\"users\":{" + account(A, "zed", "microsoft", false) + ","
+                + account(B, "Alex", "microsoft", false) + "}}");
         List<LauncherAccounts.Account> list = LauncherAccounts.load(p);
         assertEquals("Alex", list.get(0).username());
         assertEquals("zed", list.get(1).username());
@@ -103,27 +103,24 @@ class LauncherAccountsTest {
     }
 
     @Test
-    void signedOutAndDemoNotSwitchable() throws Exception {
-        Path p = write("{\"users\":{" + account(A, "Alex", "microsoft", true, false) + ","
-                + account(B, "Bea", "microsoft", false, true) + "}}");
+    void signedOutNotSwitchable() throws Exception {
+        Path p = write("{\"users\":{" + account(A, "Alex", "microsoft", true) + "}}");
         List<LauncherAccounts.Account> list = LauncherAccounts.load(p);
         assertFalse(list.get(0).switchable());
         assertEquals("Signed out in the launcher", list.get(0).notSwitchableReason());
-        assertFalse(list.get(1).switchable());
-        assertEquals("Demo account", list.get(1).notSwitchableReason());
     }
 
     @Test
-    void offlineNotSwitchable() throws Exception {
-        Path p = write("{\"users\":{" + account(C, "Offy", "offline", false, false) + "}}");
+    void offlineSwitchable() throws Exception {
+        Path p = write("{\"users\":{" + account(C, "Offy", "offline", false) + "}}");
         LauncherAccounts.Account a = LauncherAccounts.load(p).get(0);
-        assertFalse(a.switchable());
-        assertEquals("Offline account", a.notSwitchableReason());
+        assertTrue(a.switchable());
+        assertNull(a.notSwitchableReason());
     }
 
     @Test
     void unknownFieldsAndBrokenEntriesIgnored() throws Exception {
-        Path p = write("{\"version\":3,\"users\":{" + account(D, "Dee", "microsoft", false, false).replace("}", ",\"skin\":\"x\"}")
+        Path p = write("{\"version\":3,\"users\":{" + account(D, "Dee", "microsoft", false).replace("}", ",\"skin\":\"x\"}")
                 + ",\"bad\":{\"id\":\"not-a-uuid\"}}}");
         List<LauncherAccounts.Account> list = LauncherAccounts.load(p);
         assertEquals(1, list.size());

@@ -25,16 +25,15 @@ public final class LauncherAccounts {
 
     /** One launcher account. kind is the launcher's value: "microsoft" or "offline". */
     public record Account(UUID id, String username, String accessToken, String refreshToken, Instant expires,
-                          String kind, boolean signedOut, boolean demo) {
+                          String kind, boolean signedOut) {
         public boolean switchable() {
             return notSwitchableReason() == null;
         }
 
         /** Why this account can't be switched to, or null if it can. */
         public String notSwitchableReason() {
-            if (!"microsoft".equals(kind)) return "Offline account";
+            if (!"microsoft".equals(kind)) return null; // offline accounts are switchable
             if (signedOut) return "Signed out in the launcher";
-            if (demo) return "Demo account";
             return null;
         }
 
@@ -56,7 +55,7 @@ public final class LauncherAccounts {
                     JsonObject o = e.getValue().getAsJsonObject();
                     out.add(new Account(UUID.fromString(str(o, "id")), str(o, "username"), str(o, "access_token"),
                             str(o, "refresh_token"), instant(str(o, "expires")),
-                            o.has("kind") ? str(o, "kind") : "microsoft", bool(o, "signed_out"), bool(o, "demo")));
+                            o.has("kind") ? str(o, "kind") : "microsoft", bool(o, "signed_out")));
                 } catch (RuntimeException skip) {
                     // a broken entry doesn't hide the others
                 }

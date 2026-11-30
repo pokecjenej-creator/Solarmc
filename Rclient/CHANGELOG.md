@@ -1,5 +1,19 @@
 # Solar Client changelog
 
+## 1.0.27 (2026-11-30)
+
+### New
+- Solar Clubs: create or join a club, see its leaderboard, and get your club tag after your name in chat, the tab list and name tags.
+- Outfits, gifts and leaderboards in the Solar menu: save and apply outfits, send store items to friends, and compare playtime.
+- Offline accounts no longer need a Microsoft account first: Settings -> Accounts -> Add offline.
+- Signing in is optional while you look around: press "Skip for now", then add a Microsoft or offline account in Settings when you want to play.
+
+### Improved
+- Removed the "based on OneClient" note from the Windows file properties, Linux shortcuts and website FAQ; the GPL attribution stays in the source.
+
+### Fixed
+- Removed demo mode. A Microsoft account that doesn't own Minecraft now gets a clear sign-in error instead of launching the demo.
+
 ## 1.0.26 (2026-11-29)
 
 ### New

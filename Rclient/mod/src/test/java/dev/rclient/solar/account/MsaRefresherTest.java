@@ -56,7 +56,7 @@ class MsaRefresherTest {
     }
 
     private static LauncherAccounts.Account account(Instant expires) {
-        return new LauncherAccounts.Account(ID, "Alex", "mc-old", "rt1", expires, "microsoft", false, false);
+        return new LauncherAccounts.Account(ID, "Alex", "mc-old", "rt1", expires, "microsoft", false);
     }
 
     @Test
@@ -111,11 +111,11 @@ class MsaRefresherTest {
     }
 
     @Test
-    void noMinecraftMessage() {
-        FakeHttp http = happyChain().answer(MsaRefresher.PROFILE_URL, 404, "{\"error\":\"NOT_FOUND\"}");
+    void profileErrorFails() {
+        FakeHttp http = happyChain().answer(MsaRefresher.PROFILE_URL, 500, "{\"error\":\"SERVER_ERROR\"}");
         MsaRefresher.AuthException e = assertThrows(MsaRefresher.AuthException.class,
                 () -> new MsaRefresher(http).sessionFor(account(NOW.minusSeconds(10)), NOW));
-        assertEquals("This account doesn't own Minecraft", e.getMessage());
+        assertEquals("Minecraft sign-in failed", e.getMessage());
     }
 
     @Test

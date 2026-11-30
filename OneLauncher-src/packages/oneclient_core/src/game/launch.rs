@@ -490,10 +490,6 @@ async fn start(
         profile.force_fullscreen,
         profile.game_args.as_deref(),
     );
-    // Solar Client: accounts that don't own Minecraft play the official demo
-    if account.is_demo() {
-        mc_args.push("--demo".to_string());
-    }
     // Solar Client partner servers: "-Dsolar.quickPlayMultiplayer=host[:port]" joins that server on start
     if let Some(server) = extra_jvm_arg
         .and_then(|a| a.split_whitespace().find_map(|t| t.strip_prefix("-Dsolar.quickPlayMultiplayer=")))
