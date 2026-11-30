@@ -41,6 +41,8 @@ public final class CapeManager {
     public record Tag(String text, int rgb) {}
     private static final Map<UUID, List<Tag>> TAGS = new ConcurrentHashMap<>();
     private static final int DEFAULT_TAG_RGB = 0xFFB43A;
+    /** Solar club tag per player (lookup reply "clubs"), shown as [TAG] after the name. */
+    private static final Map<UUID, dev.rclient.solar.ClubsJson.Tag> CLUBS = new ConcurrentHashMap<>();
     /** Players the server reports as Solar Client users (lookup reply "solar": [uuid without dashes, ...]). */
     private static final Set<UUID> SOLAR = ConcurrentHashMap.newKeySet();
     private static final Set<UUID> asked = ConcurrentHashMap.newKeySet();
@@ -81,6 +83,28 @@ public final class CapeManager {
         }
         return TAGS.getOrDefault(uuid, List.of());
     }
+    /**
+     * Club tag of this player, or null. Dev/testing only: -Drclient.testClub=SUN:#FF9A3A gives your own player that
+     * tag locally (read on every call so a game test can change it).
+     */
+    public static dev.rclient.solar.ClubsJson.Tag clubFor(UUID uuid) {
+        if (uuid == null) return null;
+        String test = System.getProperty("rclient.testClub");
+        if (test != null && !test.isEmpty() && isSelf(uuid)) {
+            String[] tc = test.split(":", 2);
+            return new dev.rclient.solar.ClubsJson.Tag(tc[0].trim().toUpperCase(Locale.ROOT),
+                    tc.length > 1 ? dev.rclient.solar.ClubsJson.rgb(tc[1]) : dev.rclient.solar.ClubsJson.DEFAULT_RGB);
+        }
+        return CLUBS.get(uuid);
+    }
+
+    /** Clubs screen: your own club changed (joined, left, new tag/colour); show it right away. */
+    public static void setSelfClub(dev.rclient.solar.ClubsJson.Tag tag) {
+        UUID self = Minecraft.getInstance().getUser().getProfileId();
+        if (self == null) return;
+        if (tag == null) CLUBS.remove(self); else CLUBS.put(self, tag);
+    }
+
     public static String auraFor(UUID uuid) { return testOr(uuid, "aura", "rclient.testAura", AURAS); }
     public static String bootsFor(UUID uuid) { return testOr(uuid, "boots", "rclient.testBoots", BOOTS); }
     public static String backFor(UUID uuid) { return testOr(uuid, "back", "rclient.testBack", BACKS); }
@@ -178,6 +202,7 @@ public final class CapeManager {
         PETS.clear();
         SOLAR.clear();
         TAGS.clear();
+        CLUBS.clear();
         asked.clear();
         lastRefresh = 0;
     }
@@ -222,6 +247,11 @@ public final class CapeManager {
                 Map<UUID, String> faces = readMap(root, "faces");
                 Map<UUID, String> pets = readMap(root, "pets");
                 Map<UUID, List<Tag>> tags = readTags(root);
+                Map<UUID, dev.rclient.solar.ClubsJson.Tag> clubs = new HashMap<>();
+                dev.rclient.solar.ClubsJson.lookupTags(root).forEach((k, v) -> {
+                    UUID u = parse(k);
+                    if (u != null) clubs.put(u, v);
+                });
                 Set<UUID> solar = new HashSet<>();
                 if (root.has("solar") && root.get("solar").isJsonArray()) {
                     for (JsonElement e : root.getAsJsonArray("solar")) {
@@ -243,6 +273,8 @@ public final class CapeManager {
                     put(PETS, u, pets.get(u));
                     List<Tag> t = tags.get(u);
                     if (t == null || t.isEmpty()) TAGS.remove(u); else TAGS.put(u, t);
+                    var club = clubs.get(u);
+                    if (club == null) CLUBS.remove(u); else CLUBS.put(u, club);
                 }
                 // players we asked about but who are not in the reply have no Rclient cape (anymore)
                 for (UUID u : requested) {
