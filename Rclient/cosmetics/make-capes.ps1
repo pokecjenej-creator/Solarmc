@@ -189,6 +189,40 @@ $designs.obsidian = {   # Obsidian: dark glass with a gold edge
     return Mix $glass $sheen ((($fx * 3 + $fy * 5) % 11) / 22.0)
 }
 
+# ---------- Corrupted Universe community event (unlocked for everyone as the community plays on corruptedmc.lol) ----------
+
+$designs.cu_rift = {    # Corrupted Rift: a glitching purple crack through black
+    param($fx, $fy)
+    $void = Rgb '#07030D'; $deep = Rgb '#3E0F6B'; $purple = Rgb '#8B2BE2'; $core = Rgb '#E7B6FF'
+    $crack = @(3, 4, 5, 6, 5, 4, 3, 2, 3, 4, 5, 6, 7, 6, 5, 4)[$fy]
+    $d = [Math]::Abs($fx - $crack)
+    if ($d -eq 0) { return $core }
+    if ($d -eq 1) { return $purple }
+    if ($d -eq 2) { return $deep }
+    # glitch scanlines: broken rows of purple pixels
+    if (($fy -eq 4 -or $fy -eq 11) -and (($fx + $fy) % 3 -eq 0)) { return Rgb '#B04DFF' }
+    if ((($fx * 7 + $fy * 13) % 23) -eq 0) { return Rgb '#5A1C9A' }
+    return Mix $void (Rgb '#14081F') ($fy / 15.0)
+}
+
+$designs.cu_core = {    # Corrupted Core: a purple core in the void, corrupted pixels and the CU letters
+    param($fx, $fy)
+    $void = Rgb '#050208'; $glow = Rgb '#4A0E80'; $mid = Rgb '#A030FF'; $hot = Rgb '#F0C8FF'; $letter = Rgb '#D9A6FF'
+    # "CU" in 3x5 pixel letters at the bottom (C at fx 1..3, U at fx 6..8, rows 10..14)
+    if ($fy -ge 10 -and $fy -le 14) {
+        $r = $fy - 10
+        if ($fx -ge 1 -and $fx -le 3 -and ($fx -eq 1 -or $r -eq 0 -or $r -eq 4)) { return $letter }
+        if ($fx -ge 6 -and $fx -le 8 -and ($fx -eq 6 -or $fx -eq 8 -or $r -eq 4)) { return $letter }
+    }
+    $dx = $fx - 4.5; $dy = $fy - 5.0
+    $d = [Math]::Sqrt($dx * $dx + $dy * $dy)
+    if ($d -le 1.6) { return $hot }
+    if ($d -le 2.9) { return $mid }
+    if ((($fx * 7 + $fy * 13) % 11) -eq 0) { return Rgb '#C060FF' }    # corrupted pixels
+    if ($d -le 4.6) { return Mix $glow $void (($d - 2.9) / 1.7) }
+    return $void
+}
+
 New-Item -ItemType Directory -Force (Join-Path $Out 'capes'), (Join-Path $Out 'previews') | Out-Null
 foreach ($id in $designs.Keys) {
     $paint = $designs[$id]

@@ -1,0 +1,1 @@
+{"id":"face_monocle","slot":"face","attach":"head","parts":[{"name":"p0","origin":[0.5,-5.6,-4.6],"size":[3,3,0.3],"pivot":[0,0,0],"rot":[0,0,0],"swatch":2},{"name":"p1","origin":[0.8,-5.3,-4.62],"size":[2.4,2.4,0.3],"pivot":[0,0,0],"rot":[0,0,0],"swatch":4},{"name":"p2","origin":[3.2,-2.8,-4.5],"size":[0.3,4,0.3],"pivot":[0,0,0],"rot":[0,0,0],"swatch":2}],"anims":[]}

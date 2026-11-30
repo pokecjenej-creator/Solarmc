@@ -24,6 +24,8 @@ public class AccountsScreen extends Screen {
     private List<LauncherAccounts.Account> accounts = new ArrayList<>();
     private String status;
     private boolean busy;
+    /** Set when the player leaves during a switch: the late result is then dropped, nothing is applied. */
+    private java.util.concurrent.atomic.AtomicBoolean cancel = new java.util.concurrent.atomic.AtomicBoolean();
 
     public AccountsScreen(Screen parent) {
         super(Component.literal("Accounts"));
@@ -53,9 +55,12 @@ public class AccountsScreen extends Screen {
         busy = true;
         status = "Switching to " + a.username() + "…";
         rebuildWidgets();
-        AccountSwitcher.switchTo(a).whenComplete((ok, err) -> {
+        var myCancel = new java.util.concurrent.atomic.AtomicBoolean();
+        cancel = myCancel;
+        AccountSwitcher.switchTo(a, myCancel::get).whenComplete((ok, err) -> {
             Minecraft mc = Minecraft.getInstance();
             mc.execute(() -> {
+                if (myCancel.get()) return; // the player left; this screen is gone
                 busy = false;
                 if (err == null) {
                     mc.setScreen(parent);
@@ -70,7 +75,7 @@ public class AccountsScreen extends Screen {
 
     @Override
     public void onClose() {
-        if (busy) return;
+        cancel.set(true); // Back/Esc also cancels a switch still in progress
         Minecraft mc = Minecraft.getInstance();
         mc.setScreen(parent);
     }

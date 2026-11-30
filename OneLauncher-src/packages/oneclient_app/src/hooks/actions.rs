@@ -2943,6 +2943,18 @@ async fn launch(actions: &Actions, cluster_id: ClusterId, extra_jvm_arg: Option<
         return;
     }
 
+    // Solar Clips records through an external ffmpeg: fetched once in the background, passed to the game when ready
+    let solar = state.clusters.get(cluster_id).await.is_ok_and(|cluster| {
+        crate::rclient::Mode::of(&cluster) == Some(crate::rclient::Mode::Rclient)
+            || crate::rclient::is_solar_version_instance(&cluster)
+    });
+    let extra_jvm_arg = if solar {
+        crate::solar_ffmpeg::ensure_in_background(&state);
+        crate::solar_ffmpeg::with_jvm_arg(extra_jvm_arg)
+    } else {
+        extra_jvm_arg
+    };
+
     off_ui(async move {
         let extra = extra_jvm_arg.as_deref();
         if let Err(err) = oneclient_core::launch_cluster_with(

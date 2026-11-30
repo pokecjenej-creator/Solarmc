@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration "solar-installer": the NSIS installer made by cargo-packager
+  ("Solar Client_<version>_x64-setup.exe"; SolarClient.exe inside it is already signed by "solar-exe").
+  Paste this into the SignPath portal: project "solar-client" -> Artifact Configurations -> slug "solar-installer".
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="*-setup.exe" min-matches="1" max-matches="1">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

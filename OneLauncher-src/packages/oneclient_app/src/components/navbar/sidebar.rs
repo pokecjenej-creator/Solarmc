@@ -53,6 +53,7 @@ fn items(route: &Route, admin: bool) -> Vec<Item> {
         },
         Item { icon: IconType::Brush01, label: "Wardrobe", target: Route::Wardrobe {}, active: *route == Route::Wardrobe {} },
         Item { icon: IconType::Colors, label: "Cosmetics Store", target: Route::CosmeticsStore {}, active: *route == Route::CosmeticsStore {} },
+        Item { icon: IconType::Globe01, label: "Corrupted Universe", target: Route::CorruptedUniverse {}, active: *route == Route::CorruptedUniverse {} },
         Item { icon: IconType::LineChartUp01, label: "Playtime", target: Route::Stats {}, active: *route == Route::Stats {} },
         Item { icon: IconType::Users01, label: "Referral", target: Route::Referral {}, active: *route == Route::Referral {} },
     ];

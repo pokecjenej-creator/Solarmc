@@ -32,4 +32,15 @@ public interface MinecraftAccountAccessor {
     @Mutable
     @Accessor("profileFuture")
     void rclient$setProfileFuture(CompletableFuture<?> future);
+
+    @Accessor("profileFuture")
+    CompletableFuture<?> rclient$getProfileFuture();
+
+    /** Multiplayer/chat/Realms permissions and bans of the current account. */
+    @Mutable
+    @Accessor("userPropertiesFuture")
+    void rclient$setUserPropertiesFuture(CompletableFuture<?> future);
+
+    @Accessor("userPropertiesFuture")
+    CompletableFuture<?> rclient$getUserPropertiesFuture();
 }

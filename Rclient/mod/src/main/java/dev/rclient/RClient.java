@@ -12,7 +12,8 @@ import org.slf4j.LoggerFactory;
 /**
  * Solar Client (internal id "rclient"): branding (loading screen, title screen, window title), capes, and the
  * "SolarConfig" skin for
- * OneConfig. Right Shift opens OneConfig's menu (OneConfig's own default key); the HUD and mods come from the
+ * OneConfig. Right Shift opens the Solar Mods menu (built-in HUD mods, custom crosshair, HUD editor; SolarConfig is
+ * one click away in it); more HUD and mods come from the
  * launcher's OneClient bundles (VanillaHUD, EvergreenHUD, PolyCrosshair, PolySprint, ...).
  */
 public class RClient implements ClientModInitializer {
@@ -25,11 +26,23 @@ public class RClient implements ClientModInitializer {
     public void onInitializeClient() {
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         CosmeticLayer.register(); // Cosmetics Store hats, auras and boots as 3D models on players
+        dev.rclient.emote.EmoteKey.register(); // emote wheel (B)
+        dev.rclient.clips.Clips.init(); // instant-replay clips (F8), off until turned on in Solar > Clips
+        dev.rclient.mods.SolarMods.init(); // built-in Solar mods (Coordinates, Crosshair, ...) and their HUD
+        dev.rclient.mods.MenuKey.register(); // Right Shift: Solar Mods menu
         LOG.info("{} {} loaded (by {})", NAME, VERSION, OWNER);
     }
 
     private void tick(Minecraft mc) {
+        dev.rclient.solar.Friends.tick(mc); // friends: where you play (never LAN/private addresses), requests, parties
+        dev.rclient.solar.EventPing.tick(mc); // Corrupted Universe event playtime (only event servers are reported)
+        dev.rclient.solar.PartnerPing.tick(mc); // "join a partner server" quest (only partner servers are reported)
+        dev.rclient.solar.DailyWatcher.tick(mc); // daily rewards toasts
         CapeManager.tick();   // also ticks while disconnected so the cache is cleared on leaving a server
         Rconfig.tick();       // applies the SolarConfig skin as soon as OneConfig is ready (also on the title screen)
+        dev.rclient.emote.EmoteKey.tick(mc);
+        dev.rclient.emote.Emotes.tick(mc);
+        dev.rclient.clips.Clips.tick(mc);
+        dev.rclient.mods.MenuKey.tick(mc);
     }
 }

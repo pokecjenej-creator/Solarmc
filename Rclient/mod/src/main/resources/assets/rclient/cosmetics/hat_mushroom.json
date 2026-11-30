@@ -1,0 +1,1 @@
+{"id":"hat_mushroom","slot":"hat","attach":"head","parts":[{"name":"p0","origin":[-6,-11,-6],"size":[12,3.5,12],"pivot":[0,0,0],"rot":[0,0,0],"swatch":0},{"name":"p1","origin":[-4.5,-12.5,-4.5],"size":[9,1.5,9],"pivot":[0,0,0],"rot":[0,0,0],"swatch":0},{"name":"p2","origin":[-4.3,-8,-4.3],"size":[8.6,0.6,8.6],"pivot":[0,0,0],"rot":[0,0,0],"swatch":2}],"anims":[]}

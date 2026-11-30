@@ -22,11 +22,22 @@ public final class Rconfig {
     private static final int BLACK = 0xFF0A0907, SIDEBAR = 0xFF110F0A, PANEL = 0xFF18150C, PANEL2 = 0xFF1E1A0E;
     private static final int ACCENT = 0xFFFFC400, TEXT = 0xFFFFF3C4, TEXT2 = 0xFF8F8664, BORDER = 0x40FFC400;
     private static final int TRACK = 0xFF2A2516;
-    private static final String LOGO = "/assets/rclient/brand/rconfig.svg";
+    /** SolarConfig logo (OneConfig loads SVGs from the classpath). */
+    public static final String LOGO = "/assets/rclient/brand/rconfig.svg";
     private static final String THEME_ID = "rclient";
 
     private static boolean applied, failed, warned;
     private static int attempts;
+
+    /**
+     * Title of a mod group in OneConfig's lists (e.g. the Keybinds page): OneConfig's own group, and any text title that
+     * says "OneConfig", reads SolarConfig. Titles that are not plain text (chat components) are left alone.
+     */
+    public static Object groupTitle(String modId, Object title) {
+        if (!(title instanceof String text)) return title;
+        if ("oneconfig".equals(modId)) return NAME;
+        return text.contains("OneConfig") ? text.replace("OneConfig", NAME) : text;
+    }
 
     public static boolean present() { return FabricLoader.getInstance().isModLoaded("oneconfig"); }
 

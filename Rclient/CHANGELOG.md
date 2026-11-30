@@ -1,5 +1,114 @@
 # Solar Client changelog
 
+## 1.0.26 (2026-11-29)
+
+### New
+- Right Shift from raw key press, layout fixes, Solar Mods game test.
+- Fetch an LGPL ffmpeg for Solar Clips on first Solar launch.
+- Solar Client instance made from the Solar Client Better modpack (26.2).
+- Lunar-style Solar Mods menu, mod options, HUD editor, Right Shift.
+- HUD hook, Coordinates, Crosshair and HUD mods.
+- Solar mod model, HUD positions and config.
+
+### Improved
+- Finish recorder FPS work, drop dev bench knobs.
+
+## Unreleased
+
+### New
+- Right Shift opens the new Solar Mods menu: search, categories, mod cards with Enabled/Disabled and options. SolarConfig is still there under "More mods".
+- Built-in mods: Coordinates, custom Crosshair, FPS, CPS, Ping, Clock, Direction, Memory, Keystrokes, Armor Status, Potion Effects.
+- Edit HUD Layout: drag and resize Solar widgets.
+
+## 1.0.25 (2026-11-28)
+
+### New
+- Solar partner servers at the top of the Multiplayer list.
+- Friends screen, party follow and toasts.
+- Solar mod hot-fixes tested; signing docs; macOS build prep.
+- Solar Clips instant replay, Clips screen and share uploads.
+- Rewards screen with login streak and daily quests, in title and pause menus.
+- Friends state, presence and notices.
+- Daily rewards data, toasts and partner server ping.
+
+### Fixed
+- Two Json.parseFeaturedServers after merging daily rewards and partner servers.
+- Segments split on IDR, raw GL readback up to 26.1, measured game test.
+- Rewards screen fits all quests, progress text no longer overlaps the coin.
+
+## 1.0.24 (2026-11-28)
+
+### New
+- Solar Client for Minecraft 1.8.9: SolarConfig instead of OneConfig, Solar branding and Solar capes, including animated ones.
+- New versions in the version list: Solar Client 1.9.4, 1.10.2, 1.11.2, 1.12.2, 1.16.5 and 1.20.1, with Solar branding and Solar capes.
+
+### Fixed
+- The Keybinds page in SolarConfig no longer says "OneConfig".
+
+## 1.0.23 (2026-11-28)
+
+### Fixed
+- Every version in the version list is Solar Client now: 1.21.1, 1.21.10, 26.1.2, 26.2 and 26.3 get the Solar mod (SolarConfig, HUD, cosmetics) instead of plain OneClient with OneConfig.
+- 1.8.9, which has no Solar mod yet, is no longer in the version list on Home.
+
+## 1.0.22 (2026-11-27)
+
+### New
+- 200 new cosmetics in the Cosmetics Store.
+- Wings and backpacks: 25 wings that flap as you walk and 15 backpacks. They take the place of your cape.
+- Pets: 25 little companions that float by your shoulder and look where you look.
+- Face items: 20 glasses, masks, visors and more.
+- Emotes: 25 emotes like Wave, Disco, Sit and Air Guitar. Press B in game to open the emote wheel. Solar players on the same server see them too.
+- 30 more hats, 20 more auras, 15 more boots and 25 more capes, 8 of them animated.
+- Search and new tabs in the Cosmetics Store, and the new kinds in the in-game Wardrobe.
+
+### Earlier, not released yet
+- 3D pictures of every hat, aura and pair of boots in the Cosmetics Store.
+- Player tags show after the name in the tab list, in colour.
+- Corrupted Universe event page in the launcher, and Solar coins for your own hours in the event.
+
+### Fixed
+- The game no longer freezes for a moment after you switch accounts in game.
+
+## 1.0.21 (2026-11-27)
+
+### New
+- 23 new cosmetics: 5 hats, 5 auras, 5 boots and 8 capes, 3 of them animated.
+- 3D pictures of every hat, aura and pair of boots in the Cosmetics Store.
+- Player tags show after the name in the tab list, in colour.
+- Corrupted Universe event page in the launcher (the event starts soon).
+- Earn Solar coins for your own hours in the Corrupted Universe event: 50 coins at 5 hours, up to 1000 at 100 hours.
+
+### Fixed
+- The game no longer freezes for a moment after you switch accounts in game.
+- After switching accounts, multiplayer, chat and Realms use the new account's settings.
+- Pressing Back or Esc on the Accounts screen cancels a switch that is still loading.
+
+## 1.0.20 (2026-11-27)
+
+### New
+- 23 new cosmetics: 5 hats, 5 auras, 5 boots and 8 capes, 3 of them animated.
+- 3D pictures of every hat, aura and pair of boots in the Cosmetics Store.
+- Player tags show after the name in the tab list, in colour.
+- Corrupted Universe event page in the launcher (the event starts soon).
+- Earn Solar coins for your own hours in the Corrupted Universe event: 50 coins at 5 hours, up to 1000 at 100 hours.
+- 4 animated capes and 3 more 3D items: headphones, bubbles and rocket boots.
+
+## 1.0.19 (2026-11-27)
+
+### New
+- Event launch switch, event coin rewards, update news with banner, animated capes.
+
+## 1.0.18 (2026-11-27)
+
+### New
+- Corrupted Universe community event.
+
+## 1.0.17 (2026-11-27)
+
+### New
+- 7 new 3D store items: cat ears, devil horns, wizard hat, orbit and heart auras, winged and slime boots.
+
 ## 1.0.16 (2026-11-26)
 
 ### New

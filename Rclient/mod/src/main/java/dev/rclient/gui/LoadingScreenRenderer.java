@@ -12,8 +12,8 @@ import net.minecraft.resources.ResourceLocation;
 public final class LoadingScreenRenderer {
     public static final ResourceLocation LOGO = Gfx.id("rclient", "textures/logo.png");
     private static final String[] TIPS = {
-            "Right Shift opens SolarConfig",
-            "SolarConfig: HUD, crosshair, sprint and all mod settings",
+            "Right Shift opens the Solar Mods menu",
+            "Edit HUD Layout: drag Solar widgets anywhere on screen",
             "Equip your Solar Client cape in the launcher Wardrobe",
             "Play more to unlock new Solar Client capes",
             "Performance mods come with the Solar Client launcher"

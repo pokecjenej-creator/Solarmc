@@ -3,6 +3,7 @@ mod clusters;
 mod debug;
 mod home;
 mod admin;
+mod corrupted;
 mod store;
 mod referral;
 mod stats;
@@ -79,6 +80,7 @@ pub(crate) use clusters::{
 pub use debug::Debug;
 pub use home::Home;
 pub use admin::Admin;
+pub use corrupted::CorruptedUniverse;
 pub use store::{CosmeticsStore, OwnedCosmetics};
 pub use referral::Referral;
 pub use stats::Stats;

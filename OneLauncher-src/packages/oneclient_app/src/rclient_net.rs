@@ -155,7 +155,7 @@ pub async fn equip(cape: String) -> Result<Cosmetics, String> {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct StoreItem {
     pub id: String,
-    /// "cape", "hat", "aura" or "boots"
+    /// "cape", "hat", "aura", "boots", "back" (wings and backpacks), "face", "pet" or "emote"
     pub slot: String,
     pub name: String,
     pub price: u32,
@@ -169,6 +169,17 @@ pub struct Equipped {
     pub hat: String,
     pub aura: String,
     pub boots: String,
+    // 1.0.22 slots: older servers do not send them
+    #[serde(default = "none")]
+    pub back: String,
+    #[serde(default = "none")]
+    pub face: String,
+    #[serde(default = "none")]
+    pub pet: String,
+}
+
+fn none() -> String {
+    "none".to_string()
 }
 
 impl Equipped {
@@ -177,7 +188,12 @@ impl Equipped {
             "cape" => &self.cape,
             "hat" => &self.hat,
             "aura" => &self.aura,
-            _ => &self.boots,
+            "back" => &self.back,
+            "face" => &self.face,
+            "pet" => &self.pet,
+            "boots" => &self.boots,
+            // emotes are owned, never equipped
+            _ => "none",
         }
     }
 }
@@ -418,6 +434,12 @@ pub struct AdminStats {
     pub players: Vec<AdminPlayer>,
     pub totals: AdminTotals,
     pub capes: Vec<CapeName>,
+    /// lower-case tag -> "#RRGGBB" for every tag in use (servers from 1.0.20)
+    #[serde(default, rename = "tagColors")]
+    pub tag_colors: std::collections::BTreeMap<String, String>,
+    /// colours to choose from for a tag
+    #[serde(default, rename = "tagPalette")]
+    pub tag_palette: Vec<String>,
 }
 
 /// Public: no sign-in needed to read news.
@@ -470,6 +492,11 @@ pub async fn admin_give_cape(name: String, cape: String, remove: bool) -> Result
 
 pub async fn admin_set_tags(name: String, tags: Vec<String>) -> Result<AdminStats, String> {
     launcher::off_ui(async move { parse(call("admin_set_tags", json!({ "name": name, "tags": tags })).await?) }).await
+}
+
+/// Colour of a tag in the in-game tab list (`color` is "#RRGGBB").
+pub async fn admin_tag_color(tag: String, color: String) -> Result<AdminStats, String> {
+    launcher::off_ui(async move { parse(call("admin_tag_color", json!({ "tag": tag, "color": color })).await?) }).await
 }
 
 pub async fn admin_set_admin(name: String, admin: bool) -> Result<AdminStats, String> {
@@ -622,4 +649,90 @@ pub fn format_hours(hours: f64) -> String {
     } else {
         format!("{hours:.1} h")
     }
+}
+
+// ---------------- community events (Corrupted Universe) ----------------
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct EventReward {
+    pub hours: i64,
+    pub id: String,
+    pub slot: String,
+    pub name: String,
+    pub description: String,
+    pub unlocked: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct EventCoinReward {
+    pub hours: i64,
+    pub coins: i64,
+    pub claimed: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct EventTop {
+    pub name: String,
+    pub hours: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommunityEvent {
+    pub name: String,
+    pub server: String,
+    pub goal_hours: i64,
+    pub hours: f64,
+    pub players: i64,
+    pub online: i64,
+    #[serde(default)]
+    pub my_hours: f64,
+    /// false until an admin launches the event (hours only count while it runs)
+    #[serde(default)]
+    pub active: bool,
+    #[serde(default)]
+    pub coin_rewards: Vec<EventCoinReward>,
+    pub rewards: Vec<EventReward>,
+    pub top: Vec<EventTop>,
+}
+
+/// The Corrupted Universe event: community hours, rewards and top players (with your own hours when signed in).
+pub async fn community_event() -> Result<CommunityEvent, String> {
+    launcher::off_ui(async {
+        let v = match call("event", json!({ "event": "cu" })).await {
+            Ok(v) => v,
+            // not signed in (or a Demo account): the event is public, just without your own hours
+            Err(_) => call_public("event").await?,
+        };
+        parse::<CommunityEvent>(v)
+    })
+    .await
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdminEvent {
+    pub id: String,
+    pub name: String,
+    pub server: String,
+    pub active: bool,
+    pub hours: f64,
+    pub goal_hours: i64,
+}
+
+#[derive(Deserialize)]
+struct AdminEventList {
+    events: Vec<AdminEvent>,
+}
+
+pub async fn admin_events() -> Result<Vec<AdminEvent>, String> {
+    launcher::off_ui(async { parse::<AdminEventList>(call("admin_events", json!({})).await?).map(|l| l.events) }).await
+}
+
+/// Launches (active = true) or stops a community event. Launching also posts a news item.
+pub async fn admin_event_set(event: String, active: bool) -> Result<Vec<AdminEvent>, String> {
+    launcher::off_ui(async move {
+        parse::<AdminEventList>(call("admin_event_set", json!({ "event": event, "active": active })).await?).map(|l| l.events)
+    })
+    .await
 }

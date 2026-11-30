@@ -27,6 +27,9 @@ fn version_label(c: &Cluster) -> String {
     if let Some(mode) = Mode::of(c) {
         return format!("{} {}", mode.name(), c.mc_version);
     }
+    if crate::rclient::is_solar_version_instance(c) {
+        return format!("{} {}", Mode::Rclient.name(), c.mc_version);
+    }
     format!("{} {}", c.mc_loader, c.mc_version)
 }
 
@@ -51,7 +54,10 @@ impl Component for Home {
             });
         });
 
-        let sorted = sort_clusters_for_home(settled_or_loading(&clusters_query).unwrap_or_default());
+        let sorted: Vec<Cluster> = sort_clusters_for_home(settled_or_loading(&clusters_query).unwrap_or_default())
+            .into_iter()
+            .filter(crate::rclient::shown_on_home)
+            .collect();
         if active_id.read().is_none()
             && let Some(first) = sorted.first()
         {

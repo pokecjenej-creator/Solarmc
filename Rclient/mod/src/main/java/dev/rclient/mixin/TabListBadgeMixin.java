@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Tab list: Solar badge before the names of Solar Client players. */
+/** Tab list: Solar badge before the names of Solar Client players and their tags (from admins) after it. */
 @Mixin(PlayerTabOverlay.class)
 public abstract class TabListBadgeMixin {
     @Inject(method = "getNameForDisplay", at = @At("RETURN"), cancellable = true)
@@ -19,6 +19,6 @@ public abstract class TabListBadgeMixin {
         *///?} else {
         var uuid = info.getProfile().getId();
         //?}
-        cir.setReturnValue(SolarBadge.decorate(uuid, cir.getReturnValue()));
+        cir.setReturnValue(SolarBadge.decorateTab(uuid, cir.getReturnValue()));
     }
 }

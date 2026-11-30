@@ -2,10 +2,18 @@
 // Auth: requests carry the player's Minecraft access token (X-MC-Token); it is resolved with
 // Mojang's profile endpoint, so a player can only ever act as their own Minecraft account.
 // Playtime is counted here from heartbeats (max 150 s per beat), never trusted from the client.
+// Daily rewards ("daily", "daily_claim"): a login streak and daily quests, paid from counters this function keeps.
+// Friends/parties: friend_*, friends_* and party_* (see friends.ts).
 // Public actions: "lookup" (which cape/tags a list of players has), "news" and "announcements_active".
 // Admin actions (admin_*): only for accounts in rclient.admins.
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { NEW_ITEMS } from "./catalog.ts";
+import {
+  currentStreak, type DayStats, LOGIN_MIN_SECONDS, nextResetIso, partnerHost, QUESTS, questProgress, rewardForStreak,
+  STREAK_REWARDS, streakAfterClaim, utcDay,
+} from "./daily.ts";
+import { friendsAction, FriendsError } from "./friends.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
@@ -32,9 +40,12 @@ const CAPES = [
 // (coin_bonus) - coins_spent. Earned coins are derived from playtime, so they can't be double counted.
 const COINS_PER_HOUR = 10;
 const COINS_PER_INVITE = 100;
-const SLOTS = ["cape", "hat", "aura", "boots"] as const;
-type Slot = (typeof SLOTS)[number];
-const STORE: { id: string; slot: Slot; name: string; price: number; description: string }[] = [
+// back = wings and backpacks (hide the cape), face = masks/glasses, pet = a companion, emote = owned, never equipped
+const SLOTS = ["cape", "hat", "aura", "boots", "back", "face", "pet", "emote"] as const;
+const EQUIP_SLOTS = ["cape", "hat", "aura", "boots", "back", "face", "pet"];
+export type Slot = (typeof SLOTS)[number];
+export type Item = { id: string; slot: Slot; name: string; price: number; description: string; event?: string };
+const STORE: Item[] = [
   { id: "aurora", slot: "cape", name: "Aurora", price: 500, description: "Northern lights in green and violet." },
   { id: "ember", slot: "cape", name: "Ember", price: 400, description: "Glowing coals on black." },
   { id: "ocean", slot: "cape", name: "Ocean Tide", price: 400, description: "Deep blue waves." },
@@ -51,12 +62,248 @@ const STORE: { id: string; slot: Slot; name: string; price: number; description:
   { id: "boots_cloud", slot: "boots", name: "Cloud Steps", price: 250, description: "Little clouds where you walk." },
   { id: "boots_flame", slot: "boots", name: "Fire Walk", price: 350, description: "A trail of flames." },
   { id: "boots_snow", slot: "boots", name: "Snow Trail", price: 300, description: "Snowflakes behind you." },
+  { id: "cat_ears", slot: "hat", name: "Cat Ears", price: 250, description: "Black cat ears that twitch now and then." },
+  { id: "horns_devil", slot: "hat", name: "Devil Horns", price: 400, description: "Curved red horns." },
+  { id: "wizard_hat", slot: "hat", name: "Wizard Hat", price: 550, description: "A tall purple hat with glowing stars." },
+  { id: "aura_orbit", slot: "aura", name: "Orbit", price: 650, description: "Three tiny planets circle around you." },
+  { id: "aura_hearts", slot: "aura", name: "Heart Aura", price: 450, description: "Hearts float up around you." },
+  { id: "boots_winged", slot: "boots", name: "Winged Boots", price: 500, description: "Golden boots with flapping wings." },
+  { id: "boots_slime", slot: "boots", name: "Slime Boots", price: 300, description: "Wobbly green slime blocks." },
+  // animated capes (the mod flips through 8 frames)
+  { id: "anim_plasma", slot: "cape", name: "Plasma", price: 1000, description: "Animated: purple and cyan plasma that never stops moving." },
+  { id: "anim_pulse", slot: "cape", name: "Solar Pulse", price: 1200, description: "Animated: a beating sun with turning rays." },
+  { id: "anim_rain", slot: "cape", name: "Digital Rain", price: 900, description: "Animated: green code falling down your back." },
+  { id: "anim_inferno", slot: "cape", name: "Inferno", price: 1100, description: "Animated: flames rising up the cape." },
+  { id: "headphones", slot: "hat", name: "Headphones", price: 350, description: "Glowing headphones that pulse to the beat." },
+  { id: "aura_bubbles", slot: "aura", name: "Bubbles", price: 400, description: "Bubbles float up around you and pop." },
+  { id: "boots_rocket", slot: "boots", name: "Rocket Boots", price: 600, description: "Metal boots with blue rocket flames." },
+  // 1.0.20: 23 more
+  { id: "thunder", slot: "cape", name: "Thunderstorm", price: 600, description: "A yellow lightning bolt through storm clouds." },
+  { id: "forest", slot: "cape", name: "Night Forest", price: 450, description: "Pine trees under the moon." },
+  { id: "royal", slot: "cape", name: "Royal", price: 800, description: "Red velvet with a gold crown and trim." },
+  { id: "checker", slot: "cape", name: "Finish Line", price: 400, description: "Black and white racing checks." },
+  { id: "honey", slot: "cape", name: "Honeycomb", price: 500, description: "Golden honey cells." },
+  { id: "anim_aurora", slot: "cape", name: "Aurora Flow", price: 1100, description: "Animated: northern lights waving across the night sky." },
+  { id: "anim_galaxy", slot: "cape", name: "Spiral Galaxy", price: 1300, description: "Animated: a turning galaxy full of stars." },
+  { id: "anim_waves", slot: "cape", name: "Ocean Waves", price: 1000, description: "Animated: waves rolling under a sunset." },
+  { id: "bunny_ears", slot: "hat", name: "Bunny Ears", price: 300, description: "Fluffy ears, one of them flops over." },
+  { id: "top_hat", slot: "hat", name: "Top Hat", price: 450, description: "A classy black hat with a red band." },
+  { id: "propeller_cap", slot: "hat", name: "Propeller Cap", price: 500, description: "A colourful cap with a spinning propeller." },
+  { id: "viking_helmet", slot: "hat", name: "Viking Helmet", price: 550, description: "An iron helmet with big curved horns." },
+  { id: "flower_crown", slot: "hat", name: "Flower Crown", price: 350, description: "A ring of pink, white and lilac flowers." },
+  { id: "aura_fireflies", slot: "aura", name: "Fireflies", price: 450, description: "Little lights blinking around you." },
+  { id: "aura_snow", slot: "aura", name: "Snowfall", price: 400, description: "Snowflakes falling all around you." },
+  { id: "aura_notes", slot: "aura", name: "Music Notes", price: 450, description: "Colourful notes float up around you." },
+  { id: "aura_butterflies", slot: "aura", name: "Butterflies", price: 600, description: "Three butterflies flutter around you." },
+  { id: "aura_galaxy", slot: "aura", name: "Galaxy", price: 700, description: "A spiral galaxy turns under your feet." },
+  { id: "boots_skates", slot: "boots", name: "Ice Skates", price: 400, description: "White skates with silver blades." },
+  { id: "boots_lava", slot: "boots", name: "Lava Walkers", price: 550, description: "Obsidian boots with glowing lava cracks." },
+  { id: "boots_ninja", slot: "boots", name: "Ninja Tabi", price: 300, description: "Black split-toe boots with a red ribbon." },
+  { id: "boots_crystal", slot: "boots", name: "Crystal Boots", price: 600, description: "Amethyst boots with glowing crystals." },
+  { id: "boots_bunny", slot: "boots", name: "Bunny Slippers", price: 350, description: "Fluffy slippers with little ears." },
+  // 1.0.22: 200 more, generated from Rclient/cosmetics/catalog.json
+  ...NEW_ITEMS,
 ];
+
+// ---------------- player tags (shown after the name in the in-game tab list) ----------------
+// Admins set tags per player and a colour per tag (rclient.tag_colors, keyed by the lower-case tag).
+const TAG_PALETTE = ["#FF5A5A", "#FF9A3A", "#FFD23A", "#7AE85A", "#3AD8A0", "#3AC8FF", "#4A8CFF", "#A06BFF", "#FF6BD8", "#E8E8E8"];
+const TAG_DEFAULTS: Record<string, string> = {
+  owner: "#FFB400", admin: "#FF5A5A", staff: "#FF5A5A", mod: "#4A8CFF", moderator: "#4A8CFF", partner: "#A06BFF",
+  "beta tester": "#3AC8FF", tester: "#3AC8FF", vip: "#7AE85A", developer: "#3AD8A0", dev: "#3AD8A0",
+  youtuber: "#FF5A5A", creator: "#FF6BD8", streamer: "#A06BFF", booster: "#FF6BD8", friend: "#7AE85A",
+};
+
+function defaultTagColor(tag: string) {
+  const k = tag.toLowerCase();
+  if (TAG_DEFAULTS[k]) return TAG_DEFAULTS[k];
+  let h = 0;
+  for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return TAG_PALETTE[h % TAG_PALETTE.length];
+}
+
+/** Colour of every given tag: the admin's choice, or a default. Keys are lower-case. */
+async function tagColors(tags: string[]): Promise<Record<string, string>> {
+  const keys = [...new Set(tags.map((t) => String(t).toLowerCase()))];
+  const out: Record<string, string> = {};
+  if (keys.length === 0) return out;
+  for (const k of keys) out[k] = defaultTagColor(k);
+  for (const r of await sql`select tag, color from rclient.tag_colors where tag = any(${keys})`) out[r.tag] = r.color;
+  return out;
+}
+
+// ---------------- community events ----------------
+// The mod pings "server_ping" once a minute while you play on an event server; time between pings (max 150 s)
+// counts. Every reward unlocks for everyone, for free, when the whole community reaches its hours.
+const EVENTS = [
+  {
+    id: "cu",
+    name: "Corrupted Universe",
+    server: "corruptedmc.lol",
+    goalHours: 1000,
+    // your own hours on the event server: coins, paid once
+    coinRewards: [
+      { hours: 5, coins: 50 },
+      { hours: 10, coins: 100 },
+      { hours: 25, coins: 250 },
+      { hours: 50, coins: 500 },
+      { hours: 100, coins: 1000 },
+    ],
+    rewards: [
+      { hours: 200, item: { id: "cu_rift", slot: "cape" as Slot, name: "Corrupted Rift", description: "A glitching purple crack through the void." } },
+      { hours: 400, item: { id: "cu_boots", slot: "boots" as Slot, name: "Void Walkers", description: "Black boots with glowing purple cracks." } },
+      { hours: 600, item: { id: "cu_crown", slot: "hat" as Slot, name: "Corrupted Crown", description: "Broken spikes and glitching bits." } },
+      { hours: 800, item: { id: "cu_aura", slot: "aura" as Slot, name: "Void Rift", description: "Void shards that glitch around you." } },
+      { hours: 1000, item: { id: "cu_core", slot: "cape" as Slot, name: "Corrupted Core", description: "The core of the Corrupted Universe." } },
+    ],
+  },
+];
+const EVENT_ITEMS: Item[] = EVENTS.flatMap((e) => e.rewards.map((r) => ({ ...r.item, price: 0, event: e.id })));
+const ALL_ITEMS: Item[] = [...STORE, ...EVENT_ITEMS];
+
+let unlockCache: { ids: Set<string>; hours: Record<string, number>; active: Record<string, boolean>; until: number } | null = null;
+
+/** Community hours per event and the event items unlocked so far (cached for a minute). */
+async function eventState() {
+  if (unlockCache && unlockCache.until > Date.now()) return unlockCache;
+  const rows = await sql`select event, coalesce(sum(seconds), 0) as s from rclient.event_play group by event`;
+  const hours: Record<string, number> = {};
+  for (const r of rows) hours[r.event] = Number(r.s) / 3600;
+  const ids = new Set<string>();
+  for (const e of EVENTS) for (const r of e.rewards) if ((hours[e.id] ?? 0) >= r.hours) ids.add(r.item.id);
+  const active: Record<string, boolean> = {};
+  for (const r of await sql`select id, active from rclient.events`) active[r.id] = !!r.active;
+  unlockCache = { ids, hours, active, until: Date.now() + 60_000 };
+  return unlockCache;
+}
+
+async function serverPing(uuid: string, server: unknown) {
+  const host = String(server ?? "").toLowerCase();
+  const ev = EVENTS.find((e) => e.server === host);
+  // partner servers: the mod pings once per join; it counts towards today's "join a partner server" quest
+  const partner = partnerHost(host, await partnerHosts());
+  let quests: string[] = [];
+  if (partner) {
+    const day = utcDay(new Date());
+    await sql`
+      insert into rclient.daily_play (uuid, day, partner_joins) values (${uuid}, ${day}, 1)
+      on conflict (uuid, day) do update set partner_joins = rclient.daily_play.partner_joins + 1`;
+    quests = await payQuests(uuid, day);
+    if (!ev) return { ok: true, counted: false, partner: true, questsCompleted: quests };
+  }
+  if (!ev) throw new UserError("Not an event server.");
+  const [state] = await sql`select active from rclient.events where id = ${ev.id}`;
+  if (!state?.active) return { ok: true, counted: false, partner: !!partner, questsCompleted: quests };
+  const [row] = await sql`
+    insert into rclient.event_play (event, uuid, seconds, last_ping) values (${ev.id}, ${uuid}, 0, now())
+    on conflict (event, uuid) do update set
+      seconds = rclient.event_play.seconds + case
+        when rclient.event_play.last_ping is not null and now() - rclient.event_play.last_ping <= make_interval(secs => ${HEARTBEAT_MAX_GAP})
+        then greatest(0, extract(epoch from now() - rclient.event_play.last_ping))::bigint else 0 end,
+      last_ping = now()
+    returning seconds`;
+  // personal milestones: coins once per milestone (the primary key makes a second claim a no-op)
+  let paid = 0;
+  for (const m of ev.coinRewards) {
+    if (Number(row.seconds) < m.hours * 3600) continue;
+    await sql.begin(async (tx) => {
+      const [claim] = await tx`
+        insert into rclient.event_claims (event, uuid, hours, coins) values (${ev.id}, ${uuid}, ${m.hours}, ${m.coins})
+        on conflict do nothing returning hours`;
+      if (!claim) return;
+      await tx`update rclient.players set coin_bonus = coin_bonus + ${m.coins} where uuid = ${uuid}`;
+      await tx`insert into rclient.coin_log (uuid, amount, reason) values (${uuid}, ${m.coins}, ${`event ${ev.id} ${m.hours}h`})`;
+      paid += m.coins;
+    });
+  }
+  return { ok: true, counted: true, coins: paid, partner: !!partner, questsCompleted: quests };
+}
+
+/** Public: the event's community progress, rewards and top players (and your own hours when signed in). */
+async function eventInfo(id: unknown, uuid: string | null) {
+  const ev = EVENTS.find((e) => e.id === String(id ?? "cu")) ?? EVENTS[0];
+  const [t] = await sql`
+    select coalesce(sum(seconds), 0) as s, count(*) filter (where seconds > 0) as players,
+           count(*) filter (where last_ping > now() - interval '3 minutes') as online
+    from rclient.event_play where event = ${ev.id}`;
+  const top = await sql`
+    select p.name, e.seconds from rclient.event_play e join rclient.players p on p.uuid = e.uuid
+    where e.event = ${ev.id} and e.seconds > 0 order by e.seconds desc limit 10`;
+  const mine = uuid ? (await sql`select seconds from rclient.event_play where event = ${ev.id} and uuid = ${uuid}`)[0] : null;
+  const claimed = uuid
+    ? new Set((await sql`select hours from rclient.event_claims where event = ${ev.id} and uuid = ${uuid}`).map((r) => Number(r.hours)))
+    : new Set<number>();
+  const [state] = await sql`select active, started_at from rclient.events where id = ${ev.id}`;
+  const total = Number(t.s) / 3600;
+  return {
+    id: ev.id,
+    name: ev.name,
+    server: ev.server,
+    goalHours: ev.goalHours,
+    hours: Math.round(total * 10) / 10,
+    players: Number(t.players),
+    online: Number(t.online),
+    myHours: mine ? hours(mine.seconds) : 0,
+    active: !!state?.active,
+    startedAt: state?.started_at ?? null,
+    coinRewards: ev.coinRewards.map((m) => ({ ...m, claimed: claimed.has(m.hours) })),
+    rewards: ev.rewards.map((r) => ({ hours: r.hours, ...r.item, unlocked: total >= r.hours })),
+    top: top.map((r) => ({ name: r.name, hours: hours(r.seconds) })),
+  };
+}
 
 type Profile = { uuid: string; name: string };
 const profileCache = new Map<string, { p: Profile; until: number }>();
 
 class UserError extends Error {}
+
+// ---------------- clips ----------------
+// Solar Clips shared from the game: private bucket "clips", one row per clip in rclient.clips. The game asks for a
+// one-time upload URL (size and quota checked here), PUTs the mp4, and shares .../rclient?clip=<id>, which
+// redirects to a 1 h signed download URL.
+const CLIP_BUCKET = "clips";
+const CLIP_MAX_BYTES = 100 * 1024 * 1024;
+const CLIP_MAX_PER_PLAYER = 20;
+const CLIP_ID_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+
+function clipId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  return Array.from(bytes, (b) => CLIP_ID_ALPHABET[b % CLIP_ID_ALPHABET.length]).join("");
+}
+
+async function clipUpload(uuid: string, body: any) {
+  const size = Number(body.size);
+  if (!Number.isFinite(size) || size <= 0) throw new UserError("That clip is empty.");
+  if (size > CLIP_MAX_BYTES) throw new UserError("Clips over 100 MB can't be shared.");
+  const name = String(body.name ?? "clip.mp4").replace(/[^\w .()-]/g, "").slice(0, 80) || "clip.mp4";
+  const [{ count }] = await sql`select count(*)::int as count from rclient.clips where uuid = ${uuid}`;
+  if (count >= CLIP_MAX_PER_PLAYER) {
+    throw new UserError(`You can share up to ${CLIP_MAX_PER_PLAYER} clips. Delete an old one in Solar › Clips first.`);
+  }
+  const id = clipId();
+  const path = `${uuid}/${id}.mp4`;
+  const { data, error } = await storage.from(CLIP_BUCKET).createSignedUploadUrl(path);
+  if (error || !data) throw new Error(`clip upload url: ${error?.message}`);
+  await sql`insert into rclient.clips (id, uuid, path, name, size) values (${id}, ${uuid}, ${path}, ${name}, ${size})`;
+  return { id, uploadUrl: data.signedUrl, url: `${Deno.env.get("SUPABASE_URL")}/functions/v1/rclient?clip=${id}` };
+}
+
+async function clipDelete(uuid: string, id: string) {
+  const [row] = await sql`select path from rclient.clips where id = ${id} and uuid = ${uuid}`;
+  if (!row) throw new UserError("That clip isn't shared any more.");
+  await storage.from(CLIP_BUCKET).remove([row.path]);
+  await sql`delete from rclient.clips where id = ${id}`;
+  return { ok: true };
+}
+
+async function openClip(id: string): Promise<Response> {
+  if (!/^[A-Za-z0-9]{10}$/.test(id)) return json({ error: "Clip not found." }, 404);
+  const [row] = await sql`select path from rclient.clips where id = ${id}`;
+  if (!row) return json({ error: "Clip not found." }, 404);
+  const { data, error } = await storage.from(CLIP_BUCKET).createSignedUrl(row.path, 3600);
+  if (error || !data) return json({ error: "Clip not found." }, 404);
+  return new Response(null, { status: 302, headers: { Location: data.signedUrl, "Cache-Control": "no-store" } });
+}
 
 async function sha(s: string) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -123,6 +370,7 @@ async function summary(uuid: string) {
     canRedeem,
     isAdmin: await isAdmin(uuid),
     tags: me.tags ?? [],
+    tagColors: await tagColors(me.tags ?? []),
   };
 }
 
@@ -155,14 +403,112 @@ async function redeem(uuid: string, rawCode: string) {
 }
 
 async function heartbeat(uuid: string) {
+  // the old row is read in the same statement so the added seconds can also go to today's daily counter
   const [r] = await sql`
-    update rclient.players set
-      total_seconds = total_seconds + case
+    with old as (select last_heartbeat from rclient.players where uuid = ${uuid} for update),
+    d as (
+      select case
         when last_heartbeat is not null and now() - last_heartbeat <= make_interval(secs => ${HEARTBEAT_MAX_GAP})
-        then greatest(0, extract(epoch from now() - last_heartbeat))::bigint else 0 end,
-      last_heartbeat = now()
-    where uuid = ${uuid} returning total_seconds`;
-  return { hours: hours(r.total_seconds) };
+        then greatest(0, extract(epoch from now() - last_heartbeat))::bigint else 0 end as delta
+      from old)
+    update rclient.players p set total_seconds = p.total_seconds + d.delta, last_heartbeat = now()
+    from d where p.uuid = ${uuid} returning p.total_seconds, d.delta`;
+  const day = utcDay(new Date());
+  await sql`
+    insert into rclient.daily_play (uuid, day, play_seconds) values (${uuid}, ${day}, ${Number(r.delta)})
+    on conflict (uuid, day) do update set play_seconds = rclient.daily_play.play_seconds + excluded.play_seconds`;
+  const paid = await payQuests(uuid, day);
+  return { hours: hours(r.total_seconds), questsCompleted: paid };
+}
+
+// ---------------- daily login streak and quests (rules in daily.ts) ----------------
+
+async function dayStats(uuid: string, day: string): Promise<DayStats> {
+  const [d] = await sql`select play_seconds, partner_joins from rclient.daily_play where uuid = ${uuid} and day = ${day}`;
+  return { playSeconds: Number(d?.play_seconds ?? 0), partnerJoins: Number(d?.partner_joins ?? 0) };
+}
+
+/** Pays every quest of `day` that is done and not paid yet; returns the ids paid now. */
+async function payQuests(uuid: string, day: string): Promise<string[]> {
+  const stats = await dayStats(uuid, day);
+  const paid: string[] = [];
+  for (const q of QUESTS) {
+    if (!questProgress(q, stats).done) continue;
+    await sql.begin(async (tx) => {
+      const [claim] = await tx`
+        insert into rclient.daily_claims (uuid, day, kind, coins) values (${uuid}, ${day}, ${q.id}, ${q.coins})
+        on conflict do nothing returning kind`;
+      if (!claim) return;
+      await tx`update rclient.players set coin_bonus = coin_bonus + ${q.coins} where uuid = ${uuid}`;
+      await tx`insert into rclient.coin_log (uuid, amount, reason) values (${uuid}, ${q.coins}, ${`daily ${q.id}`})`;
+      paid.push(q.id);
+    });
+  }
+  return paid;
+}
+
+async function dailyState(uuid: string) {
+  const now = new Date();
+  const day = utcDay(now);
+  const stats = await dayStats(uuid, day);
+  const [p] = await sql`select login_streak, login_last_day from rclient.players where uuid = ${uuid}`;
+  const lastDay = p?.login_last_day ? utcDay(new Date(p.login_last_day)) : null;
+  const streak = currentStreak(Number(p?.login_streak ?? 0), lastDay, day);
+  const claimedToday = lastDay === day;
+  const nextStreak = streakAfterClaim(streak, lastDay, day) ?? streak;
+  const needSeconds = Math.max(0, LOGIN_MIN_SECONDS - stats.playSeconds);
+  return {
+    day,
+    resetAt: nextResetIso(now),
+    playMinutes: Math.floor(stats.playSeconds / 60),
+    coins: (await balance(uuid)).coins,
+    login: {
+      streak,
+      claimedToday,
+      claimable: !claimedToday && needSeconds === 0,
+      needMinutes: Math.ceil(needSeconds / 60),
+      // what the next claim pays (today's, or tomorrow's once today is claimed)
+      reward: rewardForStreak(claimedToday ? streak + 1 : nextStreak),
+      rewards: STREAK_REWARDS,
+    },
+    quests: QUESTS.map((q) => ({
+      id: q.id, name: q.name, description: q.description, goal: q.goal, coins: q.coins, ...questProgress(q, stats),
+    })),
+  };
+}
+
+async function dailyClaim(uuid: string) {
+  const day = utcDay(new Date());
+  let claimed = 0;
+  await sql.begin(async (tx) => {
+    const [p] = await tx`select login_streak, login_last_day from rclient.players where uuid = ${uuid} for update`;
+    const lastDay = p.login_last_day ? utcDay(new Date(p.login_last_day)) : null;
+    const next = streakAfterClaim(Number(p.login_streak), lastDay, day);
+    if (next === null) throw new UserError("You already claimed today's reward. Come back tomorrow!");
+    const [d] = await tx`select play_seconds from rclient.daily_play where uuid = ${uuid} and day = ${day}`;
+    const need = Math.ceil(Math.max(0, LOGIN_MIN_SECONDS - Number(d?.play_seconds ?? 0)) / 60);
+    if (need > 0) throw new UserError(`Play ${need} more minute${need === 1 ? "" : "s"} today to unlock it.`);
+    const coins = rewardForStreak(next);
+    const [claim] = await tx`
+      insert into rclient.daily_claims (uuid, day, kind, coins) values (${uuid}, ${day}, 'login', ${coins})
+      on conflict do nothing returning kind`;
+    if (!claim) throw new UserError("You already claimed today's reward. Come back tomorrow!");
+    await tx`update rclient.players set login_streak = ${next}, login_last_day = ${day}, coin_bonus = coin_bonus + ${coins}
+             where uuid = ${uuid}`;
+    await tx`insert into rclient.coin_log (uuid, amount, reason) values (${uuid}, ${coins}, ${`daily login day ${next}`})`;
+    claimed = coins;
+  });
+  return { ...(await dailyState(uuid)), claimed };
+}
+
+let partnerCache: { hosts: string[]; until: number } | null = null;
+
+/** Pinned partner servers (the ones on the launcher's Home), cached for a minute. */
+async function partnerHosts(): Promise<string[]> {
+  if (partnerCache && partnerCache.until > Date.now()) return partnerCache.hosts;
+  const rows = await sql`select value from rclient.featured where kind = 'server' and pinned`;
+  partnerCache = { hosts: rows.map((r) => String(r.value)), until: Date.now() + 60_000 };
+  return partnerCache.hosts;
 }
 
 async function progress(uuid: string) {
@@ -199,7 +545,7 @@ async function cosmetics(uuid: string) {
 
 async function equip(uuid: string, id: string) {
   const cape = CAPES.find((c) => c.id === id);
-  const storeCape = STORE.find((i) => i.id === id && i.slot === "cape");
+  const storeCape = ALL_ITEMS.find((i) => i.id === id && i.slot === "cape");
   if (id !== "none" && !cape && !storeCape) return { error: "Unknown cape." };
   const p = await progress(uuid);
   if (cape && !unlocked(cape, p)) return { error: "You haven't unlocked that cape yet." };
@@ -209,28 +555,34 @@ async function equip(uuid: string, id: string) {
 }
 
 async function lookup(raw: unknown) {
-  const empty = { capes: {}, tags: {}, hats: {}, auras: {}, boots: {}, solar: [] as string[] };
+  const empty = { capes: {}, tags: {}, tagColors: {}, hats: {}, auras: {}, boots: {}, backs: {}, faces: {}, pets: {}, solar: [] as string[] };
   if (!Array.isArray(raw)) return empty;
   const uuids = [...new Set(raw.slice(0, 200).map((u) => String(u).replace(/-/g, "").toLowerCase()))]
     .filter((u) => /^[0-9a-f]{32}$/.test(u));
   if (uuids.length === 0) return empty;
   const rows = await sql`
-    select uuid, equipped_cape, equipped_hat, equipped_aura, equipped_boots, tags
+    select uuid, equipped_cape, equipped_hat, equipped_aura, equipped_boots, equipped_back, equipped_face, equipped_pet, tags
     from rclient.players where uuid = any(${uuids})`;
   const pick = (col: string) =>
     Object.fromEntries(rows.filter((r) => r[col] && r[col] !== "none").map((r) => [r.uuid, r[col]]));
   return {
     capes: pick("equipped_cape"),
     tags: Object.fromEntries(rows.filter((r) => (r.tags ?? []).length > 0).map((r) => [r.uuid, r.tags])),
+    // lower-case tag -> "#RRGGBB" (mods from 1.0.20 show tags in this colour after the name in the tab list)
+    tagColors: await tagColors(rows.flatMap((r) => (r.tags ?? []) as string[])),
     hats: pick("equipped_hat"),
     auras: pick("equipped_aura"),
     boots: pick("equipped_boots"),
+    backs: pick("equipped_back"),
+    faces: pick("equipped_face"),
+    pets: pick("equipped_pet"),
     // everyone among them who uses Solar Client (shown with the Solar logo in the tab list and name tags)
     solar: rows.map((r) => r.uuid),
   };
 }
 
 async function owns(uuid: string, item: string) {
+  if (EVENT_ITEMS.some((i) => i.id === item)) return (await eventState()).ids.has(item);
   const [r] = await sql`select 1 as ok from rclient.owned_items where uuid = ${uuid} and item_id = ${item}`;
   return !!r;
 }
@@ -245,20 +597,28 @@ async function balance(uuid: string) {
 }
 
 async function store(uuid: string) {
-  const [p] = await sql`select equipped_cape, equipped_hat, equipped_aura, equipped_boots from rclient.players where uuid = ${uuid}`;
+  const [p] = await sql`select equipped_cape, equipped_hat, equipped_aura, equipped_boots, equipped_back, equipped_face, equipped_pet
+                        from rclient.players where uuid = ${uuid}`;
   const owned = new Set((await sql`select item_id from rclient.owned_items where uuid = ${uuid}`).map((r) => r.item_id as string));
   const b = await balance(uuid);
+  const unlocked = (await eventState()).ids;
   return {
     coins: b.coins,
     coinsPerHour: COINS_PER_HOUR,
     coinsPerInvite: COINS_PER_INVITE,
-    equipped: { cape: p.equipped_cape, hat: p.equipped_hat, aura: p.equipped_aura, boots: p.equipped_boots },
-    items: STORE.map((i) => ({ ...i, owned: owned.has(i.id) })),
+    equipped: {
+      cape: p.equipped_cape, hat: p.equipped_hat, aura: p.equipped_aura, boots: p.equipped_boots,
+      back: p.equipped_back ?? "none", face: p.equipped_face ?? "none", pet: p.equipped_pet ?? "none",
+    },
+    // event items appear once the community unlocked them, free for everyone
+    items: [...STORE.map((i) => ({ ...i, owned: owned.has(i.id) })),
+      ...EVENT_ITEMS.filter((i) => unlocked.has(i.id)).map((i) => ({ ...i, owned: true }))],
   };
 }
 
 async function buy(uuid: string, id: string) {
   const item = STORE.find((i) => i.id === id);
+  if (!item && EVENT_ITEMS.some((i) => i.id === id)) throw new UserError("This one unlocks for free in the Corrupted Universe community event.");
   if (!item) throw new UserError("Unknown item.");
   // one purchase at a time per player: lock the player row, then check balance and ownership
   await sql.begin(async (tx) => {
@@ -281,7 +641,8 @@ async function buy(uuid: string, id: string) {
 
 async function equipItem(uuid: string, slot: unknown, id: unknown) {
   const s = String(slot ?? "") as Slot;
-  if (!SLOTS.includes(s)) throw new UserError("Unknown slot.");
+  if (s === "emote") throw new UserError("Emotes are played in game, not equipped.");
+  if (!EQUIP_SLOTS.includes(s)) throw new UserError("Unknown slot.");
   const item = String(id ?? "none");
   if (s === "cape") {
     const r = await equip(uuid, item);
@@ -289,13 +650,58 @@ async function equipItem(uuid: string, slot: unknown, id: unknown) {
     return store(uuid);
   }
   if (item !== "none") {
-    if (!STORE.some((i) => i.id === item && i.slot === s)) throw new UserError("Unknown item.");
+    if (!ALL_ITEMS.some((i) => i.id === item && i.slot === s)) throw new UserError("Unknown item.");
     if (!(await owns(uuid, item))) throw new UserError("Buy it in the Cosmetics Store first.");
   }
   if (s === "hat") await sql`update rclient.players set equipped_hat = ${item} where uuid = ${uuid}`;
   if (s === "aura") await sql`update rclient.players set equipped_aura = ${item} where uuid = ${uuid}`;
   if (s === "boots") await sql`update rclient.players set equipped_boots = ${item} where uuid = ${uuid}`;
+  if (s === "back") await sql`update rclient.players set equipped_back = ${item} where uuid = ${uuid}`;
+  if (s === "face") await sql`update rclient.players set equipped_face = ${item} where uuid = ${uuid}`;
+  if (s === "pet") await sql`update rclient.players set equipped_pet = ${item} where uuid = ${uuid}`;
   return store(uuid);
+}
+
+// ---------------- emotes shared with Solar players on the same game server ----------------
+// The mod sends a SHA-256 of the server address (keeps the address out of requests and logs; a known address can
+// still be hashed to match). Signed-in players on that server poll "emotes" every 1.5 s for the Solar players they
+// can see and play what started in the last 10 s. "none" means the player stopped.
+const EMOTE_MAX_AGE_S = 10;
+const SERVER_HASH = /^[0-9a-f]{64}$/;
+
+async function emote(uuid: string, body: any) {
+  const id = String(body.emote ?? "");
+  const server = String(body.server ?? "");
+  if (!SERVER_HASH.test(server)) throw new UserError("Bad server.");
+  if (id !== "none") {
+    if (!STORE.some((i) => i.id === id && i.slot === "emote")) throw new UserError("Unknown emote.");
+    if (!(await owns(uuid, id))) throw new UserError("Get this emote in the Cosmetics Store first.");
+  }
+  // at most one start every 2 s; a stop always goes through unless the last row already is a stop
+  const [last] = await sql`select emote, started_at > now() - interval '2 seconds' as recent from rclient.recent_emotes
+                           where uuid = ${uuid} order by started_at desc limit 1`;
+  if (id === "none" ? !last || last.emote === "none" : last?.recent) return { ok: true, throttled: true };
+  await sql`insert into rclient.recent_emotes (uuid, emote, server) values (${uuid}, ${id}, ${server})`;
+  // keep the table tiny
+  await sql`delete from rclient.recent_emotes where started_at < now() - interval '1 minute'`;
+  return { ok: true };
+}
+
+async function emotes(body: any) {
+  const server = String(body.server ?? "");
+  const raw: unknown[] = Array.isArray(body.uuids) ? body.uuids.slice(0, 100) : [];
+  const uuids = raw.map((u) => String(u).replace(/-/g, "").toLowerCase()).filter((u) => /^[0-9a-f]{32}$/.test(u));
+  if (!SERVER_HASH.test(server) || uuids.length === 0) return { now: new Date().toISOString(), emotes: [] };
+  const [t] = await sql`select now() as now`;
+  // only the players the caller can see, so the reply can't list everyone on a server
+  const rows = await sql`
+    select uuid, emote, started_at from rclient.recent_emotes
+    where server = ${server} and uuid = any(${uuids}) and started_at > now() - make_interval(secs => ${EMOTE_MAX_AGE_S})
+    order by started_at desc limit 50`;
+  return {
+    now: new Date(t.now).toISOString(),
+    emotes: rows.map((r) => ({ uuid: r.uuid, emote: r.emote, startedAt: new Date(r.started_at).toISOString() })),
+  };
 }
 
 async function news() {
@@ -408,6 +814,17 @@ async function listReleases() {
   };
 }
 
+/** News post for a release that went out to everyone (once per version), with its update banner. */
+async function postReleaseNews(version: string) {
+  const [r] = await sql`select notes, banner, news_posted from rclient.releases where version = ${version}`;
+  if (!r || r.news_posted) return;
+  const image = r.banner ? `![Solar Client ${version}](${r.banner})\n\n` : "";
+  const notes = String(r.notes ?? "").trim();
+  const body = `${image}${notes || "Bug fixes and improvements."}\n\nThe launcher updates itself, or press Restart when it asks.`;
+  await sql`insert into rclient.news (title, body, author) values (${`Solar Client ${version} is out`}, ${body}, ${"Solar Client"})`;
+  await sql`update rclient.releases set news_posted = true where version = ${version}`;
+}
+
 /** Points latest.json and the stable download names at this version (copies inside the bucket). */
 async function publishToEveryone(r: { version: string; notes: string; pub_date: Date; platforms: Record<string, any> }) {
   const manifest = {
@@ -444,6 +861,20 @@ async function playerByName(name: unknown) {
   return p as { uuid: string; name: string };
 }
 
+async function adminEvents() {
+  const rows = await sql`select id, active, started_at from rclient.events`;
+  const st = await eventState();
+  return {
+    events: EVENTS.map((e) => {
+      const r = rows.find((x) => x.id === e.id);
+      return {
+        id: e.id, name: e.name, server: e.server, active: !!r?.active, startedAt: r?.started_at ?? null,
+        hours: Math.round((st.hours[e.id] ?? 0) * 10) / 10, goalHours: e.goalHours,
+      };
+    }),
+  };
+}
+
 async function adminStats() {
   const rows = await sql`
     select p.uuid, p.name, p.total_seconds, p.equipped_cape, p.tags, p.granted_capes, p.created_at, p.last_heartbeat,
@@ -476,6 +907,8 @@ async function adminStats() {
       hours: Math.round(players.reduce((s, p) => s + p.hours, 0) * 10) / 10,
     },
     capes: CAPES.map((c) => ({ id: c.id, name: c.name })),
+    tagColors: await tagColors(players.flatMap((p) => p.tags as string[])),
+    tagPalette: TAG_PALETTE,
   };
 }
 
@@ -549,6 +982,27 @@ async function admin(action: string, body: any, me: Profile) {
       return featured(true);
     case "admin_releases":
       return listReleases();
+    case "admin_events":
+      return adminEvents();
+    case "admin_event_set": {
+      const ev = EVENTS.find((e) => e.id === String(body.event ?? ""));
+      if (!ev) throw new UserError("Unknown event.");
+      const on = !!body.active;
+      const [cur] = await sql`select active from rclient.events where id = ${ev.id}`;
+      await sql`insert into rclient.events (id, active) values (${ev.id}, false) on conflict (id) do nothing`;
+      await sql`
+        update rclient.events set
+          started_at = case when ${on} and not active then now() else started_at end,
+          stopped_at = case when not ${on} and active then now() else stopped_at end,
+          active = ${on}, changed_by = ${me.name}
+        where id = ${ev.id}`;
+      unlockCache = null;
+      if (on && !cur?.active) {
+        const text = `Play on **${ev.server}** with Solar Client. Every ${ev.rewards[0].hours} hours the community plays unlock a free cosmetic for everyone, and your own hours there earn Solar coins. Open the ${ev.name} page in the launcher to follow the progress.`;
+        await sql`insert into rclient.news (title, body, author) values (${`The ${ev.name} event has started!`}, ${text}, ${me.name})`;
+      }
+      return adminEvents();
+    }
     case "admin_release": {
       const version = String(body.version ?? "");
       const audience = String(body.audience ?? "");
@@ -564,6 +1018,7 @@ async function admin(action: string, body: any, me: Profile) {
       if (audience === "everyone") await publishToEveryone(r as any);
       await sql`update rclient.releases set status = 'released', audience = ${audience}, audience_value = ${value},
                 released_by = ${me.name}, released_at = now() where version = ${version}`;
+      if (audience === "everyone") await postReleaseNews(version);
       return listReleases();
     }
     case "admin_unrelease": {
@@ -602,6 +1057,15 @@ async function admin(action: string, body: any, me: Profile) {
       await sql`update rclient.players set tags = ${tags} where uuid = ${p.uuid}`;
       return adminStats();
     }
+    case "admin_tag_color": {
+      const tag = cleanText(body.tag, 20, "Tag").toLowerCase();
+      const color = String(body.color ?? "").trim().toUpperCase();
+      if (!/^#[0-9A-F]{6}$/.test(color)) throw new UserError("Pick a colour like #FF9A3A.");
+      await sql`
+        insert into rclient.tag_colors (tag, color, updated_by) values (${tag}, ${color}, ${me.name})
+        on conflict (tag) do update set color = excluded.color, updated_by = excluded.updated_by, updated_at = now()`;
+      return adminStats();
+    }
     case "admin_set_admin": {
       const p = await playerByName(body.name);
       if (body.admin) {
@@ -625,6 +1089,8 @@ Deno.serve(async (req) => {
   // launcher update check (cargo-packager-updater does a GET; 204 = no update for you)
   if (req.method === "GET") {
     const url = new URL(req.url);
+    const clip = url.searchParams.get("clip");
+    if (clip !== null) return await openClip(clip);
     if (url.searchParams.get("action") !== "update") return json({ error: "unknown action" }, 400);
     try {
       const update = await updateFor(url.searchParams, req.headers.get("X-MC-Token") ?? "");
@@ -642,6 +1108,12 @@ Deno.serve(async (req) => {
     if (body.action === "news") return json(await news());
     if (body.action === "announcements_active") return json(await activeAnnouncements());
     if (body.action === "featured") return json(await featured());
+    if (body.action === "event") {
+      // public; with a valid token it also returns your own hours
+      const t = req.headers.get("X-MC-Token") ?? "";
+      const me = t.length >= 20 ? await profileOf(t) : null;
+      return json(await eventInfo(body.event, me?.uuid ?? null));
+    }
 
     const token = req.headers.get("X-MC-Token") ?? "";
     if (token.length < 20) return json({ error: "Sign in with a Minecraft account first." }, 401);
@@ -654,6 +1126,10 @@ Deno.serve(async (req) => {
       if (!(await isAdmin(profile.uuid))) return json({ error: "Admins only." }, 403);
       return json(await admin(action, body, profile));
     }
+    if (action.startsWith("friend") || action.startsWith("party_")) {
+      const state = await friendsAction(sql, profile.uuid, action, body);
+      if (state) return json(state);
+    }
     switch (action) {
       case "me": return json(await summary(profile.uuid));
       case "leaderboard": return json(await leaderboard());
@@ -663,10 +1139,17 @@ Deno.serve(async (req) => {
         return r.error ? json(r, 400) : json(await summary(profile.uuid));
       }
       case "heartbeat": return json(await heartbeat(profile.uuid));
+      case "server_ping": return json(await serverPing(profile.uuid, body.server));
+      case "daily": return json(await dailyState(profile.uuid));
+      case "daily_claim": return json(await dailyClaim(profile.uuid));
+      case "emote": return json(await emote(profile.uuid, body));
+      case "emotes": return json(await emotes(body));
       case "cosmetics": return json(await cosmetics(profile.uuid));
       case "store": return json(await store(profile.uuid));
       case "buy": return json(await buy(profile.uuid, String(body.item ?? "")));
       case "equip_item": return json(await equipItem(profile.uuid, body.slot, body.item));
+      case "clip_upload": return json(await clipUpload(profile.uuid, body));
+      case "clip_delete": return json(await clipDelete(profile.uuid, String(body.id ?? "")));
       case "equip": {
         const r = await equip(profile.uuid, String(body.cape ?? ""));
         return r.error ? json(r, 400) : json(await cosmetics(profile.uuid));
@@ -674,7 +1157,7 @@ Deno.serve(async (req) => {
       default: return json({ error: "unknown action" }, 400);
     }
   } catch (e) {
-    if (e instanceof UserError) return json({ error: e.message }, 400);
+    if (e instanceof UserError || e instanceof FriendsError) return json({ error: e.message }, 400);
     console.error(e);
     return json({ error: "Server error, try again later." }, 500);
   }

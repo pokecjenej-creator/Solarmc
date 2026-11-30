@@ -8,11 +8,23 @@
     "TitleScreenSwapMixin",
     "PauseScreenButtonsMixin",
     "MinecraftClientMixin",
+    "FrameEndMixin",
     "PlayerSkinMixin",
+    "EmotePoseMixin",
     "TabListBadgeMixin",
     "NameTagBadgeMixin",
     "MinecraftAccountAccessor",
-    "LanguageMixin"
+    "LanguageMixin",
+    "oneconfig.KeybindGroupMixin",
+    "ServerSelectionListMixin",
+    "OnlineServerEntryMixin",
+    "OnlineServerEntryInvoker",
+    "JoinMultiplayerScreenAccessor",
+    "JoinMultiplayerScreenMixin",
+    "CrosshairMixin",
+    "MouseClickMixin",
+    "ScreenSwapMixin",
+    "KeyPressMixin"
   ],
   "injectors": {
     "defaultRequire": 1

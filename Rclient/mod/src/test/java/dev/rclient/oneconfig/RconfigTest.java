@@ -1,0 +1,29 @@
+package dev.rclient.oneconfig;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class RconfigTest {
+    @Test
+    void oneConfigsOwnGroupIsSolarConfig() {
+        assertEquals("SolarConfig", Rconfig.groupTitle("oneconfig", "OneConfig"));
+    }
+
+    @Test
+    void otherModsKeepTheirTitle() {
+        assertEquals("EvergreenHUD", Rconfig.groupTitle("evergreenhud", "EvergreenHUD"));
+    }
+
+    @Test
+    void anyTextThatSaysOneConfigIsRenamed() {
+        // titles can come from another mod that names OneConfig, e.g. "Keybinds (OneConfig)"
+        assertEquals("Keybinds (SolarConfig)", Rconfig.groupTitle("x", "Keybinds (OneConfig)"));
+    }
+
+    @Test
+    void nonTextTitlesAreLeftAlone() {
+        Object component = new Object();
+        assertSame(component, Rconfig.groupTitle("oneconfig", component));
+    }
+}

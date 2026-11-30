@@ -74,7 +74,13 @@ sourceSets.named("gametest") {
 }
 loom.runs.matching { it.name.contains("GameTest", ignoreCase = true) }.configureEach {
     vmArg("-Drclient.testCape=gold")
+    vmArg("-Drclient.testFeatured=Solar Test SMP|test1.invalid|Survival with weekly events;Solar Test Games|test2.invalid|Minigames and more")
     vmArg("-Dsolar.launcherDir=" + rootProject.file("src/gametest/resources/solar-launcher-fixture").absolutePath)
+    vmArg("-Drclient.cosmeticDump=" + rootProject.file("build/cosmetic-dump.json").absolutePath)
+    vmArg("-Drclient.catalog=" + rootProject.file("../cosmetics/catalog.json").absolutePath)
+    // -Prclient.gametestOnly=clips runs only ClipsGameTest (the others return at once)
+    (project.findProperty("rclient.gametestOnly") as String?)?.let { vmArg("-Drclient.gametestOnly=$it") }
+    vmArg("-Drclient.clipsBench=" + rootProject.file("build/clips-bench.txt").absolutePath)
 }
 // Dev-only: extra mods to test against (e.g. OneConfig + polycompose + Kotlin from the launcher's performance
 // bundle). Put the production jars AND their nested jars, flattened, in devmods/<version>/flat/ (see devmods/README.txt);
@@ -136,6 +142,7 @@ stonecutter {
     replacements.string(current.parsed >= "26.3") {
         replace("InputConstants.Type.KEYSYM", "InputConstants.Type.KEYBOARD")
         replace("ps.mulPose(Axis.", "ps.rotate(Axis.")
+        replace("ps.mulPose(new Quaternionf()", "ps.rotate(new Quaternionf()")
         replace(".swing(InteractionHand.MAIN_HAND)", ".swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false)")
     }
 }

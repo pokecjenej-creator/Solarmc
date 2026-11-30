@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "rclient",
+  "version": "${version}",
+  "name": "Solar Client",
+  "description": "Solar Client by LilReaper6 for Minecraft ${mc}: Solar branding and the SolarConfig skin for OneConfig.",
+  "authors": [
+    "LilReaper6"
+  ],
+  "license": "GPL-3.0",
+  "icon": "assets/rclient/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client-init": [
+      "dev.rclient.RClient"
+    ]
+  },
+  "mixins": [
+    "rclient.mixins.json",
+    "rclient-oneconfig.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "${mc}",
+    "java": ">=17",
+    "osl-entrypoints": "*"
+  }
+}

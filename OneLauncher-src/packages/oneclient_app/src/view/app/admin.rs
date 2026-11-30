@@ -4,7 +4,7 @@
 use freya::prelude::*;
 
 use crate::components::{Button, Dropdown, ScrollArea, TextInput};
-use crate::rclient_net::{self, AdminPlayer, AdminStats, Featured, NewsItem, Release, format_hours};
+use crate::rclient_net::{self, AdminEvent, AdminPlayer, AdminStats, Featured, NewsItem, Release, format_hours};
 use crate::view::app::home::rich_text;
 use crate::theme::{colors, rounded, text_size};
 use crate::ui::border_all_color;
@@ -35,6 +35,7 @@ impl Component for Admin {
         let partner_title = use_state(String::new);
         let partner_value = use_state(String::new);
         let partner_desc = use_state(String::new);
+        let mut events = use_state(|| None::<Result<Vec<AdminEvent>, String>>);
 
         use_hook(move || {
             spawn(async move {
@@ -42,6 +43,7 @@ impl Component for Admin {
                 news.set(Some(rclient_net::news().await));
                 releases.set(Some(rclient_net::admin_releases().await));
                 partners.set(Some(rclient_net::admin_featured().await));
+                events.set(Some(rclient_net::admin_events().await));
             });
         });
 
@@ -276,6 +278,27 @@ impl Component for Admin {
             )
             .child(partners_list(partners.read().clone(), partner_action));
 
+        // ---- community events: launch / stop
+        let set_event = move |id: String, name: String, on: bool| {
+            spawn(async move {
+                match rclient_net::admin_event_set(id, on).await {
+                    Ok(list) => {
+                        events.set(Some(Ok(list)));
+                        report(Ok(if on {
+                            format!("{name} is live: hours count now, and a news post tells everyone.")
+                        } else {
+                            format!("{name} is stopped: hours don't count until you launch it again.")
+                        }));
+                    }
+                    Err(e) => report(Err(e)),
+                }
+            });
+        };
+        let events_card = card()
+            .width(Size::fill())
+            .child(title("EVENTS  (players see the event page; hours only count while it is live)"))
+            .child(events_list(events.read().clone(), set_event));
+
         let delete_news = move |id: i64| {
             spawn(async move {
                 match rclient_net::admin_news_delete(id).await {
@@ -358,8 +381,20 @@ impl Component for Admin {
                             .child(Button::new().ghost().text("Remove admin").on_press({ let f = player_action.clone(); move |_| f("unadmin") })),
                     ),
             )
+            .child(tags_card(&stats.read(), move |tag: String, color: String| {
+                spawn(async move {
+                    match rclient_net::admin_tag_color(tag.clone(), color).await {
+                        Ok(s) => {
+                            stats.set(Some(Ok(s)));
+                            report(Ok(format!("Tag \"{tag}\" has a new colour. Players see it within 30 seconds.")));
+                        }
+                        Err(e) => report(Err(e)),
+                    }
+                });
+            }))
             .child(updates_card)
             .child(partners_card)
+            .child(events_card)
             .child(news_list(news.read().clone(), delete_news))
             .child(players_table(&stats.read()));
 
@@ -440,6 +475,49 @@ fn formatting_help() -> Element {
         .font_size(text_size(12.))
         .color(colors::fg_secondary())
         .into_element()
+}
+
+fn events_list(list: Option<Result<Vec<AdminEvent>, String>>, set: impl Fn(String, String, bool) + Clone + 'static) -> Element {
+    let list = match list {
+        None => return label().text("Loading events...").color(colors::fg_secondary()).into_element(),
+        Some(Err(e)) => return label().text(e).color(colors::danger()).into_element(),
+        Some(Ok(list)) => list,
+    };
+    let mut c = rect().vertical().width(Size::fill()).spacing(8.);
+    for e in list {
+        let set = set.clone();
+        let (id, name, active) = (e.id.clone(), e.name.clone(), e.active);
+        let button = if active {
+            Button::new().danger().text("Stop event")
+        } else {
+            Button::new().primary().text("LAUNCH EVENT")
+        }
+        .on_press(move |_| set(id.clone(), name.clone(), !active));
+        c = c.child(
+            rect()
+                .horizontal()
+                .width(Size::fill())
+                .content(Content::Flex)
+                .cross_align(Alignment::Center)
+                .spacing(12.)
+                .child(
+                    label()
+                        .text(format!(
+                            "{}  ·  {}  ·  {:.1} / {} h  ·  {}",
+                            e.name,
+                            e.server,
+                            e.hours,
+                            e.goal_hours,
+                            if active { "LIVE" } else { "not started" }
+                        ))
+                        .width(Size::flex(1.0))
+                        .font_size(text_size(15.))
+                        .color(if active { colors::success() } else { colors::fg_primary() }),
+                )
+                .child(button),
+        );
+    }
+    c.into_element()
 }
 
 fn partners_list(list: Option<Result<Vec<Featured>, String>>, act: impl Fn(i64, &'static str) + Clone + 'static) -> Element {
@@ -587,24 +665,111 @@ fn news_list(news: Option<Result<Vec<NewsItem>, String>>, delete: impl Fn(i64) +
     c.into_element()
 }
 
-fn players_table(stats: &Option<Result<AdminStats, String>>) -> Element {
-    let mut c = card().width(Size::fill()).child(title("PLAYERS"));
+/// "#RRGGBB" -> colour (white if it can't be read).
+fn hex_color(hex: &str) -> Color {
+    let h = hex.trim_start_matches('#');
+    let byte = |i: usize| h.get(i..i + 2).and_then(|b| u8::from_str_radix(b, 16).ok()).unwrap_or(255);
+    if h.len() == 6 { Color::from_rgb(byte(0), byte(2), byte(4)) } else { Color::WHITE }
+}
+
+/// A tag as players see it: small capitals in the tag's colour on a dark pill.
+fn tag_pill(text: &str, color: Color) -> Element {
+    rect()
+        .padding(Gaps::new(3., 9., 3., 9.))
+        .corner_radius(rounded(6.))
+        .background(Color::from_rgb(24, 24, 30))
+        .border(border_all_color(1., colors::with_alpha(color, 120)))
+        .child(
+            label()
+                .text(text.to_uppercase())
+                .font_size(text_size(12.))
+                .font_weight(FontWeight::BOLD)
+                .color(color),
+        )
+        .into_element()
+}
+
+/// Every tag players have, with a palette to pick its colour in the in-game tab list.
+fn tags_card(stats: &Option<Result<AdminStats, String>>, set: impl Fn(String, String) + Clone + 'static) -> Element {
+    let mut c = card().width(Size::fill()).child(title(
+        "TAGS  (shown after the player's name in the in-game tab list, Solar Client 1.0.20+; click a colour)",
+    ));
     let Some(Ok(s)) = stats else { return c.into_element() };
+    let mut seen = std::collections::BTreeMap::<String, String>::new();
     for p in &s.players {
-        c = c.child(player_row(p));
+        for t in &p.tags {
+            seen.entry(t.to_lowercase()).or_insert_with(|| t.clone());
+        }
+    }
+    if seen.is_empty() {
+        return c
+            .child(
+                label()
+                    .text("No tags yet. Give a player tags in the PLAYER card above (e.g. Owner, Partner, Beta Tester).")
+                    .font_size(text_size(13.))
+                    .color(colors::fg_secondary()),
+            )
+            .into_element();
+    }
+    let palette: Vec<String> = if s.tag_palette.is_empty() {
+        ["#FF5A5A", "#FF9A3A", "#FFD23A", "#7AE85A", "#3AD8A0", "#3AC8FF", "#4A8CFF", "#A06BFF", "#FF6BD8", "#E8E8E8"]
+            .iter()
+            .map(|c| c.to_string())
+            .collect()
+    } else {
+        s.tag_palette.clone()
+    };
+    for (key, text) in seen {
+        let current = s.tag_colors.get(&key).cloned().unwrap_or_else(|| "#FFB43A".to_string());
+        let mut swatches = rect().horizontal().spacing(6.).cross_align(Alignment::Center);
+        for hex in &palette {
+            let chosen = hex.eq_ignore_ascii_case(&current);
+            let (set, key, hex) = (set.clone(), key.clone(), hex.clone());
+            swatches = swatches.child(
+                rect()
+                    .width(Size::px(22.))
+                    .height(Size::px(22.))
+                    .corner_radius(11.)
+                    .background(hex_color(&hex))
+                    .border(border_all_color(if chosen { 3. } else { 1. }, if chosen { Color::WHITE } else { colors::component_border() }))
+                    .cursor(CursorIcon::Pointer)
+                    .on_press(move |_| set(key.clone(), hex.clone())),
+            );
+        }
+        c = c.child(
+            rect()
+                .horizontal()
+                .width(Size::fill())
+                .spacing(14.)
+                .cross_align(Alignment::Center)
+                .child(rect().width(Size::px(180.)).child(tag_pill(&text, hex_color(&current))))
+                .child(swatches),
+        );
     }
     c.into_element()
 }
 
-fn player_row(p: &AdminPlayer) -> Element {
+fn players_table(stats: &Option<Result<AdminStats, String>>) -> Element {
+    let mut c = card().width(Size::fill()).child(title("PLAYERS"));
+    let Some(Ok(s)) = stats else { return c.into_element() };
+    for p in &s.players {
+        c = c.child(player_row(p, &s.tag_colors));
+    }
+    c.into_element()
+}
+
+fn player_row(p: &AdminPlayer, tag_colors: &std::collections::BTreeMap<String, String>) -> Element {
     let cell = |text: String, w: f32| {
         label().text(text).width(Size::px(w)).font_size(text_size(13.)).color(colors::fg_primary())
     };
-    let mut extra = Vec::new();
+    let mut tags = rect().horizontal().spacing(6.).cross_align(Alignment::Center);
     if p.admin {
-        extra.push("ADMIN".to_string());
+        tags = tags.child(tag_pill("Admin", colors::fg_secondary()));
     }
-    extra.extend(p.tags.iter().cloned());
+    for t in &p.tags {
+        let color = tag_colors.get(&t.to_lowercase()).map(|h| hex_color(h)).unwrap_or(colors::brand());
+        tags = tags.child(tag_pill(t, color));
+    }
     rect()
         .horizontal()
         .width(Size::fill())
@@ -623,6 +788,6 @@ fn player_row(p: &AdminPlayer) -> Element {
         .child(cell(format!("{} invites", p.invites), 100.))
         .child(cell(format!("{} coins", p.coins), 100.))
         .child(cell(format!("cape: {}", p.cape), 150.))
-        .child(cell(extra.join(", "), 260.))
+        .child(tags)
         .into_element()
 }

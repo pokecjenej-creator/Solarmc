@@ -1,0 +1,100 @@
+// Solar Client for Minecraft 1.8.9 (Ornithe: Fabric Loader + Calamus gen2 intermediary + Feather mappings).
+// OneClient's 1.8.9 bundles run on this setup, so the Solar mod sits next to OneConfig 1.8.9 like on 1.21.x.
+// Version-independent classes (SolarConfig skin, Solar API, cosmetic data, ...) are shared with ../mod: see syncShared.
+plugins {
+	id 'fabric-loom' version '1.18-SNAPSHOT'
+	id 'ploceus' version '1.18-SNAPSHOT'
+}
+
+// One Ornithe version per build: gradlew build -Pmc=1.12.2 (default 1.8.9). Each version has versions/<mc>.properties
+// (Feather build) and src/v<mc with _>/java for the few classes that differ between versions.
+def mc = (findProperty('mc') ?: '1.8.9').toString()
+def versionProps = new Properties()
+file("versions/${mc}.properties").withInputStream { versionProps.load(it) }
+layout.buildDirectory = file("build/${mc}")
+
+base { archivesName = 'rclient' }
+version = "${project.mod_version}+${mc}"
+group = 'dev.rclient'
+
+ploceus {
+	setIntermediaryGeneration(2)
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${mc}"
+	mappings ploceus.featherMappings(versionProps.feather_build)
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	ploceus.dependOsl(project.osl_version)
+	// OSL modules the mod uses, nested in the jar: versions without OneClient bundles have no OSL installed.
+	// Fabric Loader keeps the newest copy when a bundle ships OSL too. Same module versions dependOsl picked.
+	def nested = ['core', 'entrypoints', 'lifecycle-events', 'executors', 'crash-reports', 'text-components',
+			'resource-loader', 'localization', 'branding']
+	configurations.modImplementation.dependencies
+			.findAll { it.group == 'net.ornithemc.osl-gen2' && it.name in nested }
+			.each { include "${it.group}:${it.name}:${it.version}" }
+	testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Plain-Java classes from the main mod (no Minecraft imports), copied in at build time so there is one source of truth.
+def sharedFiles = [
+	'dev/rclient/oneconfig/Rconfig.java',
+	'dev/rclient/mixin/oneconfig/KeybindGroupMixin.java',
+	'dev/rclient/cosmetic/CapeCatalog.java',
+	'dev/rclient/cosmetic/CapeService.java',
+]
+def sharedDir = layout.buildDirectory.dir('shared-src')
+tasks.register('syncShared', Sync) {
+	from('../mod/src/main/java') { include sharedFiles }
+	into sharedDir
+}
+sourceSets.main.java.srcDir(sharedDir)
+sourceSets.main.java.srcDir("src/v${mc.replace('.', '_')}/java")
+tasks.named('compileJava') { dependsOn 'syncShared' }
+tasks.matching { it.name == 'sourcesJar' }.configureEach { dependsOn 'syncShared' }
+
+processResources {
+	inputs.property 'version', version
+	inputs.property 'mc', mc
+	filesMatching('fabric.mod.json') { expand 'version': version, 'mc': mc }
+	// shared assets (SolarConfig logo, icon) from the main mod
+	from('../mod/src/main/resources') {
+		include 'assets/rclient/icon.png', 'assets/rclient/brand/**', 'assets/rclient/textures/capes/**'
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.encoding = 'UTF-8'
+	// OneClient runs 1.8.9 on Java 25, so the mod can use modern Java.
+	it.options.release = 17
+}
+
+test { useJUnitPlatform() }
+
+// Same file name pattern as the main mod's dist builds: rclient-<mc>.jar
+tasks.register('dist', Copy) {
+	from remapJar
+	into rootProject.file('../dist/builds')
+	rename { "rclient-${mc}.jar" }
+}
+
+// Dev run: OneConfig and its libraries from devmods/<mc>/ (see devmods/README.txt; none exist for most versions), plus the self-test that checks
+// SolarConfig and closes the game (dev/rclient/legacy/SelfTest.java).
+loom {
+	runs {
+		client {
+			runDir "run/${mc}"
+			vmArg '-Drclient.selftest=true'
+			vmArg '-Drclient.testCape=anim_rain'
+			programArgs '--username', 'SolarDev'
+		}
+	}
+}
+tasks.register('copyDevMods', Copy) {
+	from "devmods/${mc}"
+	include '*.jar'
+	into "run/${mc}/mods"
+}
+tasks.matching { it.name == 'runClient' }.configureEach { dependsOn 'copyDevMods' }
+

@@ -56,6 +56,43 @@ class LauncherAccountsTest {
     }
 
     @Test
+    void locatesSolarLauncherFolder() throws Exception {
+        Path base = dir.resolve("Roaming");
+        Path auth = base.resolve("LilReaper6").resolve("Rclient").resolve("auth.json");
+        Files.createDirectories(auth.getParent());
+        Files.writeString(auth, "{\"users\":{}}");
+        assertEquals(auth, LauncherAccounts.locate(null, List.of(base)).orElseThrow());
+    }
+
+    @Test
+    void launcherDirPropertyWins() throws Exception {
+        Path base = dir.resolve("Roaming");
+        Path standard = base.resolve("LilReaper6").resolve("Rclient").resolve("auth.json");
+        Files.createDirectories(standard.getParent());
+        Files.writeString(standard, "{\"users\":{}}");
+        Path custom = dir.resolve("custom").resolve("auth.json");
+        Files.createDirectories(custom.getParent());
+        Files.writeString(custom, "{\"users\":{}}");
+        assertEquals(custom, LauncherAccounts.locate(custom.getParent().toString(), List.of(base)).orElseThrow());
+    }
+
+    @Test
+    void otherAppsAuthFileIsIgnored() throws Exception {
+        // another program's auth.json + settings.json must never be read (its tokens would go to Microsoft as ours)
+        Path base = dir.resolve("Roaming");
+        Path other = base.resolve("SomeOtherApp");
+        Files.createDirectories(other);
+        Files.writeString(other.resolve("auth.json"), "{\"users\":{\"" + A + "\":{\"id\":\"" + A + "\"}}}");
+        Files.writeString(other.resolve("settings.json"), "{}");
+        assertTrue(LauncherAccounts.locate(null, List.of(base)).isEmpty());
+    }
+
+    @Test
+    void nothingFoundIsEmpty() {
+        assertTrue(LauncherAccounts.locate(null, List.of(dir.resolve("empty"))).isEmpty());
+    }
+
+    @Test
     void missingFileGivesEmptyList() {
         assertTrue(LauncherAccounts.load(dir.resolve("nope.json")).isEmpty());
     }

@@ -1,0 +1,47 @@
+package dev.rclient.cosmetic;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * Every Solar cape id and how animated capes pick their frame. Plain Java (no Minecraft classes), so the 1.8.9 mod
+ * shares it. Textures are assets/rclient/textures/capes/&lt;texture&gt;.png.
+ */
+public final class CapeCatalog {
+    private CapeCatalog() {}
+
+    private static final Set<String> KNOWN = Set.of(
+            "classic", "bronze", "silver", "gold", "reaper", "legend", "recruiter", "ambassador",
+            // Cosmetics Store capes
+            "aurora", "ember", "ocean", "nebula", "sakura", "obsidian",
+            // Corrupted Universe community event capes
+            "cu_rift", "cu_core",
+            // animated store capes (frames in ANIMATED)
+            "anim_plasma", "anim_pulse", "anim_rain", "anim_inferno",
+            // 1.0.20
+            "thunder", "forest", "royal", "checker", "honey", "anim_aurora", "anim_galaxy", "anim_waves",
+            // 1.0.22
+            "cape_sunrise", "cape_desert", "cape_circuit", "cape_mountain", "cape_coral", "cape_camo", "cape_stripes",
+            "cape_paw", "cape_moon", "cape_blue_fire", "cape_maple", "cape_pixel", "cape_marble", "cape_glacier",
+            "cape_dragon_scale", "cape_mushroom", "cape_hearts", "anim_fireworks", "anim_lava_lamp", "anim_storm",
+            "anim_warp", "anim_rainbow", "anim_winter", "anim_heartbeat", "anim_swirl");
+
+    /** Animated capes: id -> frame count (textures capes/&lt;id&gt;_&lt;n&gt;.png, made by cosmetics/make-anim-capes.py). */
+    public static final Map<String, Integer> ANIMATED = Stream.of(
+            "anim_plasma", "anim_pulse", "anim_rain", "anim_inferno", "anim_aurora", "anim_galaxy", "anim_waves",
+            "anim_fireworks", "anim_lava_lamp", "anim_storm", "anim_warp", "anim_rainbow", "anim_winter",
+            "anim_heartbeat", "anim_swirl").collect(Collectors.toUnmodifiableMap(id -> id, id -> 8));
+    private static final long FRAME_MS = 125;
+
+    public static boolean isKnown(String capeId) {
+        return capeId != null && KNOWN.contains(capeId);
+    }
+
+    /** Texture name (without .png) to draw for a cape at time {@code nowMs}: animated capes switch frame every 125 ms. */
+    public static String frameTexture(String capeId, long nowMs) {
+        Integer frames = ANIMATED.get(capeId);
+        return frames == null ? capeId : capeId + "_" + (nowMs / FRAME_MS) % frames;
+    }
+}

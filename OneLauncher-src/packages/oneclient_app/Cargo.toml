@@ -57,6 +57,10 @@ dunce.workspace = true
 percent-encoding.workspace = true
 
 cargo-packager-updater = "=0.2.3"
+# Solar mod hot-fixes: signed manifest (same key as updates) + jar checksums
+minisign-verify = "=0.2.5"
+reqwest.workspace = true
+sha2.workspace = true
 
 # rfd = "=0.17.2"
 # open = "=5.4.0"

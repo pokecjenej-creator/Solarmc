@@ -1,9 +1,11 @@
-<#
+﻿<#
   Solar Client release: builds the launcher, makes the signed installer, and publishes it as an update.
 
   Usage (PowerShell, from anywhere):
       & "C:\Users\PC\Documents\miencraft client\Rclient\release\release.ps1" -Version 1.0.1 -Notes "What changed"
   Add -SkipBuild to publish the installer that is already built for that version.
+  Add -Installer <path> to publish the installer from the "Solar Client Windows build" GitHub workflow
+  (code signed by SignPath); see Rclient\release\signing\README.md.
   Linux: if WSL has an "Ubuntu" distro (set up once with Rclient\release\linux\setup-linux.sh), the
   AppImage is built there too and published with the same update. -NoLinux skips it.
 
@@ -15,9 +17,9 @@
     1. Sets the launcher version (workspace version in OneLauncher-src\Cargo.toml), writes the changelog
        section (changelog.ps1; -Notes defaults to it) and rebuilds the mod so "What's new" in game shows it.
     2. Builds Rclient.exe and the NSIS installer with cargo-packager (+ the update signature .sig).
-       Windows code signing (your Microsoft certificate) runs automatically once you add it in
-       OneLauncher-src\packages\oneclient_app\Cargo.toml under [package.metadata.packager.windows]:
-           certificate-thumbprint = "<thumbprint>"   or   sign-command = "<signing tool> %1"
+       Windows code signing runs automatically when %USERPROFILE%\.rclient-release\signing.json exists
+       (Rclient\release\signing\README.md); SolarClient.exe, the installer and its uninstaller are signed.
+       Check the setup with: Rclient\release\signing\sign-file.ps1 -Check
     3. Uploads (staged, see the end of the script) to the public Supabase bucket "rclient-updates" (project ovuqtzkvkpfdubvoejvx):
          Rclient-<version>-setup.exe   (what the updater downloads)
          Rclient-Setup.exe             (stable download link for new users)
@@ -29,9 +31,19 @@ param(
     [switch]$SkipBuild,
     # release straight to everyone (latest.json + download links) instead of staging it for Admin -> Updates
     [switch]$Everyone,
-    [switch]$NoLinux
+    [switch]$NoLinux,
+    # publish an installer built (and code signed through SignPath) by the "Solar Client Windows build" GitHub
+    # workflow instead of building here; the updater .sig is made from it locally. Implies -SkipBuild.
+    [string]$Installer = ""
 )
 $ErrorActionPreference = 'Stop'
+
+if ($Installer) {
+    if (-not (Test-Path $Installer -PathType Leaf)) { throw "Installer not found: $Installer" }
+    if ((Split-Path $Installer -Leaf) -notlike "*_${Version}_*-setup.exe") { throw "$Installer is not the installer for $Version" }
+    $Installer = (Resolve-Path $Installer).Path
+    $SkipBuild = $true
+}
 
 $Root     = Resolve-Path "$PSScriptRoot\..\..\OneLauncher-src"
 $Secrets  = Join-Path $env:USERPROFILE '.rclient-release'
@@ -70,14 +82,8 @@ Write-Host "Version set to $Version"
 $generatedNotes = & "$PSScriptRoot\changelog.ps1" -Version $Version
 if (-not $Notes) { $Notes = $generatedNotes }
 if (-not $SkipBuild) {
-    $ModDir = Resolve-Path "$PSScriptRoot\..\mod"
-    $jdk = Get-ChildItem 'C:\Program Files\Eclipse Adoptium' -Directory -Filter 'jdk-25*' -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $jdk) { throw "JDK 25 not found in C:\Program Files\Eclipse Adoptium (needed to build the mod)" }
-    $oldJava = $env:JAVA_HOME
-    $env:JAVA_HOME = $jdk.FullName
-    Push-Location $ModDir
-    try { Invoke-Tool 'Mod build' { & .\gradlew.bat distAll --console=plain -q } } finally { Pop-Location; $env:JAVA_HOME = $oldJava }
-    Copy-Item (Join-Path $ModDir '..\dist\builds\rclient-1.21.11.jar') (Join-Path $Root 'packages\oneclient_app\rclient\rclient-1.21.11.jar') -Force
+    # every Solar mod jar, copied into the launcher (version list lives in build-mods.ps1)
+    & "$PSScriptRoot\build-mods.ps1" -Bundle
     Write-Host "Mod rebuilt with the changelog and bundled into the launcher"
 }
 
@@ -102,6 +108,26 @@ if (-not $SkipBuild) {
     try {
         Invoke-Tool 'cargo build' { cargo build --profile rclient -p oneclient_app }
         if (Test-Path $Out) { Remove-Item $Out -Recurse -Force }
+        # Windows code signing: cargo-packager runs its sign command on the exe, the uninstaller and the installer.
+        # Its command line is split on spaces (no quoting), so it points at a tiny launcher in a path without spaces.
+        $packagerToml = Join-Path $Root 'packages\oneclient_app\Cargo.toml'
+        $packagerTomlText = [IO.File]::ReadAllText($packagerToml)
+        $Signed = Test-Path (Join-Path $Secrets 'signing.json')
+        if ($Signed) {
+            $signDir = Join-Path $env:LOCALAPPDATA 'solar-sign'
+            if ($signDir -match ' ') { throw "Signing needs a folder without spaces; $signDir has one" }
+            New-Item -ItemType Directory -Force $signDir | Out-Null
+            $signCmd = Join-Path $signDir 'sign.cmd'
+            $signScript = Join-Path $PSScriptRoot 'signing\sign-file.ps1'
+            [IO.File]::WriteAllText($signCmd, "@powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$signScript`" `"%~1`"`r`n")
+            $signLine = "sign-command = `"$($signCmd.Replace('\', '/')) %1`""
+            $patched = $packagerTomlText -replace '(\[package\.metadata\.packager\.windows\]\r?\n)', "`$1$signLine`r`n"
+            if ($patched -eq $packagerTomlText) { throw "Could not add the sign command to $packagerToml" }
+            [IO.File]::WriteAllText($packagerToml, $patched)
+            Write-Host "Windows code signing: on ($(Get-Content (Join-Path $Secrets 'signing.json') -Raw | ConvertFrom-Json | ForEach-Object mode))"
+        } else {
+            Write-Warning "Windows code signing: off (no signing.json in $Secrets); the installer will be unsigned"
+        }
         $env:CARGO_PACKAGER_SIGN_PRIVATE_KEY = [IO.File]::ReadAllText($KeyFile).Trim()
         # (an empty value would delete the variable in PowerShell, so the key has a real password)
         $env:CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD = [IO.File]::ReadAllText($PassFile).Trim()
@@ -116,10 +142,28 @@ if (-not $SkipBuild) {
             Invoke-Tool 'Linux build (WSL)' { wsl.exe -d $LinuxDistro -- bash $script $src $dst appimage }
         }
     } finally {
+        # the sign command is only for this build; never leave it in Cargo.toml
+        if ($packagerTomlText) { [IO.File]::WriteAllText($packagerToml, $packagerTomlText) }
         Remove-Item Env:WSLENV -ErrorAction SilentlyContinue
         Remove-Item Env:CARGO_PACKAGER_SIGN_PRIVATE_KEY, Env:CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue
         Pop-Location
     }
+}
+
+if ($Installer) {
+    # the CI installer replaces whatever was built here; its .sig must be made after code signing
+    if (Test-Path $Out) { Remove-Item $Out -Recurse -Force }
+    New-Item -ItemType Directory -Force $Out | Out-Null
+    $copy = Join-Path $Out (Split-Path $Installer -Leaf)
+    Copy-Item $Installer $copy
+    $env:CARGO_PACKAGER_SIGN_PRIVATE_KEY = [IO.File]::ReadAllText($KeyFile).Trim()
+    $env:CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD = [IO.File]::ReadAllText($PassFile).Trim()
+    try {
+        Invoke-Tool 'updater signature' { cargo packager signer sign $copy }
+    } finally {
+        Remove-Item Env:CARGO_PACKAGER_SIGN_PRIVATE_KEY, Env:CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue
+    }
+    Write-Host "Using the installer from GitHub Actions: $(Split-Path $Installer -Leaf)"
 }
 
 $setup = Get-ChildItem $Out -Filter "*_${Version}_*-setup.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -127,6 +171,12 @@ $sig = if ($setup) { Get-Item "$($setup.FullName).sig" -ErrorAction SilentlyCont
 if (-not $setup -or -not $sig) { throw "Installer for $Version or its .sig not found in $Out" }
 Write-Host "Installer: $($setup.Name) ($([math]::Round($setup.Length / 1MB, 1)) MB)"
 if ($setup.Length -gt 50MB) { throw "Installer is over the 50 MB upload limit." }
+$authenticode = Get-AuthenticodeSignature $setup.FullName
+if ($authenticode.Status -eq 'Valid') {
+    Write-Host "Code signed by: $($authenticode.SignerCertificate.Subject)"
+} elseif (Test-Path (Join-Path $Secrets 'signing.json')) {
+    throw "signing.json is set up but the installer is not validly signed ($($authenticode.Status))"
+}
 
 $appimage = $null
 if ($BuildLinux) {
@@ -167,7 +217,13 @@ if ($appimage) {
 # releases it from the launcher (Admin -> Updates) to everyone, admins, a tag (e.g. Beta tester) or one
 # player. Releasing to everyone also points latest.json and the stable download links at it.
 $token = [IO.File]::ReadAllText($TokenFile).Trim()
+# update banner for the automatic news post (made when the release goes out to everyone)
+$bannerName = "news/update-$Version.png"
+$bannerPath = Join-Path $Out "update-$Version.png"
+& python "$PSScriptRoot\make-banner.py" $Version $bannerPath $Notes | Out-Null
+$hasBanner = Test-Path $bannerPath
 $names = @($versioned)
+if ($hasBanner) { $names += @($bannerName) }
 if ($appimage) { $names += @($linuxVersioned) }
 if ($Everyone) {
     $names += @('SolarClient-Setup.exe', 'Rclient-Setup.exe', 'latest.json')
@@ -184,6 +240,7 @@ function Send-File([string]$Path, [string]$Name, [string]$Type) {
     Write-Host "Uploaded $Name"
 }
 Send-File $setup.FullName $versioned 'application/octet-stream'
+if ($hasBanner) { Send-File $bannerPath $bannerName 'image/png' }
 if ($appimage) { Send-File $appimage.FullName $linuxVersioned 'application/octet-stream' }
 if ($Everyone) {
     Send-File $setup.FullName 'SolarClient-Setup.exe' 'application/octet-stream'
@@ -191,7 +248,9 @@ if ($Everyone) {
     if ($appimage) { Send-File $appimage.FullName 'SolarClient-x86_64.AppImage' 'application/octet-stream' }
 }
 
-$register = @{ register = @{ version = $Version; notes = $Notes; platforms = $manifest.platforms; everyone = [bool]$Everyone } } | ConvertTo-Json -Depth 6
+$regBody = @{ version = $Version; notes = $Notes; platforms = $manifest.platforms; everyone = [bool]$Everyone }
+if ($hasBanner) { $regBody.banner = "$Public/$bannerName" }
+$register = @{ register = $regBody } | ConvertTo-Json -Depth 6
 $reg = Invoke-RestMethod -Method Post -Uri $Release -Headers @{ 'X-Release-Token' = $token } `
     -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($register))
 if (-not $reg.ok) { throw "Registering $Version failed: $($reg | ConvertTo-Json -Compress)" }

@@ -1,0 +1,1 @@
+{"id":"aura_gold_runes","slot":"aura","attach":"root","parts":[{"name":"p","origin":[0,0,0],"size":[0.01,0.01,0.01],"pivot":[0,0,0],"rot":[0,0,0],"swatch":0},{"name":"p1","origin":[-1.2,-0.6,-0.15],"size":[2.4,1.2,0.3],"pivot":[0,0,0],"rot":[0,0,0],"swatch":0,"parent":"p","glow":true}],"anims":[{"type":"bob","args":[1,0.1],"part":"p"},{"type":"orbit","args":[9,6,0.04,12]}]}

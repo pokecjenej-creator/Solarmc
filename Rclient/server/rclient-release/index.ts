@@ -10,9 +10,10 @@ const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false 
 const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
 const BUCKET = "rclient-updates";
 // latest.json, the Windows installers (SolarClient-* and old Rclient-* names), the Linux AppImages
-// and the cape textures (capes/<id>.png)
-const ALLOWED = /^(latest\.json|(SolarClient|Rclient)-Setup\.exe|(SolarClient|Rclient)-\d+\.\d+\.\d+-setup\.exe|SolarClient(-\d+\.\d+\.\d+)?-x86_64\.AppImage|capes\/[a-z_]{1,20}\.png)$/;
-const PLATFORMS = new Set(["windows-x86_64", "linux-x86_64"]);
+// the macOS builds (dmg for people, .app.tar.gz for the updater), the cape textures (capes/<id>.png) and
+// the Solar mod hot-fixes (mods/mods.json, signed with the updater key, + mods/rclient-<mc>-<sha256 prefix>.jar)
+const ALLOWED = /^(latest\.json|mods\/mods\.json|mods\/rclient-\d+(\.\d+){1,2}-[0-9a-f]{12}\.jar|SolarClient(-\d+\.\d+\.\d+)?-(aarch64|x86_64|universal)\.(dmg|app\.tar\.gz)|(SolarClient|Rclient)-Setup\.exe|(SolarClient|Rclient)-\d+\.\d+\.\d+-setup\.exe|SolarClient(-\d+\.\d+\.\d+)?-x86_64\.AppImage|capes\/[a-z_]{1,20}\.png|news\/update-\d+\.\d+\.\d+\.png)$/;
+const PLATFORMS = new Set(["windows-x86_64", "linux-x86_64", "darwin-aarch64", "darwin-x86_64"]);
 
 async function sha256(s: string) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -29,10 +30,24 @@ function same(a: string, b: string) {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
+/** Same news post as the rclient function makes when an admin releases to everyone (once per version). */
+async function postReleaseNews(version: string) {
+  const [r] = await sql`select notes, banner, news_posted from rclient.releases where version = ${version}`;
+  if (!r || r.news_posted) return;
+  const image = r.banner ? `![Solar Client ${version}](${r.banner})\n\n` : "";
+  const notes = String(r.notes ?? "").trim();
+  const body = `${image}${notes || "Bug fixes and improvements."}\n\nThe launcher updates itself, or press Restart when it asks.`;
+  await sql`insert into rclient.news (title, body, author) values (${`Solar Client ${version} is out`}, ${body}, ${"Solar Client"})`;
+  await sql`update rclient.releases set news_posted = true where version = ${version}`;
+}
+
 async function register(reg: any) {
   const version = String(reg?.version ?? "");
   if (!/^\d+\.\d+\.\d+$/.test(version)) return json({ error: "bad version" }, 400);
   const notes = String(reg?.notes ?? "").slice(0, 2000);
+  // update banner (uploaded to news/update-<version>.png), shown in the news post when it goes out to everyone
+  const bannerOk = typeof reg?.banner === "string" && reg.banner.endsWith(`/news/update-${version}.png`);
+  const banner = bannerOk ? String(reg.banner) : null;
   const platforms: Record<string, unknown> = {};
   for (const [key, p] of Object.entries(reg?.platforms ?? {})) {
     const v = p as any;
@@ -46,17 +61,18 @@ async function register(reg: any) {
   if (existing?.status === "released") return json({ error: `${version} is already released; use a new version number` }, 409);
   if (reg?.everyone === true) {
     await sql`
-      insert into rclient.releases (version, notes, platforms, pub_date, status, audience, released_by, released_at)
-      values (${version}, ${notes}, ${sql.json(platforms)}, now(), 'released', 'everyone', 'release script', now())
-      on conflict (version) do update set notes = excluded.notes, platforms = rclient.releases.platforms || excluded.platforms,
+      insert into rclient.releases (version, notes, platforms, pub_date, status, audience, released_by, released_at, banner)
+      values (${version}, ${notes}, ${sql.json(platforms)}, now(), 'released', 'everyone', 'release script', now(), ${banner})
+      on conflict (version) do update set notes = excluded.notes, banner = coalesce(excluded.banner, rclient.releases.banner), platforms = rclient.releases.platforms || excluded.platforms,
         pub_date = now(), status = 'released', audience = 'everyone', audience_value = null,
         released_by = 'release script', released_at = now()`;
+    await postReleaseNews(version);
     return json({ ok: true, version, status: "released" });
   }
   await sql`
-    insert into rclient.releases (version, notes, platforms, pub_date, status)
-    values (${version}, ${notes}, ${sql.json(platforms)}, now(), 'staged')
-    on conflict (version) do update set notes = excluded.notes,
+    insert into rclient.releases (version, notes, platforms, pub_date, status, banner)
+    values (${version}, ${notes}, ${sql.json(platforms)}, now(), 'staged', ${banner})
+    on conflict (version) do update set notes = excluded.notes, banner = coalesce(excluded.banner, rclient.releases.banner),
       platforms = rclient.releases.platforms || excluded.platforms, pub_date = now()`;
   return json({ ok: true, version, status: "staged" });
 }

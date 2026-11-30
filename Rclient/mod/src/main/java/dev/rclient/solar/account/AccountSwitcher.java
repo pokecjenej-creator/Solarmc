@@ -26,7 +26,8 @@ public final class AccountSwitcher {
     private static final MsaRefresher REFRESHER = new MsaRefresher();
 
     /** Prepared account; built off the client thread, applied on it. */
-    private record Prepared(User user, UserApiService api, ProfileKeyPairManager keys, ReportingContext reporting) {}
+    private record Prepared(User user, UserApiService api, ProfileKeyPairManager keys, ReportingContext reporting,
+                            Object profile, UserApiService.UserProperties properties) {}
 
     public static UUID current() {
         return Minecraft.getInstance().getUser().getProfileId();
@@ -34,12 +35,24 @@ public final class AccountSwitcher {
 
     /** Completes on the client thread when switched; fails with MsaRefresher.AuthException (message for the player). */
     public static CompletableFuture<Void> switchTo(LauncherAccounts.Account account) {
+        return switchTo(account, () -> false);
+    }
+
+    /**
+     * Like {@link #switchTo(LauncherAccounts.Account)}, but nothing is applied once cancelled returns true (the player
+     * left the Accounts screen); the future then fails with CancellationException.
+     */
+    public static CompletableFuture<Void> switchTo(LauncherAccounts.Account account, java.util.function.BooleanSupplier cancelled) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null) return CompletableFuture.failedFuture(new MsaRefresher.AuthException("Leave the world first"));
         return CompletableFuture.supplyAsync(() -> prepare(REFRESHER.sessionFor(account, Instant.now())))
                 .thenCompose(p -> {
                     CompletableFuture<Void> done = new CompletableFuture<>();
                     mc.execute(() -> {
+                        if (cancelled.getAsBoolean()) {
+                            done.completeExceptionally(new java.util.concurrent.CancellationException("switch cancelled"));
+                            return;
+                        }
                         try {
                             apply(p);
                             done.complete(null);
@@ -73,27 +86,43 @@ public final class AccountSwitcher {
         }
         ProfileKeyPairManager keys = ProfileKeyPairManager.create(api, user, mc.gameDirectory.toPath());
         ReportingContext reporting = ReportingContext.create(ReportEnvironment.local(), api);
-        return new Prepared(user, api, keys, reporting);
+        return new Prepared(user, api, keys, reporting, fetchProfile(s.id()), fetchProperties(api));
+    }
+
+    /** The account's skin/profile, fetched here so the title screen never waits for it (null if unavailable). */
+    private static Object fetchProfile(UUID id) {
+        Minecraft mc = Minecraft.getInstance();
+        try {
+            //? if >=1.21.9 {
+            /*return mc.services().sessionService().fetchProfile(id, true);
+            *///?} else {
+            return mc.getMinecraftSessionService().fetchProfile(id, true);
+            //?}
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Multiplayer/chat/Realms permissions and bans of the new account; offline defaults like vanilla on failure. */
+    private static UserApiService.UserProperties fetchProperties(UserApiService api) {
+        try {
+            return api.fetchProperties();
+        } catch (Exception e) {
+            return UserApiService.OFFLINE_PROPERTIES;
+        }
     }
 
     /** Swaps everything in one go on the client thread. */
     static void apply(Prepared p) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null) throw new MsaRefresher.AuthException("Leave the world first");
-        UUID id = p.user().getProfileId();
-        CompletableFuture<?> profile = CompletableFuture.supplyAsync(() ->
-                //? if >=1.21.9 {
-                /*mc.services().sessionService().fetchProfile(id, true)
-                *///?} else {
-                mc.getMinecraftSessionService().fetchProfile(id, true)
-                //?}
-        );
         MinecraftAccountAccessor acc = (MinecraftAccountAccessor) mc;
         acc.rclient$setUser(p.user());
         acc.rclient$setUserApiService(p.api());
         acc.rclient$setProfileKeyPairManager(p.keys());
         acc.rclient$setReportingContext(p.reporting());
-        acc.rclient$setProfileFuture(profile);
+        acc.rclient$setProfileFuture(CompletableFuture.completedFuture(p.profile()));
+        acc.rclient$setUserPropertiesFuture(CompletableFuture.completedFuture(p.properties()));
         CapeManager.clear();
         RClient.LOG.info("Solar account switch: now playing as {}", p.user().getName());
     }
@@ -107,6 +136,7 @@ public final class AccountSwitcher {
         User user = new User(s.username(), s.id(), s.accessToken(), Optional.empty(), Optional.empty(), User.Type.MSA);
         //?}
         apply(new Prepared(user, UserApiService.OFFLINE, ProfileKeyPairManager.create(UserApiService.OFFLINE, user,
-                mc.gameDirectory.toPath()), ReportingContext.create(ReportEnvironment.local(), UserApiService.OFFLINE)));
+                mc.gameDirectory.toPath()), ReportingContext.create(ReportEnvironment.local(), UserApiService.OFFLINE),
+                null, UserApiService.OFFLINE_PROPERTIES));
     }
 }

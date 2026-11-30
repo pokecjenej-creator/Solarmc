@@ -47,9 +47,14 @@ public final class SolarUi {
 
     /** Opens the game's screenshots folder in the system file manager (created if missing). */
     public static void openScreenshots() {
-        File dir = new File(Minecraft.getInstance().gameDirectory, "screenshots");
+        openPath(new File(Minecraft.getInstance().gameDirectory, "screenshots").toPath());
+    }
+
+    /** Opens a folder (created if missing) in the file manager, or a file in its default app. */
+    public static void openPath(java.nio.file.Path path) {
+        File dir = path.toFile();
         //noinspection ResultOfMethodCallIgnored
-        dir.mkdirs();
+        if (!dir.isFile()) dir.mkdirs();
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         String[] cmd = os.contains("win") ? new String[] {"explorer", dir.getAbsolutePath()}
                 : os.contains("mac") ? new String[] {"open", dir.getAbsolutePath()}
@@ -57,7 +62,7 @@ public final class SolarUi {
         try {
             new ProcessBuilder(cmd).start();
         } catch (Exception e) {
-            RClient.LOG.warn("Couldn't open the screenshots folder: {}", e.toString());
+            RClient.LOG.warn("Couldn't open {}: {}", dir, e.toString());
         }
     }
 }
