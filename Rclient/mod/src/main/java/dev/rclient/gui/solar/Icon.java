@@ -8,7 +8,7 @@ import net.minecraft.resources.ResourceLocation;
 public enum Icon {
     SINGLEPLAYER, MULTIPLAYER, WARDROBE, NEWS, ACCOUNTS, WEBSITE, MODS, OPTIONS,
     QUIT, BACK, RETRY, CHANGELOG, DISCORD, SCREENSHOTS, FOLDER, COIN,
-    FRIENDS, PARTY, CROWN;
+    FRIENDS, PARTY, CROWN, CLUBS, CHAT, TROPHY, GIFT, WAYPOINT;
 
     public static final int SIZE = 16;
     private static final ResourceLocation ATLAS = Gfx.id("rclient", "textures/gui_icons.png");
