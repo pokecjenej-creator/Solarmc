@@ -15,6 +15,7 @@ pub(crate) use modpacks::{listed, modpack_job_in_shared_dir};
 pub use modpacks::{modpack_job_running, remember_reviewed_pack};
 mod release_migration;
 mod share;
+use oneclient_auth::MinecraftAccount;
 pub use share::{
     add_collaborator, exporting, load_collaborators, load_embedded_files, load_is_shared,
     load_owner_check, load_setting_files, measure_share, remove_collaborator,
@@ -2875,13 +2876,34 @@ async fn launch(actions: &Actions, cluster_id: ClusterId, extra_jvm_arg: Option<
         }
     };
 
-    let Some(account) = account else {
-        events.game_failed(
+    let account = account.unwrap_or_else(|| {
+        /*events.game_failed(
             cluster_id,
             t("oneclient.actions.launch.no_account").to_string(),
         );
-        return;
-    };
+        */
+
+        let username = format!(
+            "Player{}",
+            uuid::Uuid::new_v4()
+                .simple()
+                .to_string()
+                .chars()
+                .take(10)
+                .collect::<String>()
+        );
+
+        MinecraftAccount {
+            id: oneclient_auth::offline_uuid(&username),
+            username,
+            access_token: String::new(),
+            refresh_token: String::new(),
+            expires: chrono::Utc::now() + chrono::Duration::days(365),
+            kind: oneclient_auth::AccountKind::Offline,
+            signed_out: false,
+            demo: false,
+        }
+    });
 
     // The renewal may have just signed the account out or back in the accounts
     // page and the status bar must pick that up while the game still starts

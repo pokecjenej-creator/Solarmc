@@ -74,9 +74,7 @@ async fn call(action: &str, extra: Value) -> Result<Value, String> {
         .map_err(|e| e.to_string())?
         .filter(|a| a.is_microsoft() && !a.access_token.is_empty())
         .ok_or_else(|| "Sign in with a Microsoft (Minecraft) account to use referrals.".to_string())?;
-    if account.is_demo() {
-        return Err("This needs a Minecraft account that owns the game (yours plays the Demo).".to_string());
-    }
+
 
     let mut body = json!({ "action": action });
     if let (Value::Object(b), Value::Object(e)) = (&mut body, extra) {

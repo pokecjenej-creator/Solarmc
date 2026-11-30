@@ -64,7 +64,6 @@ impl Component for Home {
 
         let signed_in_account = try_default_account(&account);
         let signed_in = signed_in_account.is_some();
-        let demo = signed_in_account.as_ref().is_some_and(|a| a.is_demo());
         let partner_cluster = active.as_ref().map(|c| c.id);
         let partners_el = partners_section(partners.read().clone(), partner_cluster, dispatch.clone(), signed_in);
 
@@ -96,19 +95,8 @@ impl Component for Home {
             }
             Some(cluster) => {
                 let cluster_id = cluster.id;
-                let syncing = launch_syncing(&launcher, cluster.uses_bundles());
-                let taken = shared_dir_taken(&game, &sorted, cluster_id);
-                let (text, enabled) = launch_button_state(&game, cluster_id, syncing, taken);
                 let launch = dispatch.clone();
-                let login = msa.clone();
-                // Without an account PLAY can't start the game: it opens the Microsoft sign-in instead.
-                let (button_text, button_enabled) = if signed_in {
-                    (if !enabled { text } else if demo { "PLAY DEMO" } else { "PLAY" }, enabled)
-                } else if msa.pending {
-                    ("SIGNING IN...", false)
-                } else {
-                    ("SIGN IN TO PLAY", true)
-                };
+
 
                 let labels: Vec<String> = sorted.iter().map(version_label).collect();
                 let ids: Vec<i64> = sorted.iter().map(|c| c.id).collect();
@@ -118,36 +106,16 @@ impl Component for Home {
                         Button::new()
                             .primary()
                             .large()
-                            .enabled(button_enabled)
+                            .enabled(true)
                             .width(Size::px(280.))
                             .height(Size::px(64.))
                             .font_size(text_size(if signed_in { 26. } else { 20. }))
                             .font_weight(FontWeight::BOLD)
                             .on_press(move |_| {
-                                if !signed_in {
-                                    login.start();
-                                } else if enabled {
-                                    launch.launch_cluster(cluster_id);
-                                }
+                                launch.launch_cluster(cluster_id);
                             })
-                            .text(button_text),
+                            .text("PLAY"),
                     )
-                    .maybe_child(demo.then(|| {
-                        label()
-                            .text("This Microsoft account doesn't own Minecraft, so it plays the official Minecraft Demo (singleplayer, about 5 in-game days). Buy Minecraft: Java Edition for the full game.")
-                            .width(Size::px(520.))
-                            .text_align(TextAlign::Center)
-                            .font_size(text_size(13.))
-                            .color(colors::on_art_secondary())
-                            .into_element()
-                    }))
-                    .maybe_child((!signed_in).then(|| {
-                        label()
-                            .text("Sign in with Microsoft. No Minecraft yet? You can still play the free official Demo.")
-                            .font_size(text_size(13.))
-                            .color(colors::on_art_secondary())
-                            .into_element()
-                    }))
                     .maybe_child(msa.error.clone().map(|e| {
                         label().text(e).font_size(text_size(13.)).color(colors::danger()).into_element()
                     }))
