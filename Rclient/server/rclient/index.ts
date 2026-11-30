@@ -4,6 +4,7 @@
 // Playtime is counted here from heartbeats (max 150 s per beat), never trusted from the client.
 // Daily rewards ("daily", "daily_claim"): a login streak and daily quests, paid from counters this function keeps.
 // Friends/parties: friend_*, friends_* and party_* (see friends.ts).
+// Outfits (outfit*, outfits.ts), gifts for friends (gift*, gifts.ts), leaderboards (leaderboard.ts).
 // Public actions: "lookup" (which cape/tags a list of players has), "news" and "announcements_active".
 // Admin actions (admin_*): only for accounts in rclient.admins.
 import postgres from "npm:postgres@3.4.5";
@@ -14,6 +15,9 @@ import {
   STREAK_REWARDS, streakAfterClaim, utcDay,
 } from "./daily.ts";
 import { friendsAction, FriendsError } from "./friends.ts";
+import { giftsAction } from "./gifts.ts";
+import { leaderboard } from "./leaderboard.ts";
+import { type OutfitSlot, outfitsAction, PlayerError } from "./outfits.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
@@ -374,13 +378,6 @@ async function summary(uuid: string) {
   };
 }
 
-async function leaderboard() {
-  const byHours = await sql`select name, team_seconds, invites from rclient.team_stats order by team_seconds desc, name limit 25`;
-  const byInvites = await sql`select name, team_seconds, invites from rclient.team_stats where invites > 0 order by invites desc, team_seconds desc limit 25`;
-  const row = (r: any) => ({ name: r.name, hours: hours(r.team_seconds), invites: Number(r.invites) });
-  return { byHours: byHours.map(row), byInvites: byInvites.map(row) };
-}
-
 async function redeem(uuid: string, rawCode: string) {
   const code = String(rawCode ?? "").trim().toUpperCase();
   if (!/^[A-Z0-9]{6}$/.test(code)) return { error: "That is not a valid invite code." };
@@ -661,6 +658,30 @@ async function equipItem(uuid: string, slot: unknown, id: unknown) {
   if (s === "pet") await sql`update rclient.players set equipped_pet = ${item} where uuid = ${uuid}`;
   return store(uuid);
 }
+
+// outfits.ts / gifts.ts: what they need to know about cosmetics and coins
+const WARDROBE = {
+  async canWear(uuid: string, slot: OutfitSlot, id: string) {
+    if (id === "none") return true;
+    const cape = slot === "cape" ? CAPES.find((c) => c.id === id) : undefined;
+    if (cape) return unlocked(cape, await progress(uuid));
+    return ALL_ITEMS.some((i) => i.id === id && i.slot === slot) && await owns(uuid, id);
+  },
+  nameOf: (id: string) => ALL_ITEMS.find((i) => i.id === id)?.name ?? CAPES.find((c) => c.id === id)?.name ?? id,
+};
+const GIFT_SHOP = {
+  item: (id: string) => STORE.find((i) => i.id === id),
+  isEventItem: (id: string) => EVENT_ITEMS.some((i) => i.id === id),
+  nameOf: WARDROBE.nameOf,
+  async coins(tx: any, uuid: string) {
+    const [r] = await tx`
+      select p.total_seconds, p.coin_bonus, p.coins_spent,
+             (select count(*) from rclient.players i where i.invited_by = p.uuid and i.total_seconds >= 3600) as good_invites
+      from rclient.players p where p.uuid = ${uuid}`;
+    return Math.floor(Number(r.total_seconds) / (3600 / COINS_PER_HOUR)) + Number(r.good_invites) * COINS_PER_INVITE
+      + Number(r.coin_bonus) - Number(r.coins_spent);
+  },
+};
 
 // ---------------- emotes shared with Solar players on the same game server ----------------
 // The mod sends a SHA-256 of the server address (keeps the address out of requests and logs; a known address can
@@ -1130,9 +1151,17 @@ Deno.serve(async (req) => {
       const state = await friendsAction(sql, profile.uuid, action, body);
       if (state) return json(state);
     }
+    if (action.startsWith("outfit")) {
+      const r = await outfitsAction(sql, WARDROBE, profile.uuid, action, body);
+      if (r) return json(r);
+    }
+    if (action.startsWith("gift")) {
+      const r = await giftsAction(sql, GIFT_SHOP, profile.uuid, action, body);
+      if (r) return json(r);
+    }
     switch (action) {
       case "me": return json(await summary(profile.uuid));
-      case "leaderboard": return json(await leaderboard());
+      case "leaderboard": return json(await leaderboard(sql, profile.uuid));
       case "announcements": return json(await announcements(body.since));
       case "redeem": {
         const r = await redeem(profile.uuid, body.code);
@@ -1157,7 +1186,7 @@ Deno.serve(async (req) => {
       default: return json({ error: "unknown action" }, 400);
     }
   } catch (e) {
-    if (e instanceof UserError || e instanceof FriendsError) return json({ error: e.message }, 400);
+    if (e instanceof UserError || e instanceof FriendsError || e instanceof PlayerError) return json({ error: e.message }, 400);
     console.error(e);
     return json({ error: "Server error, try again later." }, 500);
   }

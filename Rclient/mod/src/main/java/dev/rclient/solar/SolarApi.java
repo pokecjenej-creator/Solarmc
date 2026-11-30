@@ -80,6 +80,33 @@ public final class SolarApi {
         return call(action, mcToken, extra).thenApply(FriendsJson::parse);
     }
 
+    /** outfits / outfit_save {name} / outfit_apply {id} / outfit_delete {id}; each returns the outfit list. */
+    public static CompletableFuture<SocialJson.Outfits> outfits(String action, String mcToken, JsonObject extra) {
+        return call(action, mcToken, extra).thenApply(SocialJson::parseOutfits);
+    }
+
+    /** Buys a store item for a friend with your coins. */
+    public static CompletableFuture<SocialJson.GiftSent> gift(String mcToken, String itemId, String friendUuid) {
+        JsonObject extra = new JsonObject();
+        extra.addProperty("item", itemId);
+        extra.addProperty("to_uuid", friendUuid);
+        return call("gift", mcToken, extra).thenApply(SocialJson::parseGiftSent);
+    }
+
+    /** Gifts you got that haven't been shown yet; with ids, marks those as shown first. */
+    public static CompletableFuture<List<SocialJson.Gift>> gifts(String mcToken, List<Long> seenIds) {
+        if (seenIds == null || seenIds.isEmpty()) return call("gifts_pending", mcToken, null).thenApply(SocialJson::parseGifts);
+        JsonObject extra = new JsonObject();
+        com.google.gson.JsonArray ids = new com.google.gson.JsonArray();
+        for (Long id : seenIds) ids.add(id);
+        extra.add("ids", ids);
+        return call("gifts_seen", mcToken, extra).thenApply(SocialJson::parseGifts);
+    }
+
+    public static CompletableFuture<SocialJson.Leaderboard> leaderboard(String mcToken) {
+        return call("leaderboard", mcToken, null).thenApply(SocialJson::parseLeaderboard);
+    }
+
     /** Posts a ready JSON body (with its "action") signed in as this player; used by the emote sharing. */
     public static CompletableFuture<String> post(String jsonBody, String mcToken) {
         JsonObject body = com.google.gson.JsonParser.parseString(jsonBody).getAsJsonObject();
