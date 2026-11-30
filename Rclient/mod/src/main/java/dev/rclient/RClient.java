@@ -38,6 +38,7 @@ public class RClient implements ClientModInitializer {
         dev.rclient.solar.EventPing.tick(mc); // Corrupted Universe event playtime (only event servers are reported)
         dev.rclient.solar.PartnerPing.tick(mc); // "join a partner server" quest (only partner servers are reported)
         dev.rclient.solar.DailyWatcher.tick(mc); // daily rewards toasts
+        dev.rclient.solar.GiftWatcher.tick(mc); // "Steve sent you Aurora!" toasts for gifts from friends
         CapeManager.tick();   // also ticks while disconnected so the cache is cleared on leaving a server
         Rconfig.tick();       // applies the SolarConfig skin as soon as OneConfig is ready (also on the title screen)
         dev.rclient.emote.EmoteKey.tick(mc);
