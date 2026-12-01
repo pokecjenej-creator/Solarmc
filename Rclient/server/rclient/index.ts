@@ -3,7 +3,7 @@
 // Mojang's profile endpoint, so a player can only ever act as their own Minecraft account.
 // Playtime is counted here from heartbeats (max 150 s per beat), never trusted from the client.
 // Daily rewards ("daily", "daily_claim"): a login streak and daily quests, paid from counters this function keeps.
-// Friends/parties: friend_*, friends_* and party_* (see friends.ts).
+// Friends/parties: friend_*, friends_* and party_* (see friends.ts). Solar Chat: chat_* (see chat.ts).
 // Public actions: "lookup" (which cape/tags a list of players has), "news" and "announcements_active".
 // Admin actions (admin_*): only for accounts in rclient.admins.
 import postgres from "npm:postgres@3.4.5";
@@ -14,6 +14,7 @@ import {
   STREAK_REWARDS, streakAfterClaim, utcDay,
 } from "./daily.ts";
 import { friendsAction, FriendsError } from "./friends.ts";
+import { ChatError, chatAction, chatSummary } from "./chat.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
@@ -1128,7 +1129,13 @@ Deno.serve(async (req) => {
     }
     if (action.startsWith("friend") || action.startsWith("party_")) {
       const state = await friendsAction(sql, profile.uuid, action, body);
+      // the sync also carries the Solar Chat unread count (never fails the sync)
+      if (state && action === "friends_sync") (state as any).chat = await chatSummary(sql, profile.uuid).catch(() => null);
       if (state) return json(state);
+    }
+    if (action.startsWith("chat_")) {
+      const r = await chatAction(sql, profile.uuid, action, body);
+      if (r) return json(r);
     }
     switch (action) {
       case "me": return json(await summary(profile.uuid));
@@ -1157,7 +1164,7 @@ Deno.serve(async (req) => {
       default: return json({ error: "unknown action" }, 400);
     }
   } catch (e) {
-    if (e instanceof UserError || e instanceof FriendsError) return json({ error: e.message }, 400);
+    if (e instanceof UserError || e instanceof FriendsError || e instanceof ChatError) return json({ error: e.message }, 400);
     console.error(e);
     return json({ error: "Server error, try again later." }, 500);
   }

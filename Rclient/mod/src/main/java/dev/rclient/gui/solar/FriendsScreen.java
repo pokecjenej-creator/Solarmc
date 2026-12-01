@@ -140,6 +140,11 @@ public class FriendsScreen extends Screen {
                 addRenderableWidget(SolarButton.iconOnly(bx, y + 1, 18, Icon.PARTY, "Invite " + f.name() + " to your party",
                         () -> run("party_invite", uuid(f.uuid()), "Invited " + f.name() + " to your party.")));
             }
+            bx -= 52;
+            addRenderableWidget(new SolarButton(bx, y + 1, 50, BTN_H, null, Component.literal("Message"), () -> {
+                Minecraft mc = Minecraft.getInstance();
+                mc.setScreen(ChatScreens.dm(this, f.uuid(), f.name()));
+            }));
             if (f.canJoin()) {
                 bx -= 46;
                 addRenderableWidget(new SolarButton(bx, y + 1, 44, BTN_H, null, Component.literal("Join"),
@@ -326,7 +331,7 @@ public class FriendsScreen extends Screen {
                 tx += 16;
             }
             ctx.drawString(font, r.name(), tx, r.y() + 2, Theme.TEXT, true);
-            ctx.drawString(font, fit(font, r.status(), w - 150), tx, r.y() + 11, Theme.TEXT_DIM, false);
+            ctx.drawString(font, fit(font, r.status(), w - 160), tx, r.y() + 11, Theme.TEXT_DIM, false);
         }
         String bottom = note != null ? note : shownError;
         if (bottom != null) {

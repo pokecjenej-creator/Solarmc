@@ -77,7 +77,15 @@ public final class SolarApi {
 
     /** A friends/party action (friends_sync, friend_add, party_invite, ...); every one returns the full friends state. */
     public static CompletableFuture<FriendsJson.State> friends(String action, String mcToken, JsonObject extra) {
-        return call(action, mcToken, extra).thenApply(FriendsJson::parse);
+        return call(action, mcToken, extra).thenApply(body -> {
+            if (action.equals("friends_sync")) Chat.onSync(ChatJson.summaryOfSync(body)); // Solar Chat unread count
+            return FriendsJson.parse(body);
+        });
+    }
+
+    /** A Solar Chat action (chat_channels, chat_history, chat_send, chat_read, chat_unread); the raw reply (see ChatJson). */
+    public static CompletableFuture<String> chat(String action, String mcToken, JsonObject extra) {
+        return call(action, mcToken, extra);
     }
 
     /** Posts a ready JSON body (with its "action") signed in as this player; used by the emote sharing. */
