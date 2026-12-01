@@ -1,5 +1,10 @@
 # Solar Client changelog
 
+## 1.0.29 (2026-12-01)
+
+### New
+- Raccoon Tail: a 3D striped tail that swings as you move, made for one special player.
+
 ## 1.0.28 (2026-12-01)
 
 ### New
