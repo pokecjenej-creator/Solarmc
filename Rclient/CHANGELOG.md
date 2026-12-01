@@ -1,6 +1,6 @@
 # Solar Client changelog
 
-## Unreleased
+## 1.0.28 (2026-12-01)
 
 ### New
 - Solar Chat: message your friends, your party and your club from any server, in singleplayer or in the menu. New messages pop up in a corner.
@@ -8,6 +8,9 @@
 - Screenshot gallery: browse your screenshots in game, view them big, delete them, or share one with a link.
 - Zoom (hold C), Toggle Sprint / Toggle Sneak and Waypoints (N adds one, M opens the list) in the Solar Mods menu. Waypoints are only points you saved yourself.
 - After a crash, Solar Client can send the crash report so we can fix it, but only if you choose to.
+
+### Fixed
+- Offline accounts need a Microsoft account that owns Minecraft again.
 
 ## 1.0.27 (2026-11-30)
 
