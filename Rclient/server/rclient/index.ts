@@ -5,6 +5,8 @@
 // Daily rewards ("daily", "daily_claim"): a login streak and daily quests, paid from counters this function keeps.
 // Friends/parties: friend_*, friends_* and party_* (see friends.ts).
 // Public actions: "lookup" (which cape/tags a list of players has), "news" and "announcements_active".
+// Screenshots: screenshot_upload / screenshot_delete (see screenshots.ts). Opt-in crash reports: crash_report (public)
+// and admin_crashes / admin_crash (see crashes.ts).
 // Admin actions (admin_*): only for accounts in rclient.admins.
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -14,6 +16,8 @@ import {
   STREAK_REWARDS, streakAfterClaim, utcDay,
 } from "./daily.ts";
 import { friendsAction, FriendsError } from "./friends.ts";
+import { screenshotDelete, ScreenshotError, screenshotUpload } from "./screenshots.ts";
+import { adminCrash, adminCrashes, clientIp, CrashError, crashReport } from "./crashes.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
@@ -1066,6 +1070,10 @@ async function admin(action: string, body: any, me: Profile) {
         on conflict (tag) do update set color = excluded.color, updated_by = excluded.updated_by, updated_at = now()`;
       return adminStats();
     }
+    case "admin_crashes":
+      return adminCrashes(sql);
+    case "admin_crash":
+      return adminCrash(sql, body.id);
     case "admin_set_admin": {
       const p = await playerByName(body.name);
       if (body.admin) {
@@ -1114,6 +1122,12 @@ Deno.serve(async (req) => {
       const me = t.length >= 20 ? await profileOf(t) : null;
       return json(await eventInfo(body.event, me?.uuid ?? null));
     }
+    if (body.action === "crash_report") {
+      // public (a crash can happen before sign-in); with a valid token the rate limit is per player
+      const t = req.headers.get("X-MC-Token") ?? "";
+      const me = t.length >= 20 ? await profileOf(t) : null;
+      return json(await crashReport(sql, me?.uuid ?? null, clientIp(req.headers), body));
+    }
 
     const token = req.headers.get("X-MC-Token") ?? "";
     if (token.length < 20) return json({ error: "Sign in with a Minecraft account first." }, 401);
@@ -1150,6 +1164,8 @@ Deno.serve(async (req) => {
       case "equip_item": return json(await equipItem(profile.uuid, body.slot, body.item));
       case "clip_upload": return json(await clipUpload(profile.uuid, body));
       case "clip_delete": return json(await clipDelete(profile.uuid, String(body.id ?? "")));
+      case "screenshot_upload": return json(await screenshotUpload(sql, storage, profile.uuid, body));
+      case "screenshot_delete": return json(await screenshotDelete(sql, storage, profile.uuid, body.id));
       case "equip": {
         const r = await equip(profile.uuid, String(body.cape ?? ""));
         return r.error ? json(r, 400) : json(await cosmetics(profile.uuid));
@@ -1157,7 +1173,7 @@ Deno.serve(async (req) => {
       default: return json({ error: "unknown action" }, 400);
     }
   } catch (e) {
-    if (e instanceof UserError || e instanceof FriendsError) return json({ error: e.message }, 400);
+    if (e instanceof UserError || e instanceof FriendsError || e instanceof ScreenshotError || e instanceof CrashError) return json({ error: e.message }, 400);
     console.error(e);
     return json({ error: "Server error, try again later." }, 500);
   }

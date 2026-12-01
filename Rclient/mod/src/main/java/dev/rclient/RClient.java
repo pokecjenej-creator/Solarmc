@@ -30,6 +30,7 @@ public class RClient implements ClientModInitializer {
         dev.rclient.clips.Clips.init(); // instant-replay clips (F8), off until turned on in Solar > Clips
         dev.rclient.mods.SolarMods.init(); // built-in Solar mods (Coordinates, Crosshair, ...) and their HUD
         dev.rclient.mods.MenuKey.register(); // Right Shift: Solar Mods menu
+        dev.rclient.crash.CrashWatcher.init(); // opt-in crash reports: asks once after a crash, sends nothing by default
         LOG.info("{} {} loaded (by {})", NAME, VERSION, OWNER);
     }
 
@@ -44,5 +45,6 @@ public class RClient implements ClientModInitializer {
         dev.rclient.emote.Emotes.tick(mc);
         dev.rclient.clips.Clips.tick(mc);
         dev.rclient.mods.MenuKey.tick(mc);
+        dev.rclient.crash.CrashWatcher.tick(mc);
     }
 }
