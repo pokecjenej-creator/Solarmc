@@ -143,6 +143,8 @@ public final class SolarMods {
     /** Settings for all HUD widgets (Settings tab), saved like a mod with the id "_global". */
     public static final class GlobalSettings extends SolarMod {
         public final Setting.Float hudScale = add(new Setting.Float("hudScale", "HUD scale", 1f, 0.5f, 2f));
+        /** Solar Chat: toast new direct messages while the chat is closed (switch in the Chat screen). */
+        public final Setting.Bool chatToasts = add(new Setting.Bool("chatToasts", "Message pop-ups", true));
 
         GlobalSettings() { super("_global", "Solar HUD", Category.HUD, false, true); }
     }

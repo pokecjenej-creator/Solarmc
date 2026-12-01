@@ -3,7 +3,7 @@
 // Mojang's profile endpoint, so a player can only ever act as their own Minecraft account.
 // Playtime is counted here from heartbeats (max 150 s per beat), never trusted from the client.
 // Daily rewards ("daily", "daily_claim"): a login streak and daily quests, paid from counters this function keeps.
-// Friends/parties: friend_*, friends_* and party_* (see friends.ts). Clubs: club_* (see clubs.ts).
+// Friends/parties: friend_*, friends_* and party_* (see friends.ts). Clubs: club_* (see clubs.ts). Solar Chat: chat_* (see chat.ts).
 // Outfits (outfit*, outfits.ts), gifts for friends (gift*, gifts.ts), leaderboards (leaderboard.ts).
 // Public actions: "lookup" (which cape/tags a list of players has), "news" and "announcements_active".
 // Screenshots: screenshot_upload / screenshot_delete (see screenshots.ts). Opt-in crash reports: crash_report (public)
@@ -23,6 +23,7 @@ import { leaderboard } from "./leaderboard.ts";
 import { type OutfitSlot, outfitsAction, PlayerError } from "./outfits.ts";
 import { screenshotDelete, ScreenshotError, screenshotUpload } from "./screenshots.ts";
 import { adminCrash, adminCrashes, clientIp, CrashError, crashReport } from "./crashes.ts";
+import { ChatError, chatAction, chatSummary } from "./chat.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
@@ -1166,6 +1167,8 @@ Deno.serve(async (req) => {
     }
     if (action.startsWith("friend") || action.startsWith("party_")) {
       const state = await friendsAction(sql, profile.uuid, action, body);
+      // the sync also carries the Solar Chat unread count (never fails the sync)
+      if (state && action === "friends_sync") (state as any).chat = await chatSummary(sql, profile.uuid).catch(() => null);
       if (state) return json(state);
     }
     if (action.startsWith("club_")) {
@@ -1178,6 +1181,10 @@ Deno.serve(async (req) => {
     }
     if (action.startsWith("gift")) {
       const r = await giftsAction(sql, GIFT_SHOP, profile.uuid, action, body);
+      if (r) return json(r);
+    }
+    if (action.startsWith("chat_")) {
+      const r = await chatAction(sql, profile.uuid, action, body);
       if (r) return json(r);
     }
     switch (action) {
@@ -1209,7 +1216,7 @@ Deno.serve(async (req) => {
       default: return json({ error: "unknown action" }, 400);
     }
   } catch (e) {
-    if (e instanceof UserError || e instanceof FriendsError || e instanceof ClubsError || e instanceof PlayerError || e instanceof ScreenshotError || e instanceof CrashError) return json({ error: e.message }, 400);
+    if (e instanceof UserError || e instanceof FriendsError || e instanceof ClubsError || e instanceof PlayerError || e instanceof ScreenshotError || e instanceof CrashError || e instanceof ChatError) return json({ error: e.message }, 400);
     console.error(e);
     return json({ error: "Server error, try again later." }, 500);
   }
