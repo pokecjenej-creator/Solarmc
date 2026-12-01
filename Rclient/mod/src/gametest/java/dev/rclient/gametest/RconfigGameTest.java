@@ -121,7 +121,7 @@ public class RconfigGameTest implements FabricClientGameTest {
                 mc.getUser().getProfileId(), mc.getUser().getName(), mc.getUser().getAccessToken(), java.time.Instant.now().plusSeconds(3600)));
         var fake = new dev.rclient.solar.account.LauncherAccounts.Account(
                 java.util.UUID.fromString("5017a400-0000-4000-8000-0000000c0de5"), "SwitchTest", "fake-token", "fake-refresh",
-                java.time.Instant.now().plusSeconds(3600), "microsoft", false, false);
+                java.time.Instant.now().plusSeconds(3600), "microsoft", false);
         // a cancelled switch (player pressed Back) never changes the account
         var cancelled = ctx.computeOnClient(mc -> dev.rclient.solar.account.AccountSwitcher.switchTo(fake, () -> true));
         ctx.waitFor(mc -> cancelled.isDone(), 20 * 30);
@@ -184,6 +184,22 @@ public class RconfigGameTest implements FabricClientGameTest {
         ctx.waitTicks(10);
         dev.rclient.RClient.LOG.info("[gametest] changelog releases: {}", dev.rclient.solar.Changelog.bundled().size());
         ctx.takeScreenshot("changelog");
+        // social screens without a server: they show their empty / signed-out states
+        ctx.setScreen(() -> dev.rclient.gui.solar.ClubsScreens.clubs(new dev.rclient.gui.solar.SolarTitleScreen()));
+        ctx.waitTicks(40);
+        ctx.takeScreenshot("clubs");
+        ctx.setScreen(() -> dev.rclient.gui.solar.ChatScreens.chat(new dev.rclient.gui.solar.SolarTitleScreen()));
+        ctx.waitTicks(40);
+        ctx.takeScreenshot("chat");
+        ctx.setScreen(() -> dev.rclient.gui.solar.SocialScreens.leaderboard(new dev.rclient.gui.solar.SolarTitleScreen()));
+        ctx.waitTicks(40);
+        ctx.takeScreenshot("leaderboard");
+        ctx.setScreen(() -> dev.rclient.gui.solar.ScreenshotScreens.screenshots(new dev.rclient.gui.solar.SolarTitleScreen()));
+        ctx.waitTicks(40);
+        ctx.takeScreenshot("screenshots-gallery");
+        ctx.setScreen(() -> dev.rclient.gui.solar.WaypointsScreen.waypoints(new dev.rclient.gui.solar.SolarTitleScreen()));
+        ctx.waitTicks(20);
+        ctx.takeScreenshot("waypoints");
         friendsScreens(ctx);
         ctx.setScreen(dev.rclient.gui.solar.SolarTitleScreen::new);
         ctx.waitTicks(10);
