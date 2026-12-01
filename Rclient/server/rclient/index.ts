@@ -6,6 +6,8 @@
 // Friends/parties: friend_*, friends_* and party_* (see friends.ts). Clubs: club_* (see clubs.ts).
 // Outfits (outfit*, outfits.ts), gifts for friends (gift*, gifts.ts), leaderboards (leaderboard.ts).
 // Public actions: "lookup" (which cape/tags a list of players has), "news" and "announcements_active".
+// Screenshots: screenshot_upload / screenshot_delete (see screenshots.ts). Opt-in crash reports: crash_report (public)
+// and admin_crashes / admin_crash (see crashes.ts).
 // Admin actions (admin_*): only for accounts in rclient.admins.
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -15,10 +17,15 @@ import {
   STREAK_REWARDS, streakAfterClaim, utcDay,
 } from "./daily.ts";
 import { friendsAction, FriendsError } from "./friends.ts";
+<<<<<<< HEAD
 import { clubsAction, ClubsError, clubTags } from "./clubs.ts";
 import { giftsAction } from "./gifts.ts";
 import { leaderboard } from "./leaderboard.ts";
 import { type OutfitSlot, outfitsAction, PlayerError } from "./outfits.ts";
+=======
+import { screenshotDelete, ScreenshotError, screenshotUpload } from "./screenshots.ts";
+import { adminCrash, adminCrashes, clientIp, CrashError, crashReport } from "./crashes.ts";
+>>>>>>> worktree-agent-ab471a8b92cd9c041
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
@@ -1090,6 +1097,10 @@ async function admin(action: string, body: any, me: Profile) {
         on conflict (tag) do update set color = excluded.color, updated_by = excluded.updated_by, updated_at = now()`;
       return adminStats();
     }
+    case "admin_crashes":
+      return adminCrashes(sql);
+    case "admin_crash":
+      return adminCrash(sql, body.id);
     case "admin_set_admin": {
       const p = await playerByName(body.name);
       if (body.admin) {
@@ -1137,6 +1148,12 @@ Deno.serve(async (req) => {
       const t = req.headers.get("X-MC-Token") ?? "";
       const me = t.length >= 20 ? await profileOf(t) : null;
       return json(await eventInfo(body.event, me?.uuid ?? null));
+    }
+    if (body.action === "crash_report") {
+      // public (a crash can happen before sign-in); with a valid token the rate limit is per player
+      const t = req.headers.get("X-MC-Token") ?? "";
+      const me = t.length >= 20 ? await profileOf(t) : null;
+      return json(await crashReport(sql, me?.uuid ?? null, clientIp(req.headers), body));
     }
 
     const token = req.headers.get("X-MC-Token") ?? "";
@@ -1186,6 +1203,8 @@ Deno.serve(async (req) => {
       case "equip_item": return json(await equipItem(profile.uuid, body.slot, body.item));
       case "clip_upload": return json(await clipUpload(profile.uuid, body));
       case "clip_delete": return json(await clipDelete(profile.uuid, String(body.id ?? "")));
+      case "screenshot_upload": return json(await screenshotUpload(sql, storage, profile.uuid, body));
+      case "screenshot_delete": return json(await screenshotDelete(sql, storage, profile.uuid, body.id));
       case "equip": {
         const r = await equip(profile.uuid, String(body.cape ?? ""));
         return r.error ? json(r, 400) : json(await cosmetics(profile.uuid));
@@ -1193,7 +1212,11 @@ Deno.serve(async (req) => {
       default: return json({ error: "unknown action" }, 400);
     }
   } catch (e) {
+<<<<<<< HEAD
     if (e instanceof UserError || e instanceof FriendsError || e instanceof ClubsError || e instanceof PlayerError) return json({ error: e.message }, 400);
+=======
+    if (e instanceof UserError || e instanceof FriendsError || e instanceof ScreenshotError || e instanceof CrashError) return json({ error: e.message }, 400);
+>>>>>>> worktree-agent-ab471a8b92cd9c041
     console.error(e);
     return json({ error: "Server error, try again later." }, 500);
   }
