@@ -65,6 +65,13 @@ public class ModOptionsScreen extends Screen {
             mod.resetSettings();
             rebuildWidgets();
         }));
+        if (mod instanceof dev.rclient.mods.impl.WaypointsMod) {
+            addRenderableWidget(new SolarButton(x + 124, y + h - 22, 110, 16, Component.literal("Your waypoints"), () -> {
+                SolarMods.save();
+                Minecraft mc = Minecraft.getInstance();
+                mc.setScreen(WaypointsScreen.waypoints(this));
+            }));
+        }
         addRenderableWidget(new SolarButton(x + w - 78, y + h - 22, 70, 16, Component.literal("Done"), this::onClose));
     }
 

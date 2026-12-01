@@ -24,7 +24,10 @@
     "CrosshairMixin",
     "MouseClickMixin",
     "ScreenSwapMixin",
-    "KeyPressMixin"
+    "KeyPressMixin",
+    "ZoomFovMixin",
+    "ZoomMouseMixin",
+    "ToggleKeyMappingMixin"
   ],
   "injectors": {
     "defaultRequire": 1

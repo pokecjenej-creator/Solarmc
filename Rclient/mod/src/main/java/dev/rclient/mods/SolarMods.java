@@ -23,10 +23,13 @@ public final class SolarMods {
 
     public static final GlobalSettings GLOBAL = new GlobalSettings();
     public static final Crosshair CROSSHAIR = new Crosshair();
+    public static final Zoom ZOOM = new Zoom();
+    public static final ToggleSprint TOGGLE_SPRINT = new ToggleSprint();
+    public static final WaypointsMod WAYPOINTS = new WaypointsMod();
 
     private static final List<SolarMod> ALL = List.of(
             new Coordinates(), CROSSHAIR, new Fps(), new Cps(), new Ping(), new Clock(), new Direction(), new Memory(),
-            new Keystrokes(), new ArmorStatus(), new PotionEffects());
+            new Keystrokes(), new ArmorStatus(), new PotionEffects(), ZOOM, TOGGLE_SPRINT, WAYPOINTS);
 
     private static final Map<String, HudPosition> POSITIONS = new HashMap<>();
     /** True while the HUD editor is open: it draws the widgets itself. */
@@ -60,12 +63,18 @@ public final class SolarMods {
     public static void init() {
         load();
         registerHud();
+        ZOOM.registerKey(); // C (unbound when another zoom mod is installed)
+        WAYPOINTS.registerKeys(); // N: add a waypoint, M: waypoint list
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            TOGGLE_SPRINT.tick(mc);
+            WAYPOINTS.tick(mc);
+        });
     }
 
     public static void load() {
         Path f = file();
         if (!Files.exists(f)) {
-            FirstRun.apply(ALL, FabricLoader.getInstance().isModLoaded("polycrosshair"));
+            FirstRun.apply(ALL, FabricLoader.getInstance()::isModLoaded);
             return;
         }
         try {
@@ -109,6 +118,12 @@ public final class SolarMods {
         Minecraft mc = Minecraft.getInstance();
         if (editing || Gfx.hudHidden() || mc.getDebugOverlay().showDebugScreen()) return;
         int sw = ctx.guiWidth(), sh = ctx.guiHeight();
+        try {
+            WAYPOINTS.drawMarkers(ctx);
+        } catch (RuntimeException e) {
+            RClient.LOG.warn("Solar waypoints failed, turning them off: {}", e.toString());
+            WAYPOINTS.setEnabled(false);
+        }
         for (HudMod m : hudMods()) {
             if (!m.enabled()) continue;
             drawWidget(ctx, m, false, sw, sh);
