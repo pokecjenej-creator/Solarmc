@@ -103,7 +103,7 @@ public class LeaderboardScreen extends Screen {
     public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
         super.render(ctx, mouseX, mouseY, delta);
         int x = (width - W) / 2;
-        SolarUi.header(ctx, font, x, W, Icon.CROWN, "Leaderboard");
+        SolarUi.header(ctx, font, x, W, Icon.TROPHY, "Leaderboard");
         if (error != null) {
             ctx.drawString(font, error, x, TOP, 0xFFFF6B6B, true);
             return;

@@ -140,7 +140,7 @@ public class ClubsScreen extends Screen {
         int tabW = (w - 4) / 2;
         String clubLabel = s != null && s.club() == null && !s.invites().isEmpty() ? "Club (" + s.invites().size() + " invite)" : "Club";
         String[] names = {clubLabel, "Top clubs"};
-        Icon[] icons = {Icon.PARTY, Icon.CROWN};
+        Icon[] icons = {Icon.CLUBS, Icon.TROPHY};
         for (int i = 0; i < 2; i++) {
             int t = i;
             addRenderableWidget(new TabButton(x + i * (tabW + 4), 36, tabW, BTN_H, icons[i], names[i], tab == i, () -> {
@@ -168,7 +168,7 @@ public class ClubsScreen extends Screen {
         int tagW = 64, btnW = 70;
         nameBox = box(x + 1, y + 1, w - tagW - btnW - 10, 24, "Club name", typedName, v -> typedName = v);
         tagBox = box(x + w - tagW - btnW - 5, y + 1, tagW - 2, 5, "TAG", typedTag, v -> typedTag = v);
-        addRenderableWidget(new SolarButton(x + w - btnW, y, btnW, BTN_H, Icon.PARTY, Component.literal("Create"), this::create));
+        addRenderableWidget(new SolarButton(x + w - btnW, y, btnW, BTN_H, Icon.CLUBS, Component.literal("Create"), this::create));
         y += BTN_H + 8;
 
         if (!s.invites().isEmpty()) {
@@ -473,7 +473,7 @@ public class ClubsScreen extends Screen {
     public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
         super.render(ctx, mouseX, mouseY, delta);
         int x = left(), w = panelW();
-        SolarUi.header(ctx, font, x, w, Icon.PARTY, "Clubs");
+        SolarUi.header(ctx, font, x, w, Icon.CLUBS, "Clubs");
         if (shown == null) {
             String msg = error != null ? error : "Loading…";
             ctx.drawString(font, fit(font, msg, w), x, 64, error != null ? RED : Theme.TEXT_DIM, error != null);

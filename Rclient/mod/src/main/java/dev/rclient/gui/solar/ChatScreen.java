@@ -472,7 +472,7 @@ public class ChatScreen extends Screen {
     public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
         super.render(ctx, mouseX, mouseY, delta);
         int x = left(), w = panelW();
-        SolarUi.header(ctx, font, x, w, Icon.FRIENDS, "Chat");
+        SolarUi.header(ctx, font, x, w, Icon.CHAT, "Chat");
         if (token() == null) {
             ctx.drawString(font, "Sign in with a Minecraft account to use Solar Chat.", x, 44, RED, false);
             return;

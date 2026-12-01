@@ -72,13 +72,23 @@ public class SolarTitleScreen extends Screen {
 
             // quick links, top right
             int s = 20, qx = width - 4 - s;
-            addRenderableWidget(SolarButton.iconOnly(qx, 4, s, Icon.SCREENSHOTS, "Screenshots folder", SolarUi::openScreenshots));
+            addRenderableWidget(SolarButton.iconOnly(qx, 4, s, Icon.SCREENSHOTS, "Screenshots", () -> { Minecraft mc = Minecraft.getInstance(); mc.setScreen(ScreenshotScreens.screenshots(this)); }));
             qx -= s + GAP;
             addRenderableWidget(SolarButton.iconOnly(qx, 4, s, Icon.FOLDER, "Clips", () -> { Minecraft mc = Minecraft.getInstance(); mc.setScreen(SolarScreens.clips(this)); }));
             qx -= s + GAP;
             addRenderableWidget(SolarButton.iconOnly(qx, 4, s, Icon.DISCORD, "Discord", () -> SolarUi.openLink(this, SolarUi.DISCORD)));
             qx -= s + GAP;
             addRenderableWidget(SolarButton.iconOnly(qx, 4, s, Icon.WEBSITE, "Website", () -> SolarUi.openLink(this, SolarUi.WEBSITE)));
+            // social: chat (red unread count), clubs and leaderboard, in a second row under the quick links
+            int sx = width - 4 - s;
+            addRenderableWidget(new BadgeButton(sx, 4 + s + GAP, s, Icon.CHAT, "Solar Chat", dev.rclient.solar.Chat::unread,
+                    () -> { Minecraft mc = Minecraft.getInstance(); mc.setScreen(ChatScreens.chat(this)); }));
+            sx -= s + GAP;
+            addRenderableWidget(SolarButton.iconOnly(sx, 4 + s + GAP, s, Icon.CLUBS, "Clubs",
+                    () -> { Minecraft mc = Minecraft.getInstance(); mc.setScreen(ClubsScreens.clubs(this)); }));
+            sx -= s + GAP;
+            addRenderableWidget(SolarButton.iconOnly(sx, 4 + s + GAP, s, Icon.TROPHY, "Leaderboard",
+                    () -> { Minecraft mc = Minecraft.getInstance(); mc.setScreen(SocialScreens.leaderboard(this)); }));
             if (modMenu) {
                 qx -= s + GAP;
                 addRenderableWidget(SolarButton.iconOnly(qx, 4, s, Icon.MODS, "Mods", () -> {
@@ -93,7 +103,7 @@ public class SolarTitleScreen extends Screen {
             List<Changelog.Release> log = Changelog.bundled();
             int cardW = 130;
             if (!log.isEmpty() && width >= BTN_W + 2 * cardW + 40) {
-                addRenderableWidget(new NewsCard(width - 4 - cardW, 28, cardW, log.get(0), () -> { Minecraft mc = Minecraft.getInstance(); mc.setScreen(SolarScreens.changelog(this)); }));
+                addRenderableWidget(new NewsCard(width - 4 - cardW, 4 + 2 * (20 + GAP), cardW, log.get(0), () -> { Minecraft mc = Minecraft.getInstance(); mc.setScreen(SolarScreens.changelog(this)); }));
             }
         } catch (Throwable t) {
             fail(t);

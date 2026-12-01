@@ -105,7 +105,7 @@ public class GiftScreen extends Screen {
             }
         }
         String send = busy ? "Sending…" : item == null ? "Send" : "Send for " + item.price();
-        SolarButton b = new SolarButton(x + W - 140, height - 28, 140, 20, Icon.COIN, Component.literal(send), this::send);
+        SolarButton b = new SolarButton(x + W - 140, height - 28, 140, 20, Icon.GIFT, Component.literal(send), this::send);
         b.active = !busy && item != null && friend != null;
         addRenderableWidget(b);
     }
@@ -155,7 +155,7 @@ public class GiftScreen extends Screen {
     public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
         super.render(ctx, mouseX, mouseY, delta);
         int x = (width - W) / 2, cw = colW();
-        SolarUi.header(ctx, font, x, W, Icon.COIN, "Gift to a friend");
+        SolarUi.header(ctx, font, x, W, Icon.GIFT, "Gift to a friend");
         String c = String.valueOf(coins);
         int cx = x + W - font.width(c);
         Icon.COIN.draw(ctx, cx - Icon.SIZE - 3, 10, Theme.YELLOW);

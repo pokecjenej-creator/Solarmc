@@ -116,7 +116,7 @@ public class WardrobeScreen extends Screen {
             outfitsTab(gridX, 40 + ((SLOTS.length + TABS_PER_ROW - 1) / TABS_PER_ROW) * 20 + 4);
             return;
         }
-        addRenderableWidget(new SolarButton(left + PANEL_W - 98, height - 28, 98, 20, Icon.COIN, Component.literal("Gift"), () -> {
+        addRenderableWidget(new SolarButton(left + PANEL_W - 98, height - 28, 98, 20, Icon.GIFT, Component.literal("Gift"), () -> {
             Minecraft mc = Minecraft.getInstance();
             mc.setScreen(SocialScreens.gift(this, slotItems(slot), wardrobe.coins(), null, this::refresh));
         }));
