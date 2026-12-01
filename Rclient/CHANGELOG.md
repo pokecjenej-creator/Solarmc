@@ -1,5 +1,14 @@
 # Solar Client changelog
 
+## Unreleased
+
+### New
+- Solar Chat: message your friends, your party and your club from any server, in singleplayer or in the menu. New messages pop up in a corner.
+- Chat, Clubs and Leaderboard buttons on the main menu, with a red count for unread messages. Chat and Clubs are also in the pause menu.
+- Screenshot gallery: browse your screenshots in game, view them big, delete them, or share one with a link.
+- Zoom (hold C), Toggle Sprint / Toggle Sneak and Waypoints (N adds one, M opens the list) in the Solar Mods menu. Waypoints are only points you saved yourself.
+- After a crash, Solar Client can send the crash report so we can fix it, but only if you choose to.
+
 ## 1.0.27 (2026-11-30)
 
 ### New
@@ -26,13 +35,6 @@
 
 ### Improved
 - Finish recorder FPS work, drop dev bench knobs.
-
-## Unreleased
-
-### New
-- Right Shift opens the new Solar Mods menu: search, categories, mod cards with Enabled/Disabled and options. SolarConfig is still there under "More mods".
-- Built-in mods: Coordinates, custom Crosshair, FPS, CPS, Ping, Clock, Direction, Memory, Keystrokes, Armor Status, Potion Effects.
-- Edit HUD Layout: drag and resize Solar widgets.
 
 ## 1.0.25 (2026-11-28)
 
