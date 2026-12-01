@@ -54,7 +54,7 @@ const COINS_PER_INVITE = 100;
 const SLOTS = ["cape", "hat", "aura", "boots", "back", "face", "pet", "emote"] as const;
 const EQUIP_SLOTS = ["cape", "hat", "aura", "boots", "back", "face", "pet"];
 export type Slot = (typeof SLOTS)[number];
-export type Item = { id: string; slot: Slot; name: string; price: number; description: string; event?: string };
+export type Item = { id: string; slot: Slot; name: string; price: number; description: string; event?: string; only?: string };
 const STORE: Item[] = [
   { id: "aurora", slot: "cape", name: "Aurora", price: 500, description: "Northern lights in green and violet." },
   { id: "ember", slot: "cape", name: "Ember", price: 400, description: "Glowing coals on black." },
@@ -169,7 +169,11 @@ const EVENTS = [
   },
 ];
 const EVENT_ITEMS: Item[] = EVENTS.flatMap((e) => e.rewards.map((r) => ({ ...r.item, price: 0, event: e.id })));
-const ALL_ITEMS: Item[] = [...STORE, ...EVENT_ITEMS];
+// personal cosmetics: made for one player (Minecraft uuid without dashes), free for them, hidden for everyone else
+const PERSONAL_ITEMS: Item[] = [
+  { id: "tail_raccoon", slot: "back", name: "Raccoon Tail", price: 0, description: "A fluffy striped raccoon tail that swings as you move. Made for myval_peta.", only: "205e2ebd465045dda224e030803b7eb4" },
+];
+const ALL_ITEMS: Item[] = [...STORE, ...EVENT_ITEMS, ...PERSONAL_ITEMS];
 
 let unlockCache: { ids: Set<string>; hours: Record<string, number>; active: Record<string, boolean>; until: number } | null = null;
 
@@ -587,6 +591,8 @@ async function lookup(raw: unknown) {
 }
 
 async function owns(uuid: string, item: string) {
+  const personal = PERSONAL_ITEMS.find((i) => i.id === item);
+  if (personal) return personal.only === uuid;
   if (EVENT_ITEMS.some((i) => i.id === item)) return (await eventState()).ids.has(item);
   const [r] = await sql`select 1 as ok from rclient.owned_items where uuid = ${uuid} and item_id = ${item}`;
   return !!r;
@@ -617,13 +623,15 @@ async function store(uuid: string) {
     },
     // event items appear once the community unlocked them, free for everyone
     items: [...STORE.map((i) => ({ ...i, owned: owned.has(i.id) })),
-      ...EVENT_ITEMS.filter((i) => unlocked.has(i.id)).map((i) => ({ ...i, owned: true }))],
+      ...EVENT_ITEMS.filter((i) => unlocked.has(i.id)).map((i) => ({ ...i, owned: true })),
+      ...PERSONAL_ITEMS.filter((i) => i.only === uuid).map(({ only: _only, ...i }) => ({ ...i, owned: true }))],
   };
 }
 
 async function buy(uuid: string, id: string) {
   const item = STORE.find((i) => i.id === id);
   if (!item && EVENT_ITEMS.some((i) => i.id === id)) throw new UserError("This one unlocks for free in the Corrupted Universe community event.");
+  if (!item && PERSONAL_ITEMS.some((i) => i.id === id)) throw new UserError("This one was made for one player only.");
   if (!item) throw new UserError("Unknown item.");
   // one purchase at a time per player: lock the player row, then check balance and ownership
   await sql.begin(async (tx) => {

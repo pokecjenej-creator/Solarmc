@@ -80,6 +80,8 @@ loom.runs.matching { it.name.contains("GameTest", ignoreCase = true) }.configure
     vmArg("-Drclient.catalog=" + rootProject.file("../cosmetics/catalog.json").absolutePath)
     // -Prclient.gametestOnly=clips runs only ClipsGameTest (the others return at once)
     (project.findProperty("rclient.gametestOnly") as String?)?.let { vmArg("-Drclient.gametestOnly=$it") }
+    // -Prclient.testBack=tail_raccoon wears that back item in the test (e.g. a personal cosmetic not in catalog.json)
+    (project.findProperty("rclient.testBack") as String?)?.let { vmArg("-Drclient.testBack=$it") }
     vmArg("-Drclient.clipsBench=" + rootProject.file("build/clips-bench.txt").absolutePath)
 }
 // Dev-only: extra mods to test against (e.g. OneConfig + polycompose + Kotlin from the launcher's performance
