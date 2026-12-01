@@ -17,15 +17,12 @@ import {
   STREAK_REWARDS, streakAfterClaim, utcDay,
 } from "./daily.ts";
 import { friendsAction, FriendsError } from "./friends.ts";
-<<<<<<< HEAD
 import { clubsAction, ClubsError, clubTags } from "./clubs.ts";
 import { giftsAction } from "./gifts.ts";
 import { leaderboard } from "./leaderboard.ts";
 import { type OutfitSlot, outfitsAction, PlayerError } from "./outfits.ts";
-=======
 import { screenshotDelete, ScreenshotError, screenshotUpload } from "./screenshots.ts";
 import { adminCrash, adminCrashes, clientIp, CrashError, crashReport } from "./crashes.ts";
->>>>>>> worktree-agent-ab471a8b92cd9c041
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
@@ -1212,11 +1209,7 @@ Deno.serve(async (req) => {
       default: return json({ error: "unknown action" }, 400);
     }
   } catch (e) {
-<<<<<<< HEAD
-    if (e instanceof UserError || e instanceof FriendsError || e instanceof ClubsError || e instanceof PlayerError) return json({ error: e.message }, 400);
-=======
-    if (e instanceof UserError || e instanceof FriendsError || e instanceof ScreenshotError || e instanceof CrashError) return json({ error: e.message }, 400);
->>>>>>> worktree-agent-ab471a8b92cd9c041
+    if (e instanceof UserError || e instanceof FriendsError || e instanceof ClubsError || e instanceof PlayerError || e instanceof ScreenshotError || e instanceof CrashError) return json({ error: e.message }, 400);
     console.error(e);
     return json({ error: "Server error, try again later." }, 500);
   }
