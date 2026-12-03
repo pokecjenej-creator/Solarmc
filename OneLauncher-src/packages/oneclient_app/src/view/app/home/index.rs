@@ -6,12 +6,12 @@ use freya::prelude::*;
 use oneclient_core::clusters::Cluster;
 use oneclient_events::LaunchStage;
 
-use crate::components::{Button, Dropdown, Markdown, MarkdownStyle, ScrollArea, use_microsoft_login};
+use crate::components::{Button, Markdown, MarkdownStyle, ScrollArea, use_microsoft_login};
 use crate::hooks::{
     settled_or_loading, try_default_account, use_active_cluster_id, use_clusters, use_current_account,
     use_dispatch, use_game_snapshot, use_launcher,
 };
-use crate::rclient::Mode;
+use super::versions::VersionPicker;
 use crate::rclient_net::{self, Featured, NewsItem};
 use crate::routes::Route;
 use freya::router::RouterContext;
@@ -22,16 +22,6 @@ use crate::view::app::{launch_button_state, launch_syncing, shared_dir_taken};
 
 #[derive(PartialEq)]
 pub struct Home;
-
-fn version_label(c: &Cluster) -> String {
-    if let Some(mode) = Mode::of(c) {
-        return format!("{} {}", mode.name(), c.mc_version);
-    }
-    if crate::rclient::is_solar_version_instance(c) {
-        return format!("{} {}", Mode::Rclient.name(), c.mc_version);
-    }
-    format!("{} {}", c.mc_loader, c.mc_version)
-}
 
 impl Component for Home {
     fn render(&self) -> impl IntoElement {
@@ -115,8 +105,6 @@ impl Component for Home {
                     ("SIGN IN TO PLAY", true)
                 };
 
-                let labels: Vec<String> = sorted.iter().map(version_label).collect();
-                let ids: Vec<i64> = sorted.iter().map(|c| c.id).collect();
 
                 hero = hero
                     .child(
@@ -147,15 +135,11 @@ impl Component for Home {
                     .maybe_child(msa.error.clone().map(|e| {
                         label().text(e).font_size(text_size(13.)).color(colors::danger()).into_element()
                     }))
-                    .child(
-                        Dropdown::new(version_label(&cluster), labels)
-                            .width(Size::px(280.))
-                            .on_select(move |i: usize| {
-                                if let Some(id) = ids.get(i) {
-                                    *active_id.write() = Some(*id);
-                                }
-                            }),
-                    )
+                    .child(VersionPicker {
+                        clusters: sorted.clone(),
+                        active: cluster.clone(),
+                        on_select: EventHandler::new(move |id: i64| *active_id.write() = Some(id)),
+                    })
                     .maybe_child(launch_progress(game.stage(cluster_id), game.is_launch_pending(cluster_id)));
             }
         }
