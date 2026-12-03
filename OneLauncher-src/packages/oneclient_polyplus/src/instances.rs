@@ -100,9 +100,6 @@ async fn send(
     body: Option<&serde_json::Value>,
     timeout: Duration,
 ) -> Result<Reply, PlusError> {
-    if plus_blocked() {
-        return Err(PlusError::ConsentRequired);
-    }
     if account.is_some_and(|account| !account.is_microsoft()) {
         return Err(PlusError::OfflineAccount);
     }

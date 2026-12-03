@@ -243,9 +243,6 @@ impl HttpShareStore {
 fn sharing_error(err: Remote, code: Option<&ShareCode>, size: u64) -> SharingError {
     match err {
         Remote::Uncommitted(_, err) => sharing_error(*err, code, size),
-        Remote::Plus(PlusError::ConsentRequired) => SharingError::Unavailable(
-            "sharing needs the Terms of Service and Privacy Policy accepted in settings".into(),
-        ),
         Remote::Plus(err) => SharingError::Unavailable(err.to_string()),
         Remote::Invalid(message) => SharingError::Unavailable(message),
         Remote::Api(err) => coded_error(&err).unwrap_or_else(|| match (err.status, code) {

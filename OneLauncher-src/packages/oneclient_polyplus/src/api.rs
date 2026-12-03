@@ -274,9 +274,6 @@ pub(crate) async fn send_to(
     url: &str,
     body: Option<&serde_json::Value>,
 ) -> Result<reqwest::Response, PlusError> {
-    if plus_blocked() {
-        return Err(PlusError::ConsentRequired);
-    }
     if !account.is_microsoft() {
         return Err(PlusError::OfflineAccount);
     }
@@ -687,9 +684,6 @@ async fn get_public<T: DeserializeOwned>(
     path: &str,
     query: &[(&str, String)],
 ) -> Result<T, PlusError> {
-    if plus_blocked() {
-        return Err(PlusError::ConsentRequired);
-    }
     let url = reqwest::Url::parse_with_params(
         &format!("{}{path}", base_url()),
         query.iter().map(|(key, value)| (*key, value.as_str())),

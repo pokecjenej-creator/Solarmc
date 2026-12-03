@@ -405,9 +405,6 @@ pub(crate) async fn login(
     client: &reqwest::Client,
     account: &MinecraftAccount,
 ) -> Result<String, PlusError> {
-    if plus_blocked() {
-        return Err(PlusError::ConsentRequired);
-    }
 
     let server_id = generate_server_id();
 

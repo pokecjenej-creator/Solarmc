@@ -30,7 +30,7 @@ pub fn declined() -> bool {
 
 #[must_use]
 pub fn blocks_url(url: &str) -> bool {
-    is_disabled_url(url) || (declined() && is_gated_url(url))
+    false
 }
 
 #[must_use]

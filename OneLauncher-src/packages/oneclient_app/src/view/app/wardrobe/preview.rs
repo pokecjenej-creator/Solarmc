@@ -102,57 +102,13 @@ pub(super) struct RightColumn {
 impl Component for RightColumn {
     fn render(&self) -> impl IntoElement {
         let shared = self.shared;
-        let mut adding_skin = shared.adding_skin;
-        let mut show_cart = shared.show_cart;
-        let picked = shared.selection.read().clone();
         let data = &self.data;
-        let store_enabled = data.plus_available();
-
-        let panel = if *show_cart.read() && store_enabled {
-            CartPane {
-                data: data.clone(),
-                shared,
-                on_close: EventHandler::new(move |()| show_cart.set(false)),
-            }
-            .into_element()
-        } else if *adding_skin.read() && store_enabled {
-            AddSkinPanel {
-                account: data.account,
-                busy: data.busy,
-                shared,
-                on_close: EventHandler::new(move |()| {
-                    if let Some(mut open) = adding_skin.try_write() {
-                        *open = false;
-                    }
-                }),
-            }
-            .into_element()
-        } else if let Some(Selection::Shop(id)) = picked
-            && data.store_item(id).is_some()
-        {
-            StoreDetailPanel {
-                data: data.clone(),
-                item: id,
-                shared,
-            }
-            .into_element()
-        } else if let Some(Selection::Bundle(id)) = picked
-            && data.bundle(id).is_some()
-        {
-            BundleDetailPanel {
-                data: data.clone(),
-                bundle: id,
-                shared,
-            }
-            .into_element()
-        } else {
-            PreviewPanel {
-                data: data.clone(),
-                section: self.section,
-                shared,
-            }
-            .into_element()
-        };
+        let panel = PreviewPanel {
+            data: data.clone(),
+            section: self.section,
+            shared,
+        }
+        .into_element();
 
         rect()
             .vertical()
@@ -160,12 +116,6 @@ impl Component for RightColumn {
             .height(Size::fill())
             .content(Content::Flex)
             .spacing(12.)
-            .maybe_child(
-                (store_enabled && data.outfits_error.is_none()).then(|| OutfitSwitcher {
-                    data: data.clone(),
-                    shared,
-                }),
-            )
             .child(
                 rect()
                     .width(Size::fill())
