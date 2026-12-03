@@ -18,9 +18,9 @@ use super::parts::{
     CoverThumb, FRONT_YAW, GRID_GAP, InfoHeading, LookThumb, MenuAction, Rename, SectionChip,
     Swatch, WardrobeCard, detail_text, divider, library_intro, notice, price_label,
 };
-use super::preview::{HistoryList, RightColumn};
+use super::preview::RightColumn;
 use crate::components::{
-    Button, Dropdown, Icon, IconType, ScrollArea, ScrollAreaCtx, TextInput, centered_spinner,
+    Button, Icon, IconType, ScrollArea, ScrollAreaCtx, centered_spinner,
 };
 use crate::hooks::wardrobe::{
     MojangLookQuery, OutfitsQuery, PlusCosmeticsQuery, SkinsQuery, StoreData, StoreQuery,
@@ -79,28 +79,8 @@ pub(super) enum Section {
     Rclient,
 }
 
-fn section_tabs() -> [(Section, &'static str, IconType); 6] {
+fn section_tabs() -> [(Section, &'static str, IconType); 2] {
     [
-        (
-            Section::Featured,
-            t("oneclient.wardrobe.section.featured"),
-            IconType::Rocket02,
-        ),
-        (
-            Section::Outfits,
-            t("oneclient.wardrobe.section.outfits"),
-            IconType::Users01,
-        ),
-        (
-            Section::Skins,
-            t("oneclient.wardrobe.section.skins"),
-            IconType::Brush01,
-        ),
-        (
-            Section::Emotes,
-            t("oneclient.wardrobe.section.emotes"),
-            IconType::Play,
-        ),
         (
             Section::Cosmetics,
             t("oneclient.wardrobe.section.cosmetics"),
@@ -215,11 +195,6 @@ fn owned_set(plus: Option<&PlayerCosmetics>) -> HashSet<i32> {
 }
 
 impl WardrobeData {
-    pub fn plus_available(&self) -> bool {
-        // Rclient: Poly+ (store, outfits, emotes, Poly+ cosmetics) is turned off
-        false
-    }
-
     pub fn matches(&self, name: &str) -> bool {
         let needle = self.query.trim();
         needle.is_empty() || name.to_lowercase().contains(&needle.to_lowercase())
@@ -382,19 +357,10 @@ impl WardrobeData {
         if let Some(id) = self.solar_cape.as_deref().filter(|id| *id != "none") {
             return Some(CapeSource::Mojang(format!("{}/{id}.png", super::rclient_capes::SOLAR_CAPES_URL)));
         }
-        let plus_cape = self
-            .plus
+        self.look
             .as_ref()
-            .and_then(|plus| plus.equipped.get(&BodySlot::Cape))
-            .and_then(|id| self.variant(*id))
-            .and_then(|(_, variant)| variant.url.clone())
-            .map(CapeSource::Plus);
-        plus_cape.or_else(|| {
-            self.look
-                .as_ref()
-                .and_then(active_cape)
-                .map(|cape| CapeSource::Mojang(cape.url.clone()))
-        })
+            .and_then(active_cape)
+            .map(|cape| CapeSource::Mojang(cape.url.clone()))
     }
 
     pub fn current_skin_hash(&self) -> Option<String> {
@@ -898,8 +864,7 @@ impl Component for WardrobeBody {
         let store_query = use_store();
         let action = use_wardrobe_action();
 
-        let section = use_state(|| Section::Featured);
-        let show_history = use_state(|| false);
+        let section = use_state(|| Section::Cosmetics);
         let sort = use_state(|| Sort::Popular);
         let query = use_state(String::new);
         let mut grid_width = use_state(|| 0f32);
@@ -986,9 +951,7 @@ impl Component for WardrobeBody {
             }
         });
 
-        let loading = query_is_loading(&look_query)
-            || query_is_loading(&plus_query)
-            || query_is_loading(&store_query);
+        let loading = query_is_loading(&look_query);
         let reveal = use_animation_with_dependencies(&loading, |conf, _| {
             conf.on_creation(OnCreation::Run);
             conf.on_change(OnChange::Rerun);
@@ -1001,39 +964,16 @@ impl Component for WardrobeBody {
             return centered_spinner(t("oneclient.wardrobe.page.loading"));
         }
 
-        let current_section = if data.plus_available()
-            || matches!(*section.read(), Section::Rclient | Section::Cosmetics)
-        {
-            *section.read()
-        } else {
-            Section::Rclient
-        };
-        let history = *show_history.read() && data.plus_available();
+        let current_section = *section.read();
+        let history = false;
         let ctx = GridCtx {
             data: &data,
             shared,
         };
-        let mut blocks = if history {
-            Vec::new()
-        } else {
-            match current_section {
-                Section::Featured => featured_content(&ctx),
-                Section::Outfits => outfits_content(&ctx),
-                Section::Skins => skins_content(&ctx),
-                Section::Emotes => emotes_content(&ctx),
-                Section::Cosmetics => cosmetics_content(&ctx),
-                Section::Rclient => vec![Block::fixed(super::rclient_capes::RclientCapes.into_element(), 1700.)],
-            }
+        let blocks = match current_section {
+            Section::Cosmetics => cosmetics_content(&ctx),
+            _ => Vec::new(),
         };
-        if !history
-            && data.plus.is_some()
-            && let Some(error) = &data.plus_error
-        {
-            blocks.insert(
-                0,
-                Block::notice(tf("oneclient.wardrobe.plus_refresh_failed", &[error])),
-            );
-        }
         let layout = Rc::new(layout(blocks, data.grid_width));
         let labels = layout.anchors.clone();
 
@@ -1059,37 +999,29 @@ impl Component for WardrobeBody {
                 grid_width.set(width);
             }
         };
-        let grid = if history {
-            grid.child(
-                rect()
-                    .width(Size::fill())
-                    .padding(Gaps::new(0., 8., 12., 0.))
-                    .on_sized(measured)
-                    .child(HistoryList { account }),
-            )
-        } else {
-            let grid_data = data.clone();
-            grid.content(move |view: ScrollAreaCtx| {
-                let ctx = GridCtx {
-                    data: &grid_data,
-                    shared,
-                };
-                rect()
-                    .width(Size::fill())
-                    .padding(Gaps::new(0., 8., 12., 0.))
-                    .on_sized(measured)
-                    .child(visible_slots(&ctx, &layout, &view))
-                    .into_element()
-            })
-        };
+        let grid_data = data.clone();
+        let grid = grid.content(move |view: ScrollAreaCtx| {
+            let ctx = GridCtx {
+                data: &grid_data,
+                shared,
+            };
+            let content = if current_section == Section::Rclient {
+                super::rclient_capes::RclientCapes.into_element()
+            } else {
+                visible_slots(&ctx, &layout, &view)
+            };
+            rect()
+                .width(Size::fill())
+                .padding(Gaps::new(0., 8., 12., 0.))
+                .on_sized(measured)
+                .child(content)
+                .into_element()
+        });
 
         let header = Header {
-            data: data.clone(),
             section,
             current: current_section,
             shared,
-            show_history,
-            sort,
             labels,
             anchors,
             scroll,
@@ -1147,18 +1079,6 @@ impl Component for WardrobeBody {
                                     .font_size(text_size(24.))
                                     .font_weight(FontWeight::SEMI_BOLD)
                                     .color(colors::fg_primary()),
-                            )
-                            .child(
-                                TextInput::new(query)
-                                    .placeholder(t("oneclient.wardrobe.search"))
-                                    .compact()
-                                    .width(Size::px(260.))
-                                    .leading(
-                                        Icon::new(IconType::SearchMd)
-                                            .size(14.)
-                                            .color(colors::fg_secondary())
-                                            .into_element(),
-                                    ),
                             ),
                     )
                     .child(
@@ -1268,12 +1188,9 @@ impl Component for AnchorRow {
 }
 
 struct Header {
-    data: WardrobeData,
     section: State<Section>,
     current: Section,
     shared: Shared,
-    show_history: State<bool>,
-    sort: State<Sort>,
     labels: Vec<(String, f32)>,
     anchors: State<Anchors>,
     scroll: ScrollController,
@@ -1284,38 +1201,25 @@ struct Header {
 impl Header {
     fn render(self) -> Element {
         let Header {
-            data,
             mut section,
             current,
             shared,
-            mut show_history,
-            mut sort,
             labels,
             mut anchors,
             scroll,
             mut refreshing,
             queries,
         } = self;
-        let mut adding_skin = shared.adding_skin;
-        let mut show_cart = shared.show_cart;
-        let store_enabled = data.plus_available();
-        let history = *show_history.read() && store_enabled;
-        let sections: Vec<(Section, &str, IconType)> = if store_enabled {
-            section_tabs().to_vec()
-        } else {
-            vec![section_tabs()[4], section_tabs()[5]]
-        };
+        let sections: Vec<(Section, &str, IconType)> = section_tabs().to_vec();
 
         let mut chips = rect().horizontal().width(Size::flex(1.0)).spacing(8.);
         for (target, text, icon) in sections {
             chips = chips.child(SectionChip {
                 text,
                 icon,
-                selected: current == target && !history,
+                selected: current == target,
                 on_press: EventHandler::new(move |()| {
                     section.set(target);
-                    show_history.set(false);
-                    adding_skin.set(false);
                     if anchors.peek().pinned.is_some() {
                         anchors.write().pinned = None;
                     }
@@ -1323,7 +1227,6 @@ impl Header {
             });
         }
 
-        let cart_size = shared.cart.read().len();
         let top = rect()
             .horizontal()
             .width(Size::fill())
@@ -1331,45 +1234,8 @@ impl Header {
             .content(Content::Flex)
             .cross_align(Alignment::Center)
             .spacing(8.)
-            .child(chips)
-            .maybe_child(store_enabled.then(|| {
-                Button::new()
-                    .primary()
-                    .on_press(move |_| {
-                        let open = !*show_cart.read();
-                        show_cart.set(open);
-                    })
-                    .text(tf("oneclient.wardrobe.cart.button", &[&cart_size]))
-            }));
+            .child(chips);
 
-        let left = if history {
-            rect()
-                .width(Size::flex(1.0))
-                .child(
-                    label()
-                        .text(t("oneclient.wardrobe.history.title"))
-                        .font_size(text_size(14.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .color(colors::fg_primary()),
-                )
-                .into_element()
-        } else {
-            rect()
-                .width(Size::flex(1.0))
-                .child(AnchorRow {
-                    labels,
-                    anchors,
-                    scroll,
-                })
-                .into_element()
-        };
-
-        let sort_labels: Vec<String> = Sort::ALL
-            .iter()
-            .map(|sort| sort.label().to_string())
-            .collect();
-        let sort_selected = sort.read().label();
-        let mut status = shared.status;
         let bottom = rect()
             .horizontal()
             .width(Size::fill())
@@ -1377,50 +1243,17 @@ impl Header {
             .content(Content::Flex)
             .cross_align(Alignment::Center)
             .spacing(8.)
-            .child(left)
-            .maybe_child(
-                (store_enabled
-                    && !history
-                    && matches!(current, Section::Emotes | Section::Cosmetics))
-                .then(|| {
-                    Dropdown::new(sort_selected, sort_labels)
-                        .width(Size::px(132.))
-                        .height(Size::px(30.))
-                        .leading(
-                            Icon::new(IconType::Sliders04)
-                                .size(13.)
-                                .color(colors::fg_secondary()),
-                        )
-                        .on_select(move |idx: usize| {
-                            if let Some(picked) = Sort::ALL.get(idx) {
-                                sort.set(*picked);
-                            }
-                        })
-                }),
-            )
-            .maybe_child(store_enabled.then(|| {
-                Button::new()
-                    .secondary()
-                    .icon()
-                    .tooltip(if history {
-                        t("oneclient.wardrobe.history.back")
-                    } else {
-                        t("oneclient.wardrobe.history.title")
-                    })
-                    .on_press(move |_| {
-                        let open = !*show_history.read();
-                        show_history.set(open);
-                    })
-                    .child(
-                        Icon::new(if history {
-                            IconType::ArrowLeft
-                        } else {
-                            IconType::ClockRewind
-                        })
-                        .size(14.),
-                    )
-            }))
             .child(
+                rect()
+                    .width(Size::flex(1.0))
+                    .child(AnchorRow {
+                        labels,
+                        anchors,
+                        scroll,
+                    }),
+            )
+            .child({
+                let mut status = shared.status;
                 Button::new()
                     .secondary()
                     .icon()
@@ -1450,8 +1283,8 @@ impl Header {
                             );
                         });
                     })
-                    .child(Icon::new(IconType::RefreshCw01).size(14.)),
-            );
+                    .child(Icon::new(IconType::RefreshCw01).size(14.))
+            });
 
         rect()
             .vertical()
@@ -1879,10 +1712,7 @@ fn store_missing(data: &WardrobeData, kind: CosmeticType) -> bool {
 }
 
 fn cosmetics_content(ctx: &GridCtx) -> Vec<Block> {
-    let data = ctx.data;
     let mut out = Vec::new();
-    let searching = !data.query.trim().is_empty();
-    let store_down = data.store.as_ref().is_some_and(|store| store.failed);
 
     for (kind, text) in &categories() {
         if *kind == CosmeticType::Cape {
@@ -1891,62 +1721,23 @@ fn cosmetics_content(ctx: &GridCtx) -> Vec<Block> {
                 out.push(ctx.anchor(text));
                 out.extend(capes);
             }
-            continue;
-        }
-
-        let owned = data.groups(*kind);
-        let shop = data.shop(*kind);
-        let missing = !searching && !store_down && store_missing(data, *kind);
-        if owned.is_empty() && shop.is_empty() && !missing {
-            continue;
-        }
-
-        out.push(ctx.anchor(text));
-        let mut cards: Vec<Card> = owned
-            .into_iter()
-            .map(|group| Card::Owned(group.id))
-            .collect();
-        cards.extend(shop.iter().map(|item| Card::Shop(item.id)));
-        if !cards.is_empty() {
-            out.push(ctx.grid(cards));
-        }
-        if missing {
-            out.push(Block::notice(t("oneclient.wardrobe.store.unreachable")));
         }
     }
 
     if out.is_empty() {
         out.push(Block::notice(t("oneclient.wardrobe.cosmetics.no_match")));
     }
-    if store_down {
-        out.insert(0, Block::notice(t("oneclient.wardrobe.store.unreachable")));
-    }
     out
 }
 
 fn cape_groups(ctx: &GridCtx) -> Vec<Block> {
     let data = ctx.data;
-    let searching = !data.query.trim().is_empty();
     let mojang_matches = data.look.as_ref().map(|look| {
         look.capes
             .iter()
             .filter(|cape| data.matches(&cape.alias))
             .collect::<Vec<&MojangCape>>()
     });
-    let plus_matches = data.plus.as_ref().map(|_| {
-        (
-            data.groups(CosmeticType::Cape),
-            data.shop(CosmeticType::Cape),
-        )
-    });
-    if searching
-        && mojang_matches.as_ref().is_some_and(Vec::is_empty)
-        && plus_matches
-            .as_ref()
-            .is_some_and(|(owned, shop)| owned.is_empty() && shop.is_empty())
-    {
-        return Vec::new();
-    }
 
     let mut out = vec![Block::heading(
         t("oneclient.wardrobe.capes.minecraft.title"),
@@ -1977,41 +1768,6 @@ fn cape_groups(ctx: &GridCtx) -> Vec<Block> {
                 );
             }
         }
-    }
-
-    out.push(Block::heading(
-        t("oneclient.wardrobe.capes.plus.title"),
-        t("oneclient.wardrobe.capes.plus.description"),
-    ));
-
-    let Some((owned, shop)) = plus_matches else {
-        out.push(Block::notice(match &data.plus_error {
-            Some(error) => error.clone(),
-            None => t("oneclient.wardrobe.capes.plus.loading").into(),
-        }));
-        return out;
-    };
-
-    if owned.is_empty() && shop.is_empty() {
-        let store_down = data.store.as_ref().is_some_and(|store| store.failed);
-        out.push(Block::notice(
-            if !store_down && store_missing(data, CosmeticType::Cape) {
-                t("oneclient.wardrobe.store.unreachable")
-            } else if searching {
-                t("oneclient.wardrobe.capes.plus.no_match")
-            } else if store_down {
-                t("oneclient.wardrobe.capes.plus.empty")
-            } else {
-                t("oneclient.wardrobe.capes.plus.not_found")
-            },
-        ));
-    } else {
-        let mut cards: Vec<Card> = owned
-            .into_iter()
-            .map(|group| Card::Owned(group.id))
-            .collect();
-        cards.extend(shop.iter().map(|item| Card::Shop(item.id)));
-        out.push(ctx.grid(cards));
     }
 
     out
