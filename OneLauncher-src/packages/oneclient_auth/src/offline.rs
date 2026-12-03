@@ -49,6 +49,5 @@ pub fn offline_account(username: String) -> MinecraftAccount {
         expires: Utc::now() + Duration::days(3650),
         kind: AccountKind::Offline,
         signed_out: false,
-        demo: false,
     }
 }

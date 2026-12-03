@@ -547,26 +547,11 @@ async fn account_from_msa_token(
     let minecraft_token = minecraft_login(client, uhs, &xsts_token).await?;
     on_progress("Verifying game ownership", 4, AUTH_STEPS);
     minecraft_entitlements(client, &minecraft_token.access_token).await?;
-    // Solar Client: an account without a Minecraft profile doesn't own the game. Instead of
-    // failing, it becomes a demo account that can only play the official Minecraft Demo.
-    let profile = match minecraft_profile(client, &minecraft_token.access_token).await {
-        Ok(profile) => Some(profile),
-        Err(MinecraftAuthError::ServiceError {
-            step: MinecraftAuthStep::MinecraftProfile,
-            status_code,
-        }) if status_code == reqwest::StatusCode::NOT_FOUND => None,
-        Err(err) => return Err(err),
-    };
+    on_progress("Loading profile", 5, AUTH_STEPS);
+    let profile = minecraft_profile(client, &minecraft_token.access_token).await?;
     on_progress("Loading profile", AUTH_STEPS, AUTH_STEPS);
 
-    let demo = profile.is_none();
-    let (id, username) = match profile {
-        Some(profile) => (profile.id.unwrap_or_default(), profile.name),
-        None => (
-            super::offline::offline_uuid(&format!("SolarDemo:{uhs}")),
-            "Player".to_string(),
-        ),
-    };
+    let (id, username) = (profile.id.unwrap_or_default(), profile.name);
 
     Ok(MinecraftAccount {
         id,
@@ -579,7 +564,6 @@ async fn account_from_msa_token(
         expires: Utc::now() + chrono::TimeDelta::seconds(minecraft_token.expires_in as i64),
         kind: AccountKind::Microsoft,
         signed_out: false,
-        demo,
     })
 }
 

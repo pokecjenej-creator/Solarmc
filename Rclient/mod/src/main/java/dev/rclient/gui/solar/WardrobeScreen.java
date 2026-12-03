@@ -3,11 +3,13 @@ package dev.rclient.gui.solar;
 import dev.rclient.compat.Gfx;
 import dev.rclient.cosmetic.CapeManager;
 import dev.rclient.solar.Json;
+import dev.rclient.solar.SocialJson;
 import dev.rclient.solar.SolarApi;
 import dev.rclient.util.Branding;
 import dev.rclient.util.Theme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
@@ -18,11 +20,13 @@ import java.util.List;
 
 /**
  * Wardrobe: equip your cape, hat, aura, boots, wings, pet and face item, and play emotes, without leaving the game (buying stays in the launcher). Hovering an
- * item previews it on your player: live 3D in a world, a flat skin view on the title screen.
+ * item previews it on your player: live 3D in a world, a flat skin view on the title screen. Outfits save what you wear
+ * in every slot under a name and put it back on with one click; "Gift" buys an item for a friend.
  */
 public class WardrobeScreen extends Screen {
-    private static final String[] SLOTS = {"cape", "hat", "aura", "boots", "back", "pet", "face", "emote"};
-    private static final String[] SLOT_NAMES = {"Cape", "Hat", "Aura", "Boots", "Wings", "Pet", "Face", "Emotes"};
+    private static final String[] SLOTS = {"cape", "hat", "aura", "boots", "back", "pet", "face", "emote", "outfits"};
+    private static final String[] SLOT_NAMES = {"Cape", "Hat", "Aura", "Boots", "Wings", "Pet", "Face", "Emotes", "Outfits"};
+    private static final String OUTFITS = "outfits";
     private static final int TABS_PER_ROW = 4;
     private static final int PANEL_W = 360;
 
@@ -37,6 +41,10 @@ public class WardrobeScreen extends Screen {
     private int tab = 1;
     private final List<SolarButton> itemButtons = new ArrayList<>();
     private final List<Choice> itemChoices = new ArrayList<>();
+    private SocialJson.Outfits outfits;
+    private String outfitsError;
+    private String outfitName = "";
+    private long pendingDelete;
 
     public WardrobeScreen(Screen parent) {
         super(Component.literal("Wardrobe"));
@@ -56,6 +64,17 @@ public class WardrobeScreen extends Screen {
             mc.execute(() -> {
                 if (err != null) error = SolarApi.message(err);
                 else wardrobe = w;
+                rebuildWidgets();
+            });
+        });
+    }
+
+    /** Reloads the wardrobe without blanking the screen (after applying an outfit or sending a gift). */
+    private void refresh() {
+        SolarApi.wardrobe(token()).whenComplete((w, err) -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> {
+                if (err == null) wardrobe = w;
                 rebuildWidgets();
             });
         });
@@ -93,6 +112,14 @@ public class WardrobeScreen extends Screen {
             }));
         }
         String slot = SLOTS[tab];
+        if (slot.equals(OUTFITS)) {
+            outfitsTab(gridX, 40 + ((SLOTS.length + TABS_PER_ROW - 1) / TABS_PER_ROW) * 20 + 4);
+            return;
+        }
+        addRenderableWidget(new SolarButton(left + PANEL_W - 98, height - 28, 98, 20, Icon.GIFT, Component.literal("Gift"), () -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.setScreen(SocialScreens.gift(this, slotItems(slot), wardrobe.coins(), null, this::refresh));
+        }));
         String equipped = wardrobe.equipped().getOrDefault(slot, "none");
         int y = 40 + ((SLOTS.length + TABS_PER_ROW - 1) / TABS_PER_ROW) * 20 + 4, colW = (PANEL_W - 130 - 4) / 2;
         int col = 0;
@@ -111,6 +138,114 @@ public class WardrobeScreen extends Screen {
             }
             if (y > height - 60) break;
         }
+    }
+
+    private List<Json.StoreItem> slotItems(String slot) {
+        List<Json.StoreItem> out = new ArrayList<>();
+        for (Json.StoreItem item : wardrobe.items()) if (item.slot().equals(slot)) out.add(item);
+        return out;
+    }
+
+    // ---- outfits ----
+
+    private void outfitsTab(int x, int y) {
+        int w = PANEL_W - 130;
+        if (outfits == null) {
+            if (outfitsError == null) {
+                if (!busy) loadOutfits(null, null);
+            } else {
+                addRenderableWidget(new SolarButton(x, y, 98, 18, Icon.RETRY, Component.literal("Retry"), () -> {
+                    outfitsError = null;
+                    rebuildWidgets();
+                }));
+            }
+            return;
+        }
+        EditBox box = new EditBox(font, x + 1, y + 1, w - 66, 16, Component.literal("Outfit name"));
+        box.setMaxLength(20);
+        box.setHint(Component.literal("Name, e.g. PvP"));
+        box.setValue(outfitName);
+        box.setResponder(v -> outfitName = v);
+        addRenderableWidget(box);
+        SolarButton save = new SolarButton(x + w - 62, y, 62, 18, Component.literal("Save"), this::saveOutfit);
+        save.active = !busy;
+        addRenderableWidget(save);
+        y += 24;
+        for (SocialJson.Outfit o : outfits.outfits()) {
+            if (y > height - 60) break;
+            SolarButton apply = new SolarButton(x, y, w - 22, 18, Component.literal(o.name()), () -> applyOutfit(o));
+            apply.active = !busy;
+            addRenderableWidget(apply);
+            String del = pendingDelete == o.id() ? "?" : "✖";
+            SolarButton remove = new SolarButton(x + w - 18, y, 18, 18, Component.literal(del), () -> deleteOutfit(o));
+            remove.active = !busy;
+            addRenderableWidget(remove);
+            y += 22;
+        }
+    }
+
+    /** Runs an outfit action (null: just load the list) and shows what happened. */
+    private void loadOutfits(String action, com.google.gson.JsonObject extra) {
+        outfitsError = null;
+        busy = true;
+        SolarApi.outfits(action == null ? "outfits" : action, token(), extra).whenComplete((o, err) -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.execute(() -> {
+                busy = false;
+                if (err != null) {
+                    if (outfits == null) outfitsError = SolarApi.message(err);
+                    status = SolarApi.message(err);
+                } else {
+                    outfits = o;
+                    if ("outfit_apply".equals(action)) wearing(o);
+                    else if ("outfit_save".equals(action)) status = "Saved your outfit";
+                    else if ("outfit_delete".equals(action)) status = "Outfit deleted";
+                }
+                rebuildWidgets();
+            });
+        });
+    }
+
+    private void wearing(SocialJson.Outfits o) {
+        o.applied().forEach(CapeManager::setSelf);
+        status = o.skipped().isEmpty() ? "Outfit on!" : "Outfit on! You don't own: " + String.join(", ", o.skipped());
+        refresh();
+    }
+
+    private void saveOutfit() {
+        String name = outfitName.trim();
+        if (name.isEmpty()) name = "Outfit " + (outfits.outfits().size() + 1);
+        com.google.gson.JsonObject extra = new com.google.gson.JsonObject();
+        extra.addProperty("name", name);
+        outfitName = "";
+        pendingDelete = 0;
+        status = "Saving…";
+        loadOutfits("outfit_save", extra);
+        rebuildWidgets();
+    }
+
+    private void applyOutfit(SocialJson.Outfit o) {
+        com.google.gson.JsonObject extra = new com.google.gson.JsonObject();
+        extra.addProperty("id", o.id());
+        pendingDelete = 0;
+        status = "Putting on " + o.name() + "…";
+        loadOutfits("outfit_apply", extra);
+        rebuildWidgets();
+    }
+
+    /** First press asks, second press deletes. */
+    private void deleteOutfit(SocialJson.Outfit o) {
+        if (pendingDelete != o.id()) {
+            pendingDelete = o.id();
+            status = "Press ? again to delete " + o.name();
+            rebuildWidgets();
+            return;
+        }
+        pendingDelete = 0;
+        com.google.gson.JsonObject extra = new com.google.gson.JsonObject();
+        extra.addProperty("id", o.id());
+        loadOutfits("outfit_delete", extra);
+        rebuildWidgets();
     }
 
     private List<Choice> choices(String slot) {
@@ -184,6 +319,14 @@ public class WardrobeScreen extends Screen {
             ctx.drawString(font, error, left + 130, 44, 0xFFFF6B6B, true);
         } else if (wardrobe == null) {
             ctx.drawString(font, "Loading…", left + 130, 44, Theme.TEXT_DIM, false);
+        } else if (SLOTS[tab].equals(OUTFITS)) {
+            int y = 40 + ((SLOTS.length + TABS_PER_ROW - 1) / TABS_PER_ROW) * 20 + 4;
+            if (outfits == null) {
+                String msg = outfitsError != null ? outfitsError : "Loading…";
+                ctx.drawString(font, msg, left + 130, y + 24, outfitsError != null ? 0xFFFF6B6B : Theme.TEXT_DIM, false);
+            } else if (outfits.outfits().isEmpty()) {
+                ctx.drawString(font, "Save what you wear now as an outfit.", left + 130, y + 28, Theme.TEXT_DIM, false);
+            }
         }
         String hint = hoveredHint();
         if (hint != null) ctx.drawString(font, hint, left + 130, height - 44, Theme.TEXT_DIM, false);
@@ -193,7 +336,7 @@ public class WardrobeScreen extends Screen {
     /** Hovered item previews on your player; otherwise what you have equipped. */
     private void updatePreview() {
         String slot = SLOTS[tab];
-        if (slot.equals("emote")) {
+        if (slot.equals("emote") || slot.equals(OUTFITS)) {
             CapeManager.clearPreview();
             return;
         }

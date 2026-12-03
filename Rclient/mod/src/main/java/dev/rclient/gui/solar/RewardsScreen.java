@@ -80,6 +80,11 @@ public class RewardsScreen extends Screen {
                 load();
                 rebuildWidgets();
             }));
+        } else {
+            addRenderableWidget(new SolarButton(x + W - 110, height - 28, 110, 20, Icon.CROWN, Component.literal("Leaderboard"), () -> {
+                Minecraft mc = Minecraft.getInstance();
+                mc.setScreen(SocialScreens.leaderboard(this));
+            }));
         }
         if (daily == null) return;
         Json.Login l = daily.login();

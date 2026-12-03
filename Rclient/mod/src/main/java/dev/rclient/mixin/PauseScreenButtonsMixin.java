@@ -1,9 +1,12 @@
 package dev.rclient.mixin;
 
+import dev.rclient.gui.solar.BadgeButton;
+import dev.rclient.gui.solar.ChatScreens;
+import dev.rclient.gui.solar.ClubsScreens;
 import dev.rclient.gui.solar.Icon;
+import dev.rclient.gui.solar.ScreenshotScreens;
 import dev.rclient.gui.solar.SolarButton;
 import dev.rclient.gui.solar.SolarScreens;
-import dev.rclient.gui.solar.SolarUi;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -30,7 +33,18 @@ public abstract class PauseScreenButtonsMixin extends Screen {
             Minecraft mc = Minecraft.getInstance();
             mc.setScreen(SolarScreens.friends(self));
         }));
-        addRenderableWidget(SolarButton.iconOnly(x - 24, y, 20, Icon.SCREENSHOTS, "Screenshots folder", SolarUi::openScreenshots));
+        addRenderableWidget(SolarButton.iconOnly(x - 24, y, 20, Icon.SCREENSHOTS, "Screenshots", () -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.setScreen(ScreenshotScreens.screenshots(self));
+        }));
+        addRenderableWidget(new BadgeButton(x + 256, y, 20, Icon.CHAT, "Solar Chat", dev.rclient.solar.Chat::unread, () -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.setScreen(ChatScreens.chat(self));
+        }));
+        addRenderableWidget(SolarButton.iconOnly(x + 280, y, 20, Icon.CLUBS, "Clubs", () -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.setScreen(ClubsScreens.clubs(self));
+        }));
         addRenderableWidget(new SolarButton(x, y, 100, 20, Icon.WARDROBE, Component.literal("Wardrobe"), () -> {
             Minecraft mc = Minecraft.getInstance();
             mc.setScreen(SolarScreens.wardrobe(self));

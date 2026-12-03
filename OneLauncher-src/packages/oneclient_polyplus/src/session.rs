@@ -484,7 +484,6 @@ mod tests {
             expires: chrono::Utc::now(),
             kind,
             signed_out,
-            demo: false,
         }
     }
 

@@ -1,5 +1,36 @@
 # Solar Client changelog
 
+## 1.0.29 (2026-12-01)
+
+### New
+- Raccoon Tail: a 3D striped tail that swings as you move, made for one special player.
+
+## 1.0.28 (2026-12-01)
+
+### New
+- Solar Chat: message your friends, your party and your club from any server, in singleplayer or in the menu. New messages pop up in a corner.
+- Chat, Clubs and Leaderboard buttons on the main menu, with a red count for unread messages. Chat and Clubs are also in the pause menu.
+- Screenshot gallery: browse your screenshots in game, view them big, delete them, or share one with a link.
+- Zoom (hold C), Toggle Sprint / Toggle Sneak and Waypoints (N adds one, M opens the list) in the Solar Mods menu. Waypoints are only points you saved yourself.
+- After a crash, Solar Client can send the crash report so we can fix it, but only if you choose to.
+
+### Fixed
+- Offline accounts need a Microsoft account that owns Minecraft again.
+
+## 1.0.27 (2026-11-30)
+
+### New
+- Solar Clubs: create or join a club, see its leaderboard, and get your club tag after your name in chat, the tab list and name tags.
+- Outfits, gifts and leaderboards in the Solar menu: save and apply outfits, send store items to friends, and compare playtime.
+- Offline accounts no longer need a Microsoft account first: Settings -> Accounts -> Add offline.
+- Signing in is optional while you look around: press "Skip for now", then add a Microsoft or offline account in Settings when you want to play.
+
+### Improved
+- Removed the "based on OneClient" note from the Windows file properties, Linux shortcuts and website FAQ; the GPL attribution stays in the source.
+
+### Fixed
+- Removed demo mode. A Microsoft account that doesn't own Minecraft now gets a clear sign-in error instead of launching the demo.
+
 ## 1.0.26 (2026-11-29)
 
 ### New
@@ -12,13 +43,6 @@
 
 ### Improved
 - Finish recorder FPS work, drop dev bench knobs.
-
-## Unreleased
-
-### New
-- Right Shift opens the new Solar Mods menu: search, categories, mod cards with Enabled/Disabled and options. SolarConfig is still there under "More mods".
-- Built-in mods: Coordinates, custom Crosshair, FPS, CPS, Ping, Clock, Direction, Memory, Keystrokes, Armor Status, Potion Effects.
-- Edit HUD Layout: drag and resize Solar widgets.
 
 ## 1.0.25 (2026-11-28)
 

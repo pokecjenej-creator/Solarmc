@@ -119,7 +119,6 @@ public final class MsaRefresher {
             long expiresIn = loginBody.has("expires_in") ? loginBody.get("expires_in").getAsLong() : 86400;
 
             Http.Response profile = http.get(PROFILE_URL, Map.of("Authorization", "Bearer " + mcToken));
-            if (profile.status() == 404) throw new AuthException("This account doesn't own Minecraft");
             if (profile.status() != 200) throw new AuthException("Minecraft sign-in failed");
             JsonObject p = JsonParser.parseString(profile.body()).getAsJsonObject();
             return new Session(uuid(p.get("id").getAsString()), p.get("name").getAsString(), mcToken, now.plusSeconds(expiresIn));

@@ -3,8 +3,11 @@
 // Mojang's profile endpoint, so a player can only ever act as their own Minecraft account.
 // Playtime is counted here from heartbeats (max 150 s per beat), never trusted from the client.
 // Daily rewards ("daily", "daily_claim"): a login streak and daily quests, paid from counters this function keeps.
-// Friends/parties: friend_*, friends_* and party_* (see friends.ts).
+// Friends/parties: friend_*, friends_* and party_* (see friends.ts). Clubs: club_* (see clubs.ts). Solar Chat: chat_* (see chat.ts).
+// Outfits (outfit*, outfits.ts), gifts for friends (gift*, gifts.ts), leaderboards (leaderboard.ts).
 // Public actions: "lookup" (which cape/tags a list of players has), "news" and "announcements_active".
+// Screenshots: screenshot_upload / screenshot_delete (see screenshots.ts). Opt-in crash reports: crash_report (public)
+// and admin_crashes / admin_crash (see crashes.ts).
 // Admin actions (admin_*): only for accounts in rclient.admins.
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -14,6 +17,13 @@ import {
   STREAK_REWARDS, streakAfterClaim, utcDay,
 } from "./daily.ts";
 import { friendsAction, FriendsError } from "./friends.ts";
+import { clubsAction, ClubsError, clubTags } from "./clubs.ts";
+import { giftsAction } from "./gifts.ts";
+import { leaderboard } from "./leaderboard.ts";
+import { type OutfitSlot, outfitsAction, PlayerError } from "./outfits.ts";
+import { screenshotDelete, ScreenshotError, screenshotUpload } from "./screenshots.ts";
+import { adminCrash, adminCrashes, clientIp, CrashError, crashReport } from "./crashes.ts";
+import { ChatError, chatAction, chatSummary } from "./chat.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
@@ -44,7 +54,7 @@ const COINS_PER_INVITE = 100;
 const SLOTS = ["cape", "hat", "aura", "boots", "back", "face", "pet", "emote"] as const;
 const EQUIP_SLOTS = ["cape", "hat", "aura", "boots", "back", "face", "pet"];
 export type Slot = (typeof SLOTS)[number];
-export type Item = { id: string; slot: Slot; name: string; price: number; description: string; event?: string };
+export type Item = { id: string; slot: Slot; name: string; price: number; description: string; event?: string; only?: string };
 const STORE: Item[] = [
   { id: "aurora", slot: "cape", name: "Aurora", price: 500, description: "Northern lights in green and violet." },
   { id: "ember", slot: "cape", name: "Ember", price: 400, description: "Glowing coals on black." },
@@ -159,7 +169,11 @@ const EVENTS = [
   },
 ];
 const EVENT_ITEMS: Item[] = EVENTS.flatMap((e) => e.rewards.map((r) => ({ ...r.item, price: 0, event: e.id })));
-const ALL_ITEMS: Item[] = [...STORE, ...EVENT_ITEMS];
+// personal cosmetics: made for one player (Minecraft uuid without dashes), free for them, hidden for everyone else
+const PERSONAL_ITEMS: Item[] = [
+  { id: "tail_raccoon", slot: "back", name: "Raccoon Tail", price: 0, description: "A fluffy striped raccoon tail that swings as you move. Made for myval_peta.", only: "205e2ebd465045dda224e030803b7eb4" },
+];
+const ALL_ITEMS: Item[] = [...STORE, ...EVENT_ITEMS, ...PERSONAL_ITEMS];
 
 let unlockCache: { ids: Set<string>; hours: Record<string, number>; active: Record<string, boolean>; until: number } | null = null;
 
@@ -374,13 +388,6 @@ async function summary(uuid: string) {
   };
 }
 
-async function leaderboard() {
-  const byHours = await sql`select name, team_seconds, invites from rclient.team_stats order by team_seconds desc, name limit 25`;
-  const byInvites = await sql`select name, team_seconds, invites from rclient.team_stats where invites > 0 order by invites desc, team_seconds desc limit 25`;
-  const row = (r: any) => ({ name: r.name, hours: hours(r.team_seconds), invites: Number(r.invites) });
-  return { byHours: byHours.map(row), byInvites: byInvites.map(row) };
-}
-
 async function redeem(uuid: string, rawCode: string) {
   const code = String(rawCode ?? "").trim().toUpperCase();
   if (!/^[A-Z0-9]{6}$/.test(code)) return { error: "That is not a valid invite code." };
@@ -555,7 +562,7 @@ async function equip(uuid: string, id: string) {
 }
 
 async function lookup(raw: unknown) {
-  const empty = { capes: {}, tags: {}, tagColors: {}, hats: {}, auras: {}, boots: {}, backs: {}, faces: {}, pets: {}, solar: [] as string[] };
+  const empty = { capes: {}, tags: {}, tagColors: {}, hats: {}, auras: {}, boots: {}, backs: {}, faces: {}, pets: {}, clubs: {}, solar: [] as string[] };
   if (!Array.isArray(raw)) return empty;
   const uuids = [...new Set(raw.slice(0, 200).map((u) => String(u).replace(/-/g, "").toLowerCase()))]
     .filter((u) => /^[0-9a-f]{32}$/.test(u));
@@ -576,12 +583,16 @@ async function lookup(raw: unknown) {
     backs: pick("equipped_back"),
     faces: pick("equipped_face"),
     pets: pick("equipped_pet"),
+    // uuid -> {tag, color} of their Solar club (newer mods show [TAG] after the name in the tab list)
+    clubs: await clubTags(sql, uuids),
     // everyone among them who uses Solar Client (shown with the Solar logo in the tab list and name tags)
     solar: rows.map((r) => r.uuid),
   };
 }
 
 async function owns(uuid: string, item: string) {
+  const personal = PERSONAL_ITEMS.find((i) => i.id === item);
+  if (personal) return personal.only === uuid;
   if (EVENT_ITEMS.some((i) => i.id === item)) return (await eventState()).ids.has(item);
   const [r] = await sql`select 1 as ok from rclient.owned_items where uuid = ${uuid} and item_id = ${item}`;
   return !!r;
@@ -612,13 +623,15 @@ async function store(uuid: string) {
     },
     // event items appear once the community unlocked them, free for everyone
     items: [...STORE.map((i) => ({ ...i, owned: owned.has(i.id) })),
-      ...EVENT_ITEMS.filter((i) => unlocked.has(i.id)).map((i) => ({ ...i, owned: true }))],
+      ...EVENT_ITEMS.filter((i) => unlocked.has(i.id)).map((i) => ({ ...i, owned: true })),
+      ...PERSONAL_ITEMS.filter((i) => i.only === uuid).map(({ only: _only, ...i }) => ({ ...i, owned: true }))],
   };
 }
 
 async function buy(uuid: string, id: string) {
   const item = STORE.find((i) => i.id === id);
   if (!item && EVENT_ITEMS.some((i) => i.id === id)) throw new UserError("This one unlocks for free in the Corrupted Universe community event.");
+  if (!item && PERSONAL_ITEMS.some((i) => i.id === id)) throw new UserError("This one was made for one player only.");
   if (!item) throw new UserError("Unknown item.");
   // one purchase at a time per player: lock the player row, then check balance and ownership
   await sql.begin(async (tx) => {
@@ -661,6 +674,30 @@ async function equipItem(uuid: string, slot: unknown, id: unknown) {
   if (s === "pet") await sql`update rclient.players set equipped_pet = ${item} where uuid = ${uuid}`;
   return store(uuid);
 }
+
+// outfits.ts / gifts.ts: what they need to know about cosmetics and coins
+const WARDROBE = {
+  async canWear(uuid: string, slot: OutfitSlot, id: string) {
+    if (id === "none") return true;
+    const cape = slot === "cape" ? CAPES.find((c) => c.id === id) : undefined;
+    if (cape) return unlocked(cape, await progress(uuid));
+    return ALL_ITEMS.some((i) => i.id === id && i.slot === slot) && await owns(uuid, id);
+  },
+  nameOf: (id: string) => ALL_ITEMS.find((i) => i.id === id)?.name ?? CAPES.find((c) => c.id === id)?.name ?? id,
+};
+const GIFT_SHOP = {
+  item: (id: string) => STORE.find((i) => i.id === id),
+  isEventItem: (id: string) => EVENT_ITEMS.some((i) => i.id === id),
+  nameOf: WARDROBE.nameOf,
+  async coins(tx: any, uuid: string) {
+    const [r] = await tx`
+      select p.total_seconds, p.coin_bonus, p.coins_spent,
+             (select count(*) from rclient.players i where i.invited_by = p.uuid and i.total_seconds >= 3600) as good_invites
+      from rclient.players p where p.uuid = ${uuid}`;
+    return Math.floor(Number(r.total_seconds) / (3600 / COINS_PER_HOUR)) + Number(r.good_invites) * COINS_PER_INVITE
+      + Number(r.coin_bonus) - Number(r.coins_spent);
+  },
+};
 
 // ---------------- emotes shared with Solar players on the same game server ----------------
 // The mod sends a SHA-256 of the server address (keeps the address out of requests and logs; a known address can
@@ -1066,6 +1103,10 @@ async function admin(action: string, body: any, me: Profile) {
         on conflict (tag) do update set color = excluded.color, updated_by = excluded.updated_by, updated_at = now()`;
       return adminStats();
     }
+    case "admin_crashes":
+      return adminCrashes(sql);
+    case "admin_crash":
+      return adminCrash(sql, body.id);
     case "admin_set_admin": {
       const p = await playerByName(body.name);
       if (body.admin) {
@@ -1114,6 +1155,12 @@ Deno.serve(async (req) => {
       const me = t.length >= 20 ? await profileOf(t) : null;
       return json(await eventInfo(body.event, me?.uuid ?? null));
     }
+    if (body.action === "crash_report") {
+      // public (a crash can happen before sign-in); with a valid token the rate limit is per player
+      const t = req.headers.get("X-MC-Token") ?? "";
+      const me = t.length >= 20 ? await profileOf(t) : null;
+      return json(await crashReport(sql, me?.uuid ?? null, clientIp(req.headers), body));
+    }
 
     const token = req.headers.get("X-MC-Token") ?? "";
     if (token.length < 20) return json({ error: "Sign in with a Minecraft account first." }, 401);
@@ -1128,11 +1175,29 @@ Deno.serve(async (req) => {
     }
     if (action.startsWith("friend") || action.startsWith("party_")) {
       const state = await friendsAction(sql, profile.uuid, action, body);
+      // the sync also carries the Solar Chat unread count (never fails the sync)
+      if (state && action === "friends_sync") (state as any).chat = await chatSummary(sql, profile.uuid).catch(() => null);
       if (state) return json(state);
+    }
+    if (action.startsWith("club_")) {
+      const state = await clubsAction(sql, profile.uuid, action, body);
+      if (state) return json(state);
+    }
+    if (action.startsWith("outfit")) {
+      const r = await outfitsAction(sql, WARDROBE, profile.uuid, action, body);
+      if (r) return json(r);
+    }
+    if (action.startsWith("gift")) {
+      const r = await giftsAction(sql, GIFT_SHOP, profile.uuid, action, body);
+      if (r) return json(r);
+    }
+    if (action.startsWith("chat_")) {
+      const r = await chatAction(sql, profile.uuid, action, body);
+      if (r) return json(r);
     }
     switch (action) {
       case "me": return json(await summary(profile.uuid));
-      case "leaderboard": return json(await leaderboard());
+      case "leaderboard": return json(await leaderboard(sql, profile.uuid));
       case "announcements": return json(await announcements(body.since));
       case "redeem": {
         const r = await redeem(profile.uuid, body.code);
@@ -1150,6 +1215,8 @@ Deno.serve(async (req) => {
       case "equip_item": return json(await equipItem(profile.uuid, body.slot, body.item));
       case "clip_upload": return json(await clipUpload(profile.uuid, body));
       case "clip_delete": return json(await clipDelete(profile.uuid, String(body.id ?? "")));
+      case "screenshot_upload": return json(await screenshotUpload(sql, storage, profile.uuid, body));
+      case "screenshot_delete": return json(await screenshotDelete(sql, storage, profile.uuid, body.id));
       case "equip": {
         const r = await equip(profile.uuid, String(body.cape ?? ""));
         return r.error ? json(r, 400) : json(await cosmetics(profile.uuid));
@@ -1157,7 +1224,7 @@ Deno.serve(async (req) => {
       default: return json({ error: "unknown action" }, 400);
     }
   } catch (e) {
-    if (e instanceof UserError || e instanceof FriendsError) return json({ error: e.message }, 400);
+    if (e instanceof UserError || e instanceof FriendsError || e instanceof ClubsError || e instanceof PlayerError || e instanceof ScreenshotError || e instanceof CrashError || e instanceof ChatError) return json({ error: e.message }, 400);
     console.error(e);
     return json({ error: "Server error, try again later." }, 500);
   }

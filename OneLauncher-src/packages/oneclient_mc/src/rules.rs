@@ -27,8 +27,7 @@ pub fn validate_rule(rule: &Rule, java_arch: &str, updated: bool) -> Option<bool
             features: Some(features),
             ..
         } => {
-            !features.is_demo_user.unwrap_or(true)
-                || features.has_custom_resolution.unwrap_or(false)
+            features.has_custom_resolution.unwrap_or(false)
                 || !features.has_quick_plays_support.unwrap_or(true)
                 || !features.is_quick_play_multiplayer.unwrap_or(true)
                 || !features.is_quick_play_realms.unwrap_or(true)

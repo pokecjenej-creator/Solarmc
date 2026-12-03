@@ -527,7 +527,6 @@ mod tests {
             expires: Utc::now(),
             kind,
             signed_out: false,
-            demo: false,
         };
         let microsoft = oneclient_auth::AccountKind::Microsoft;
         let offline = oneclient_auth::AccountKind::Offline;

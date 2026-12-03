@@ -107,7 +107,15 @@ impl Component for Home {
                 let (text, enabled) = launch_button_state(&game, cluster_id, syncing, taken);
                 let button_text = if enabled { "PLAY" } else { text };
                 let launch = dispatch.clone();
-                
+                let login = msa.clone();
+                // Without an account PLAY can't start the game: it opens the Microsoft sign-in instead.
+                let (button_text, button_enabled) = if signed_in {
+                    (if !enabled { text } else if demo { "PLAY DEMO" } else { "PLAY" }, enabled)
+                } else if msa.pending {
+                    ("SIGNING IN...", false)
+                } else {
+                    ("SIGN IN TO PLAY", true)
+                };
 
                 let labels: Vec<String> = sorted.iter().map(version_label).collect();
                 let ids: Vec<i64> = sorted.iter().map(|c| c.id).collect();
@@ -127,6 +135,22 @@ impl Component for Home {
                             })
                             .text(button_text),
                     )
+                    .maybe_child(demo.then(|| {
+                        label()
+                            .text("This Microsoft account doesn't own Minecraft, so it plays the official Minecraft Demo (singleplayer, about 5 in-game days). Buy Minecraft: Java Edition for the full game.")
+                            .width(Size::px(520.))
+                            .text_align(TextAlign::Center)
+                            .font_size(text_size(13.))
+                            .color(colors::on_art_secondary())
+                            .into_element()
+                    }))
+                    .maybe_child((!signed_in).then(|| {
+                        label()
+                            .text("Sign in with Microsoft. No Minecraft yet? You can still play the free official Demo.")
+                            .font_size(text_size(13.))
+                            .color(colors::on_art_secondary())
+                            .into_element()
+                    }))
                     .maybe_child(msa.error.clone().map(|e| {
                         label().text(e).font_size(text_size(13.)).color(colors::danger()).into_element()
                     }))
