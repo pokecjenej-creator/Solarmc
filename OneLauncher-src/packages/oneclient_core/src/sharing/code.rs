@@ -8,7 +8,8 @@ pub const SHARE_LINK_HOSTS: &[&str] =
     &["polyfrost.org", "www.polyfrost.org", "share.polyfrost.org"];
 pub const APP_LINK_HOST: &str = "share";
 
-const APP_SCHEMES: &[&str] = &["oneclient", "oneclient-dev"];
+/// Link schemes the launcher registers: Solar Client's own (`rclient`, see oneclient_app::protocol) and OneClient's.
+const APP_SCHEMES: &[&str] = &["rclient", "rclient-dev", "oneclient", "oneclient-dev"];
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]

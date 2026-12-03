@@ -1307,8 +1307,9 @@ mod tests {
     }
 
     #[test]
-    fn chat_needs_both_documents_accepted() {
-        assert!(chat_allowed(&settings(1, 1, false), false));
+    fn oneclient_chat_stays_off_in_solar() {
+        // Solar Client keeps OneClient's chat off (it runs on Poly+, which Solar turns off), even when both are accepted
+        assert!(!chat_allowed(&settings(1, 1, false), false));
         assert!(!chat_allowed(&settings(0, 0, false), false));
         assert!(!chat_allowed(&settings(1, 0, false), false));
         assert!(!chat_allowed(&settings(0, 1, false), false));
