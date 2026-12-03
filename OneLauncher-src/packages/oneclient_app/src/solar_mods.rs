@@ -267,7 +267,8 @@ mod tests {
         let mut m = Manifest::default();
         m.mods.insert("1.21.11".into(), entry(b"PKa", 200));
         m.mods.insert("26.3".into(), entry(b"PKb", 100));
-        m.mods.insert("1.16.5".into(), entry(b"PKc", 300));
+        // a version the launcher has no Solar jar for (1.18.2 has none yet)
+        m.mods.insert("1.18.2".into(), entry(b"PKc", 300));
         let w = wanted(&m, 150);
         assert_eq!(w.keys().collect::<Vec<_>>(), vec!["1.21.11"]);
     }
