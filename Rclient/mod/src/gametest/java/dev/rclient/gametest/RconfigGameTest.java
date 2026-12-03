@@ -109,6 +109,7 @@ public class RconfigGameTest implements FabricClientGameTest {
             // Pages with OneConfig's own option texts: nothing may say "OneConfig" (only SolarConfig).
             clickInMenu(ctx, 95, 219, "rconfig-preferences");
             clickInMenu(ctx, 95, 156, "rconfig-keybinds");
+            modMenuSolarConfig(ctx);
         }
     }
 
@@ -510,4 +511,24 @@ public class RconfigGameTest implements FabricClientGameTest {
         }
         return ids;
     }
+
+    /** Mod Menu (the pause menu's Mods button), searched for SolarConfig: it must show the Solar Client icon. */
+    private static void modMenuSolarConfig(ClientGameTestContext ctx) {
+        ctx.setScreen(() -> {
+            try {
+                return (net.minecraft.client.gui.screens.Screen) Class.forName("com.terraformersmc.modmenu.gui.ModsScreen")
+                        .getConstructor(net.minecraft.client.gui.screens.Screen.class).newInstance((Object) null);
+            } catch (ReflectiveOperationException e) {
+                RClient.LOG.info("[gametest] Mod Menu not installed: {}", e.toString());
+                return null;
+            }
+        });
+        ctx.waitTicks(20);
+        ctx.getInput().typeChars("SolarConfig");
+        ctx.waitTicks(40);
+        ctx.takeScreenshot("modmenu-solarconfig");
+        ctx.setScreen(() -> null);
+        ctx.waitTicks(10);
+    }
+
 }

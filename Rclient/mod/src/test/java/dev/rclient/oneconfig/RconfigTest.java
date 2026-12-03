@@ -26,4 +26,12 @@ class RconfigTest {
         Object component = new Object();
         assertSame(component, Rconfig.groupTitle("oneconfig", component));
     }
+
+    @Test
+    void oneConfigShowsTheSolarIconInModMenu() {
+        assertTrue(Rconfig.usesSolarIcon("oneconfig"));
+        assertFalse(Rconfig.usesSolarIcon("evergreenhud"));
+        assertFalse(Rconfig.usesSolarIcon("rclient")); // Solar's own icon already
+        assertEquals("assets/rclient/icon.png", Rconfig.MOD_ICON);
+    }
 }

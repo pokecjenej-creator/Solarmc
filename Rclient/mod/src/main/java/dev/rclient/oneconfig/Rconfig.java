@@ -39,6 +39,14 @@ public final class Rconfig {
         return text.contains("OneConfig") ? text.replace("OneConfig", NAME) : text;
     }
 
+    /** Solar Client's icon (in the rclient jar), shown for SolarConfig in Mod Menu instead of OneConfig's. */
+    public static final String MOD_ICON = "assets/rclient/icon.png";
+
+    /** Mods whose Mod Menu icon is replaced with Solar Client's: OneConfig, which players see as SolarConfig. */
+    public static boolean usesSolarIcon(String modId) {
+        return "oneconfig".equals(modId);
+    }
+
     public static boolean present() { return FabricLoader.getInstance().isModLoaded("oneconfig"); }
 
     public static boolean active() { return applied; }

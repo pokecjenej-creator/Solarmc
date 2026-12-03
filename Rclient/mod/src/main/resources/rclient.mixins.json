@@ -27,7 +27,8 @@
     "KeyPressMixin",
     "ZoomFovMixin",
     "ZoomMouseMixin",
-    "ToggleKeyMappingMixin"
+    "ToggleKeyMappingMixin",
+    "oneconfig.ModMenuIconMixin"
   ],
   "injectors": {
     "defaultRequire": 1
