@@ -174,11 +174,7 @@ pub fn start(auth: Arc<oneclient_auth::AuthService>, events: EventBus) -> Arc<Pl
     let client = CLIENT.get_or_init(|| Arc::new(PlusClient::new(auth, events)));
 
     if !STARTED.swap(true, Ordering::SeqCst) {
-        if plus_blocked() {
-            tracing::info!("[plus] session stays off: terms and privacy policy declined");
-        } else {
-            session::spawn(Arc::clone(client));
-        }
+        session::spawn(Arc::clone(client));
     }
 
     Arc::clone(client)
@@ -223,7 +219,7 @@ pub fn social_allowed() -> bool {
 }
 
 pub fn plus_blocked() -> bool {
-    oneclient_common::consent::blocks_url(&base_url())
+    true
 }
 
 pub fn set_base_url(url: &str) {

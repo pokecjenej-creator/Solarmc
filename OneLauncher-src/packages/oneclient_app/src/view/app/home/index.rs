@@ -101,8 +101,13 @@ impl Component for Home {
             }
             Some(cluster) => {
                 let cluster_id = cluster.id;
-                let launch = dispatch.clone();
 
+                let syncing = launch_syncing(&launcher, cluster.uses_bundles());
+                let taken = shared_dir_taken(&game, &sorted, cluster_id);
+                let (text, enabled) = launch_button_state(&game, cluster_id, syncing, taken);
+                let button_text = if enabled { "PLAY" } else { text };
+                let launch = dispatch.clone();
+                
 
                 let labels: Vec<String> = sorted.iter().map(version_label).collect();
                 let ids: Vec<i64> = sorted.iter().map(|c| c.id).collect();
@@ -112,7 +117,7 @@ impl Component for Home {
                         Button::new()
                             .primary()
                             .large()
-                            .enabled(true)
+                            .enabled(enabled)
                             .width(Size::px(280.))
                             .height(Size::px(64.))
                             .font_size(text_size(if signed_in { 26. } else { 20. }))
@@ -120,7 +125,7 @@ impl Component for Home {
                             .on_press(move |_| {
                                 launch.launch_cluster(cluster_id);
                             })
-                            .text("PLAY"),
+                            .text(button_text),
                     )
                     .maybe_child(msa.error.clone().map(|e| {
                         label().text(e).font_size(text_size(13.)).color(colors::danger()).into_element()

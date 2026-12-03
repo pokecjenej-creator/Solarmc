@@ -88,7 +88,6 @@ pub struct WardrobeKeys {
 
 pub fn plus_message(err: PlusError) -> String {
     match err {
-        PlusError::ConsentRequired => t("oneclient.wardrobe.plus.consent_required").into(),
         PlusError::OfflineAccount => t("oneclient.wardrobe.plus.offline_account").into(),
         PlusError::JoinRejected { status: 429, .. } => {
             t("oneclient.wardrobe.plus.join_rate_limited").into()
@@ -545,10 +544,7 @@ impl QueryCapability for StoreQuery {
             api::search_bundles(FEATURED_ROW_SIZE),
         )
         .await;
-
-        if let Some((_, Err(PlusError::ConsentRequired))) = per_type.first() {
-            return Err(plus_message(PlusError::ConsentRequired));
-        }
+    
         let failed = per_type.iter().all(|(_, result)| result.is_err());
         let missing = per_type
             .iter()

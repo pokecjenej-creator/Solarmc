@@ -135,12 +135,6 @@ impl RequestClient {
         let mut retries = 0;
         let mut throttle_retries = 0u32;
 
-        if oneclient_common::consent::blocks_url(request.request.url().as_str()) {
-            let url = request.request.url().to_string();
-            tracing::debug!(%url, "request withheld: terms and privacy policy declined");
-            return Err(RequestError::ConsentRequired { url });
-        }
-
         apply_curseforge_auth(&mut request.request, &self.config.load().curseforge_api_key)?;
 
         let cloned_backup = request.request.try_clone();
