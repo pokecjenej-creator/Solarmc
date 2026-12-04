@@ -1,0 +1,37 @@
+// Run: node --test Rclient/server/rclient/special-capes.test.ts   (Node 24 strips the types)
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { SPECIAL_CAPES, isSpecialCape, mayWear } from "./special-capes.ts";
+
+const OWNER = { uuid: "416c2fa92c804c34871b6046d427e6f9", tags: ["Owner"] };
+const MYVAL = { uuid: "205e2ebd465045dda224e030803b7eb4", tags: ["Partner"] };
+const BETA = { uuid: "11111111111111111111111111111111", tags: ["Beta Tester"] };
+const ADMIN = { uuid: "22222222222222222222222222222222", tags: ["admin", "Most Active"] };
+const NOBODY = { uuid: "33333333333333333333333333333333", tags: [] as string[] };
+
+test("the four special capes exist", () => {
+  assert.deepEqual(SPECIAL_CAPES.map((c) => c.id).sort(), ["cape_admin", "cape_beta", "cape_myval", "cape_owner"]);
+  assert.ok(isSpecialCape("cape_owner"));
+  assert.ok(!isSpecialCape("gold"));
+});
+
+test("a tag unlocks its cape, in any letter case", () => {
+  assert.ok(mayWear("cape_beta", BETA));
+  assert.ok(mayWear("cape_admin", ADMIN));
+  assert.ok(mayWear("cape_owner", OWNER));
+  assert.ok(!mayWear("cape_owner", ADMIN));
+  assert.ok(!mayWear("cape_beta", NOBODY));
+});
+
+test("the raccoon cape is only for myval_peta", () => {
+  assert.ok(mayWear("cape_myval", MYVAL));
+  assert.ok(!mayWear("cape_myval", OWNER));
+});
+
+test("losing the tag takes the cape away", () => {
+  assert.ok(!mayWear("cape_beta", { ...BETA, tags: [] }));
+});
+
+test("other capes are not decided here", () => {
+  assert.ok(!mayWear("gold", OWNER));
+});

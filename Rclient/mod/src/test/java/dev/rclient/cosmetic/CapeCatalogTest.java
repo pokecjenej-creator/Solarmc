@@ -29,4 +29,13 @@ class CapeCatalogTest {
     void everyAnimatedCapeIsKnown() {
         for (String id : CapeCatalog.ANIMATED.keySet()) assertTrue(CapeCatalog.isKnown(id), id);
     }
+
+    @Test
+    void specialCapesHaveSixteenFrames() {
+        for (String id : new String[]{"cape_beta", "cape_admin", "cape_owner", "cape_myval"}) {
+            assertTrue(CapeCatalog.isKnown(id), id);
+            assertEquals(id + "_15", CapeCatalog.frameTexture(id, 15 * 125), id);
+            assertEquals(id + "_0", CapeCatalog.frameTexture(id, 16 * 125), id);
+        }
+    }
 }
