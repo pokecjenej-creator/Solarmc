@@ -1,5 +1,11 @@
 # Solar Client changelog
 
+## 1.0.31 (2026-12-04)
+
+### New
+- The Owner cape is now animated: a mini player with the owner's skin climbs a big gold S and waves at the top.
+- Everything from 1.0.30 below, which was not released on its own.
+
 ## 1.0.30 (2026-12-04)
 
 ### New
