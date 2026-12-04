@@ -12,6 +12,13 @@ pub use uuid::Uuid;
 use crate::launcher;
 use crate::rclient_net::{call, parse};
 
+pub mod adapter;
+
+pub use adapter::{MAX_MESSAGE_LENGTH, SocialError, SolarChatClient, client, set_owner};
+
+/// The last club state (Club tab, friend menu "Invite to club"); refreshed by the poll and club actions.
+pub static CLUB: std::sync::RwLock<Option<ClubState>> = std::sync::RwLock::new(None);
+
 // ---- wire types (mirror friends.ts / chat.ts / clubs.ts; uuids are 32 lower-case hex) ----
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
