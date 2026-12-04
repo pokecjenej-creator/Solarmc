@@ -13,6 +13,7 @@ use crate::launcher;
 use crate::rclient_net::{call, parse};
 
 pub mod adapter;
+pub mod poll;
 
 pub use adapter::{MAX_MESSAGE_LENGTH, SocialError, SolarChatClient, client, set_owner};
 

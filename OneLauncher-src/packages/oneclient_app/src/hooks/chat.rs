@@ -758,6 +758,38 @@ pub async fn load_messages(station: Station, group_id: i32) {
     }
 }
 
+/// The poll's quiet refresh of the open conversation: no loading state, and read when it's on screen.
+pub async fn refresh_conversation(station: Station, group_id: i32) {
+    let Some(client) = client() else { return };
+    let owner = owner_of(station);
+    let known = station.peek().chat.synced_to(group_id);
+    let page = client.messages(group_id, None, Some(PAGE_SIZE)).await;
+    if owner_of(station) != owner {
+        return;
+    }
+    match page {
+        Ok(page) => {
+            station
+                .clone()
+                .write_channel(AppChannel::Chat)
+                .chat
+                .set_messages(group_id, page, known);
+            let grew = station.peek().chat.newest_message(group_id) > known;
+            if (grew && thread_visible(station, group_id)) || unread_in_view(station, group_id) {
+                mark_read(station, group_id).await;
+            }
+        }
+        Err(err) if err.is_forbidden() => {
+            station
+                .clone()
+                .write_channel(AppChannel::Chat)
+                .chat
+                .forget_conversation(group_id);
+        }
+        Err(err) => tracing::debug!("could not refresh conversation {group_id}: {err:#}"),
+    }
+}
+
 pub async fn load_older_messages(station: Station, group_id: i32) {
     let Some(client) = client() else { return };
 
@@ -855,6 +887,16 @@ async fn resync_once(station: Station) {
             mark_read(station, group_id).await;
         }
     }
+}
+
+fn thread_visible(station: Station, group_id: i32) -> bool {
+    let state = station.peek();
+    crate::chat::thread_in_view(
+        crate::view::chat::chat_on_screen(state.social_open),
+        state.social_tab,
+        state.chat.active,
+        group_id,
+    )
 }
 
 fn unread_in_view(station: Station, group_id: i32) -> bool {

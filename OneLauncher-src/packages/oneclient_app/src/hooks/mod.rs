@@ -11,7 +11,7 @@ mod view_state;
 
 pub use chat::{
     ChatJob, chat_draft, load_conversations, load_invite_games, load_roster, load_self_status,
-    mark_read as mark_chat_read, notify_chat, player_name, resync_chat, save_chat_draft,
+    mark_read as mark_chat_read, notify_chat, player_name, refresh_conversation, resync_chat, save_chat_draft,
     start_invite_join,
 };
 

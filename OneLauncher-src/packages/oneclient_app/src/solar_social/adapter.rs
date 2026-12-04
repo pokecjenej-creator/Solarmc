@@ -162,6 +162,7 @@ struct Cache {
     friends: Option<(Instant, FriendsState)>,
     unread: HashMap<i32, u32>,
     local_dms: HashMap<i32, GroupSummary>,
+    last_channels: Vec<Channel>,
     names: HashMap<Uuid, String>,
 }
 
@@ -220,6 +221,12 @@ impl SolarChatClient {
     #[must_use]
     pub fn channel_for_group(&self, group: i32) -> Option<String> {
         self.with(|c| c.channels.key(group).map(str::to_string))
+    }
+
+    /// The channels the last conversation refresh saw (the poll's toast source).
+    #[must_use]
+    pub fn last_channels(&self) -> Vec<Channel> {
+        self.with(|c| c.last_channels.clone())
     }
 
     #[must_use]
@@ -364,6 +371,7 @@ impl SolarChatClient {
                     }
                 }
             }
+            c.last_channels = channels.to_vec();
             c.local_dms.retain(|id, _| !items.iter().any(|g| g.id == *id));
             items.extend(c.local_dms.values().cloned());
             items

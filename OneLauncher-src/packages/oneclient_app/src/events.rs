@@ -37,6 +37,9 @@ impl EventPump {
         let mut game_flush: Option<tokio::time::Instant> = None;
         let mut launched: HashSet<i64> = HashSet::new();
         let mut playing: Option<i64> = None;
+        // Solar Social poll (friends, chat, clubs); each kind keeps its own interval
+        let mut social_poll = tokio::time::interval(Duration::from_secs(1));
+        social_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
         loop {
             let next_deadline = armed
@@ -55,6 +58,10 @@ impl EventPump {
             };
 
             tokio::select! {
+                _ = social_poll.tick() => {
+                    crate::solar_social::poll::tick(self.station, &self.actions);
+                }
+
                 () = timer => {
                     let now = tokio::time::Instant::now();
                     let due: Vec<u64> = armed
