@@ -65,7 +65,7 @@ pub struct Leaderboard {
     pub by_invites: Vec<BoardRow>,
 }
 
-async fn call(action: &str, extra: Value) -> Result<Value, String> {
+pub(crate) async fn call(action: &str, extra: Value) -> Result<Value, String> {
     let state = launcher::state().map_err(|e| e.to_string())?;
     let account = state
         .auth
@@ -73,7 +73,7 @@ async fn call(action: &str, extra: Value) -> Result<Value, String> {
         .await
         .map_err(|e| e.to_string())?
         .filter(|a| a.is_microsoft() && !a.access_token.is_empty())
-        .ok_or_else(|| "Sign in with a Microsoft (Minecraft) account to use referrals.".to_string())?;
+        .ok_or_else(|| "Sign in with a Microsoft (Minecraft) account to use Solar features.".to_string())?;
 
     let mut body = json!({ "action": action });
     if let (Value::Object(b), Value::Object(e)) = (&mut body, extra) {
@@ -108,7 +108,7 @@ async fn call(action: &str, extra: Value) -> Result<Value, String> {
     }
 }
 
-fn parse<T: for<'de> Deserialize<'de>>(v: Value) -> Result<T, String> {
+pub(crate) fn parse<T: for<'de> Deserialize<'de>>(v: Value) -> Result<T, String> {
     serde_json::from_value(v).map_err(|e| format!("Unexpected server data: {e}"))
 }
 

@@ -27,6 +27,7 @@ pub mod protocol;
 pub mod recovery;
 pub mod rclient;
 pub mod rclient_net;
+pub mod solar_social;
 pub mod solar_ffmpeg;
 pub mod solar_mods;
 mod routes;
