@@ -1,5 +1,17 @@
 # Solar Client changelog
 
+## 1.0.30 (2026-12-04)
+
+### New
+- Special animated capes you can't buy: Beta Tester, Admin and Owner capes for players with that tag, and a Raccoon cape for myval_peta.
+- A new version picker on Home: every version as a card, grouped into Solar Client, Classic PvP, Solar Lite and your own instances.
+
+### Fixed
+- Solar Chat, Clubs, outfits, gifts, the leaderboard and screenshot sharing now work on the server.
+- Share links (rclient://share/...) open the shared instance again.
+- SolarConfig shows the Solar Client icon in the Mods list.
+- The wardrobe scrolls properly, and the old Poly+ store tabs are gone.
+
 ## 1.0.29 (2026-12-01)
 
 ### New
