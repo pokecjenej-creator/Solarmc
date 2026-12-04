@@ -399,6 +399,14 @@ public class RconfigGameTest implements FabricClientGameTest {
         } catch (java.io.IOException ex) {
             throw new AssertionError(ex);
         }
+        // special capes (HD, 16 frames): two frames each, to see the animation and the HD texture
+        for (String cape : new String[]{"cape_beta", "cape_admin", "cape_owner", "cape_myval"}) {
+            ctx.runOnClient(mc -> dev.rclient.cosmetic.CapeManager.preview("cape", cape));
+            ctx.waitTicks(6);
+            ctx.takeScreenshot("special-" + cape + "-a");
+            ctx.waitTicks(17); // about 850 ms later: another frame
+            ctx.takeScreenshot("special-" + cape + "-b");
+        }
         ctx.runOnClient(mc -> dev.rclient.cosmetic.CapeManager.preview("cape", "royal"));
         for (String[] it : items) {
             String prop = "rclient.test" + Character.toUpperCase(it[0].charAt(0)) + it[0].substring(1);
