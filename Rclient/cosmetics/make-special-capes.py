@@ -2,7 +2,7 @@
     python make-special-capes.py
   cape_beta   - players tagged "Beta Tester"
   cape_admin  - players tagged "Admin"
-  cape_owner  - the "Owner" tag: LilReaper6's own skin runs along a big crown and climbs it
+  cape_owner  - the "Owner" tag: a mini LilReaper6 (his own skin) climbs a big gold S
   cape_myval  - only myval_peta: a raccoon cape
 Output, like make-anim-capes.py:
   capes/<id>_<n>.png  -> mod (assets/rclient/textures/capes/); HD vanilla cape layout (64x32 x SCALE)
@@ -168,43 +168,46 @@ def figure(parts, pose, t):
     return fig
 
 
-CROWN_TOP, CROWN_BASE = 70, 138
-FIG_SCALE = 1.5
-FIG_H = round(34 * FIG_SCALE) + 4   # figure height with its outline   # crown spans y 64..132 on the front face
+FIG_SCALE = 1.0                 # a mini LilReaper6 (16x34 plus a 2 px outline)
+S_WIDTH = 16                    # thickness of the big S
+# The big S is two arcs: the top one opens to the right, the bottom one to the left (screen y grows downwards).
+S_TOP, S_BOTTOM, S_R = (50, 62), (50, 106), 22
 
 
-def crown(d):
-    gold, dark, shine = hexc("E39400"), hexc("7A4A00"), hexc("FFD45A")
-    # five spikes with jewels
-    spikes = [(6, CROWN_TOP + 24), (27, CROWN_TOP + 10), (50, CROWN_TOP), (73, CROWN_TOP + 10), (94, CROWN_TOP + 24)]
-    pts = [(2, CROWN_BASE - 22)]
-    for i, (x, y) in enumerate(spikes):
-        pts.append((x, y))
-        if i < len(spikes) - 1:
-            nx = spikes[i + 1][0]
-            pts.append(((x + nx) / 2, CROWN_BASE - 34))
-    pts += [(98, CROWN_BASE - 22), (98, CROWN_BASE), (2, CROWN_BASE)]
-    d.polygon(pts, fill=gold, outline=dark)
-    d.rectangle((2, CROWN_BASE - 22, 98, CROWN_BASE), fill=dark)
-    d.rectangle((2, CROWN_BASE - 20, 98, CROWN_BASE - 2), fill=gold)
-    for i, x in enumerate(range(12, 96, 18)):
-        d.ellipse((x - 4, CROWN_BASE - 15, x + 4, CROWN_BASE - 7), fill=hexc(["E0115F", "2F7DFF", "1FBF5F"][i % 3]))
-    for x, y in spikes:
-        d.ellipse((x - 3, y - 3, x + 3, y + 3), fill=shine)
-    d.line((8, CROWN_BASE - 19, 92, CROWN_BASE - 19), fill=shine)
+def s_point(u):
+    """Point on the middle line of the big S, u = 0 at its lower-left end .. 1 at its upper-right end."""
+    if u < 0.5:   # bottom arc: lower-left end -> under the bottom -> right side -> the middle
+        a = math.radians(-160 + (u / 0.5) * 250)          # -160 .. 90 degrees
+        cx, cy = S_BOTTOM
+    else:         # top arc: the middle -> left side -> over the top -> upper-right end
+        a = math.radians(270 - ((u - 0.5) / 0.5) * 250)   # 270 .. 20 degrees
+        cx, cy = S_TOP
+    return cx + S_R * math.cos(a), cy - S_R * math.sin(a)
+
+
+def big_s(d):
+    """A thick gold S with a dark edge and a highlight, drawn along s_point."""
+    gold, dark, shine = hexc("FFB300"), hexc("6B3F00"), hexc("FFE58A")
+    pts = [s_point(i / 200) for i in range(201)]
+    for w, c in ((S_WIDTH + 4, dark), (S_WIDTH, gold), (S_WIDTH - 10, shine)):
+        r = w / 2
+        for x, y in pts:
+            d.ellipse((x - r, y - r, x + r, y + r), fill=c)
+    for x, y in pts[::4]:
+        d.point((x - 3, y - 3), fill=hexc("FFF6D0"))
 
 
 def owner_path(t):
-    """Where LilReaper6 is at loop time t (0..1): run left to right on the band, climb the middle spike, wave."""
-    band_y = CROWN_BASE - 22 - FIG_H
-    if t < 0.5:                       # run along the crown band, left -> right and back to the middle
-        u = t / 0.5
-        x = 2 + 70 * (u / 0.5) if u < 0.5 else 72 - 34 * ((u - 0.5) / 0.5)
-        return x, band_y, "run", u * 4
-    if t < 0.85:                      # climb the middle spike
-        u = (t - 0.5) / 0.35
-        return 38, band_y - u * (band_y - (CROWN_TOP - FIG_H + 4)), "climb", u * 3
-    return 38, CROWN_TOP - FIG_H + 4, "wave", (t - 0.85) / 0.15
+    """LilReaper6 climbs the S from its lower-left end to its upper-right end, then waves there."""
+    climb = 13 / FRAMES
+    u = min(1.0, t / climb)
+    x, y = s_point(u)
+    if t >= climb:
+        return x, y, "wave", (t - climb) / (1 - climb)
+    # steep parts of the S are climbed, flat parts are run along
+    x2, y2 = s_point(min(1.0, u + 0.02))
+    steep = abs(y2 - y) > abs(x2 - x)
+    return x, y, "climb" if steep else "run", t * 6
 
 
 def owner(f, parts):
@@ -213,7 +216,7 @@ def owner(f, parts):
     for y in range(FH):
         d.line((0, y, FW, y), fill=mix(hexc("2B0B45"), hexc("0A0410"), y / FH))
     sparkles(img, f, 7, hexc("FFE680"), 16)
-    crown(d)
+    big_s(d)
     t = f / FRAMES
     x, y, pose, pt = owner_path(t)
     fig = figure(parts, pose, pt)
@@ -224,7 +227,8 @@ def owner(f, parts):
     for ox, oy in ((0, 2), (4, 2), (2, 0), (2, 4), (0, 0), (4, 4), (0, 4), (4, 0)):
         outline.alpha_composite(shadow, (ox, oy))
     outline.alpha_composite(fig, (2, 2))
-    img.alpha_composite(outline, (round(x), round(y)))
+    # feet on the S: the figure stands on the middle line of the letter
+    img.alpha_composite(outline, (round(x - outline.width / 2), round(y - outline.height + 6)))
     d.text((FW / 2, FH - 11), "OWNER", font=font(14), fill=hexc("FFE680"), anchor="mm")
     return img
 
