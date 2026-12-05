@@ -1,0 +1,192 @@
+# Solar Client changelog
+
+## 1.0.33 (2026-12-05)
+
+### New
+- A new emote wheel: a smooth ring with a gold slice for the emote you point at, and your own character doing that emote in the middle. Press 1-8 to play one straight away, scroll for more pages.
+- Star your favourite emotes with F or the middle mouse button. Favourites come first on the wheel, then the ones you played last.
+- Solar screens while joining, loading and leaving a server: an animated star background, the Solar logo and the server's name, and the reason when you get disconnected. Turn them off with "Solar loading screens".
+- Every server can have its own HUD layout: move your widgets on Hypixel and your PvP server keeps its own. Servers are grouped by domain, and the HUD editor shows which layout you are changing. Turn it off with "HUD layout per server".
+- Plain menu buttons (Done, Cancel, Back...) are drawn in the Solar style, with a gold edge when you point at them. Turn them off with "Solar buttons".
+
+## 1.0.32 (2026-12-05)
+
+### New
+- All Solar mods are now in SolarConfig (Right Shift): Coordinates, Crosshair, FPS, CPS, Ping, Clock, Direction, Memory, Keystrokes, Armor Status, Potion Effects, Zoom, Toggle Sprint and Waypoints are cards next to your other mods, with their switch and options. "HUD layout" on the cards moves and resizes the Solar HUD.
+- With EvergreenHUD installed, the Solar HUD widgets it also has start turned off, so you don't see them twice.
+
+### Changed
+- The separate Solar Mods menu is gone: Right Shift always opens SolarConfig.
+
+## 1.0.31 (2026-12-04)
+
+### New
+- The Owner cape is now animated: a mini player with the owner's skin climbs a big gold S and waves at the top.
+- Everything from 1.0.30 below, which was not released on its own.
+
+## 1.0.30 (2026-12-04)
+
+### New
+- Special animated capes you can't buy: Beta Tester, Admin and Owner capes for players with that tag, and a Raccoon cape for myval_peta.
+- A new version picker on Home: every version as a card, grouped into Solar Client, Classic PvP, Solar Lite and your own instances.
+
+### Fixed
+- Solar Chat, Clubs, outfits, gifts, the leaderboard and screenshot sharing now work on the server.
+- Share links (rclient://share/...) open the shared instance again.
+- SolarConfig shows the Solar Client icon in the Mods list.
+- The wardrobe scrolls properly, and the old Poly+ store tabs are gone.
+
+## 1.0.29 (2026-12-01)
+
+### New
+- Raccoon Tail: a 3D striped tail that swings as you move, made for one special player.
+
+## 1.0.28 (2026-12-01)
+
+### New
+- Solar Chat: message your friends, your party and your club from any server, in singleplayer or in the menu. New messages pop up in a corner.
+- Chat, Clubs and Leaderboard buttons on the main menu, with a red count for unread messages. Chat and Clubs are also in the pause menu.
+- Screenshot gallery: browse your screenshots in game, view them big, delete them, or share one with a link.
+- Zoom (hold C), Toggle Sprint / Toggle Sneak and Waypoints (N adds one, M opens the list) in the Solar Mods menu. Waypoints are only points you saved yourself.
+- After a crash, Solar Client can send the crash report so we can fix it, but only if you choose to.
+
+### Fixed
+- Offline accounts need a Microsoft account that owns Minecraft again.
+
+## 1.0.27 (2026-11-30)
+
+### New
+- Solar Clubs: create or join a club, see its leaderboard, and get your club tag after your name in chat, the tab list and name tags.
+- Outfits, gifts and leaderboards in the Solar menu: save and apply outfits, send store items to friends, and compare playtime.
+- Offline accounts no longer need a Microsoft account first: Settings -> Accounts -> Add offline.
+- Signing in is optional while you look around: press "Skip for now", then add a Microsoft or offline account in Settings when you want to play.
+
+### Improved
+- Removed the "based on OneClient" note from the Windows file properties, Linux shortcuts and website FAQ; the GPL attribution stays in the source.
+
+### Fixed
+- Removed demo mode. A Microsoft account that doesn't own Minecraft now gets a clear sign-in error instead of launching the demo.
+
+## 1.0.26 (2026-11-29)
+
+### New
+- Right Shift from raw key press, layout fixes, Solar Mods game test.
+- Fetch an LGPL ffmpeg for Solar Clips on first Solar launch.
+- Solar Client instance made from the Solar Client Better modpack (26.2).
+- Lunar-style Solar Mods menu, mod options, HUD editor, Right Shift.
+- HUD hook, Coordinates, Crosshair and HUD mods.
+- Solar mod model, HUD positions and config.
+
+### Improved
+- Finish recorder FPS work, drop dev bench knobs.
+
+## 1.0.25 (2026-11-28)
+
+### New
+- Solar partner servers at the top of the Multiplayer list.
+- Friends screen, party follow and toasts.
+- Solar mod hot-fixes tested; signing docs; macOS build prep.
+- Solar Clips instant replay, Clips screen and share uploads.
+- Rewards screen with login streak and daily quests, in title and pause menus.
+- Friends state, presence and notices.
+- Daily rewards data, toasts and partner server ping.
+
+### Fixed
+- Two Json.parseFeaturedServers after merging daily rewards and partner servers.
+- Segments split on IDR, raw GL readback up to 26.1, measured game test.
+- Rewards screen fits all quests, progress text no longer overlaps the coin.
+
+## 1.0.24 (2026-11-28)
+
+### New
+- Solar Client for Minecraft 1.8.9: SolarConfig instead of OneConfig, Solar branding and Solar capes, including animated ones.
+- New versions in the version list: Solar Client 1.9.4, 1.10.2, 1.11.2, 1.12.2, 1.16.5 and 1.20.1, with Solar branding and Solar capes.
+
+### Fixed
+- The Keybinds page in SolarConfig no longer says "OneConfig".
+
+## 1.0.23 (2026-11-28)
+
+### Fixed
+- Every version in the version list is Solar Client now: 1.21.1, 1.21.10, 26.1.2, 26.2 and 26.3 get the Solar mod (SolarConfig, HUD, cosmetics) instead of plain OneClient with OneConfig.
+- 1.8.9, which has no Solar mod yet, is no longer in the version list on Home.
+
+## 1.0.22 (2026-11-27)
+
+### New
+- 200 new cosmetics in the Cosmetics Store.
+- Wings and backpacks: 25 wings that flap as you walk and 15 backpacks. They take the place of your cape.
+- Pets: 25 little companions that float by your shoulder and look where you look.
+- Face items: 20 glasses, masks, visors and more.
+- Emotes: 25 emotes like Wave, Disco, Sit and Air Guitar. Press B in game to open the emote wheel. Solar players on the same server see them too.
+- 30 more hats, 20 more auras, 15 more boots and 25 more capes, 8 of them animated.
+- Search and new tabs in the Cosmetics Store, and the new kinds in the in-game Wardrobe.
+
+### Earlier, not released yet
+- 3D pictures of every hat, aura and pair of boots in the Cosmetics Store.
+- Player tags show after the name in the tab list, in colour.
+- Corrupted Universe event page in the launcher, and Solar coins for your own hours in the event.
+
+### Fixed
+- The game no longer freezes for a moment after you switch accounts in game.
+
+## 1.0.21 (2026-11-27)
+
+### New
+- 23 new cosmetics: 5 hats, 5 auras, 5 boots and 8 capes, 3 of them animated.
+- 3D pictures of every hat, aura and pair of boots in the Cosmetics Store.
+- Player tags show after the name in the tab list, in colour.
+- Corrupted Universe event page in the launcher (the event starts soon).
+- Earn Solar coins for your own hours in the Corrupted Universe event: 50 coins at 5 hours, up to 1000 at 100 hours.
+
+### Fixed
+- The game no longer freezes for a moment after you switch accounts in game.
+- After switching accounts, multiplayer, chat and Realms use the new account's settings.
+- Pressing Back or Esc on the Accounts screen cancels a switch that is still loading.
+
+## 1.0.20 (2026-11-27)
+
+### New
+- 23 new cosmetics: 5 hats, 5 auras, 5 boots and 8 capes, 3 of them animated.
+- 3D pictures of every hat, aura and pair of boots in the Cosmetics Store.
+- Player tags show after the name in the tab list, in colour.
+- Corrupted Universe event page in the launcher (the event starts soon).
+- Earn Solar coins for your own hours in the Corrupted Universe event: 50 coins at 5 hours, up to 1000 at 100 hours.
+- 4 animated capes and 3 more 3D items: headphones, bubbles and rocket boots.
+
+## 1.0.19 (2026-11-27)
+
+### New
+- Event launch switch, event coin rewards, update news with banner, animated capes.
+
+## 1.0.18 (2026-11-27)
+
+### New
+- Corrupted Universe community event.
+
+## 1.0.17 (2026-11-27)
+
+### New
+- 7 new 3D store items: cat ears, devil horns, wizard hat, orbit and heart auras, winged and slime boots.
+
+## 1.0.16 (2026-11-26)
+
+### New
+- Icons on every menu button, nicer Solar menu and What's new screen.
+
+### Fixed
+- Link Solar Client's own privacy policy.
+
+## 1.0.15 (2026-11-26)
+
+### New
+- New Solar main menu in game: SolarMC logo, your account card and themed buttons instead of Minecraft's title screen.
+- Wardrobe in game: see your character with a live preview and equip your capes, halos, auras and boot trails without leaving Minecraft.
+- News in game: read Solar Client news posts from the main menu.
+- Account switcher in game: switch to another account you signed in with in the launcher, without restarting the game.
+- Website button on the main menu opens solarmc.fun.
+- Wardrobe and News buttons in the pause menu (Esc).
+
+### Improved
+- If the Solar main menu ever fails to load, the game falls back to Minecraft's normal title screen instead of crashing.
+- Expired Microsoft sign-ins are refreshed automatically when you switch accounts.

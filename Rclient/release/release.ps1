@@ -81,6 +81,8 @@ Write-Host "Version set to $Version"
 #     rebuilt so the in-game "What's new" screen shows it.
 $generatedNotes = & "$PSScriptRoot\changelog.ps1" -Version $Version
 if (-not $Notes) { $Notes = $generatedNotes }
+# the launcher's Settings -> Changelog is compiled from this copy
+Copy-Item "$PSScriptRoot\..\CHANGELOG.md" "$Root\packages\oneclient_core\CHANGELOG.md" -Force
 if (-not $SkipBuild) {
     # every Solar mod jar, copied into the launcher (version list lives in build-mods.ps1)
     & "$PSScriptRoot\build-mods.ps1" -Bundle
