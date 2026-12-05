@@ -151,6 +151,49 @@ public class SolarModsGameTest implements FabricClientGameTest {
             ctx.waitTicks(10);
             ctx.takeScreenshot("mods-hud-moved");
 
+            // HUD layout per server: Hypixel gets its own layout, leaving it brings the old one back
+            ctx.runOnClient(mc -> {
+                SolarMods.useLayout("mc.hypixel.net");
+                if (!"hypixel.net".equals(SolarMods.layoutName())) throw new AssertionError("no Hypixel layout: " + SolarMods.layoutName());
+                if (coords.position().anchor != HudPosition.Anchor.BOTTOM_RIGHT) throw new AssertionError("a new server layout did not start as a copy");
+                SolarMods.setPosition(coords, new HudPosition(HudPosition.Anchor.TOP, 0, 30, 1f));
+                SolarMods.useLayout(null);
+                if (coords.position().anchor != HudPosition.Anchor.BOTTOM_RIGHT) throw new AssertionError("leaving Hypixel did not restore the layout");
+                SolarMods.useLayout("hypixel.net:25565");
+                if (coords.position().anchor != HudPosition.Anchor.TOP) throw new AssertionError("the Hypixel layout was not kept");
+            });
+            ctx.setScreen(() -> new HudEditorScreen(null));
+            ctx.waitTicks(10);
+            ctx.takeScreenshot("mods-hud-editor-hypixel");
+            ctx.setScreen(() -> null);
+            ctx.runOnClient(mc -> SolarMods.useLayout(null));
+            ctx.waitTicks(5);
+
+            // emote wheel: your character in the middle doing the emote you point at; F stars it
+            java.util.List<dev.rclient.solar.Json.StoreItem> wheel = new java.util.ArrayList<>();
+            for (String[] e : new String[][] {{"emote_wave", "Wave"}, {"emote_disco", "Disco"}, {"emote_robot", "Robot"},
+                    {"emote_clap", "Clap"}, {"emote_bow", "Bow"}, {"emote_spin", "Spin"}}) {
+                wheel.add(new dev.rclient.solar.Json.StoreItem(e[0], "emote", e[1], 0, "", true));
+            }
+            ctx.setScreen(() -> new dev.rclient.emote.EmoteWheelScreen(wheel));
+            ctx.waitTicks(10);
+            ctx.getInput().setCursorPos(854 / 2 + 140, 480 / 2 - 50);
+            ctx.waitTicks(25);
+            boolean wasFav = ctx.computeOnClient(mc -> dev.rclient.emote.Emotes.prefs().favorite("emote_robot")
+                    || dev.rclient.emote.Emotes.prefs().favorite("emote_disco"));
+            ctx.getInput().pressKey(org.lwjgl.glfw.GLFW.GLFW_KEY_F);
+            ctx.waitTicks(10);
+            ctx.takeScreenshot("emote-wheel-preview");
+            String previewing = ctx.computeOnClient(mc -> dev.rclient.emote.Emotes.PREVIEW.current(mc.player.getUUID(), System.currentTimeMillis()));
+            if (previewing == null) throw new AssertionError("the emote wheel shows no preview of the emote you point at");
+            if (!ctx.computeOnClient(mc -> dev.rclient.emote.Emotes.prefs().favorite(previewing)) && !wasFav)
+                throw new AssertionError("F did not star " + previewing);
+            ctx.runOnClient(mc -> { if (dev.rclient.emote.Emotes.prefs().favorite(previewing)) dev.rclient.emote.Emotes.prefs().toggleFavorite(previewing); });
+            ctx.setScreen(() -> null);
+            ctx.waitTicks(3);
+            if (ctx.computeOnClient(mc -> dev.rclient.emote.Emotes.PREVIEW.current(mc.player.getUUID(), System.currentTimeMillis())) != null)
+                throw new AssertionError("the emote preview kept playing after the wheel closed");
+
             ctx.runOnClient(mc -> {
                 for (SolarMod m : SolarMods.all()) {
                     m.setEnabled(m.defaultEnabled());

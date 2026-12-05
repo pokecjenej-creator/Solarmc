@@ -19,7 +19,7 @@ public final class EmoteWheelArt {
     private EmoteWheelArt() {}
 
     /** Wheel diameter, outer and inner ring radius, in GUI pixels. */
-    public static final int SIZE = 220, OUTER = 108, INNER = 44;
+    public static final int SIZE = 240, OUTER = 118, INNER = 56;
     /** Gap between slices, GUI pixels. */
     private static final float GAP = 3f;
 

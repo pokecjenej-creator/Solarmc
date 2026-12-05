@@ -18,8 +18,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Emote wheel (key B by default): the emotes you own as slices of a ring, up to 8 per page. Point at a slice and
- * click (or press B again, or 1-8) to play it; scroll for the next page. Emotes are bought in the launcher's
+ * Emote wheel (key B by default): the emotes you own as slices of a ring, up to 8 per page, your character doing
+ * the one you point at in the middle. Click (or press B again, or 1-8) to play it, F or middle click to star it
+ * (favourites, then recently played ones, come first); scroll for the next page. Emotes are bought in the launcher's
  * Cosmetics Store. The game stays visible behind the wheel.
  */
 public class EmoteWheelScreen extends Screen {
@@ -40,8 +41,9 @@ public class EmoteWheelScreen extends Screen {
                 Minecraft.getInstance().execute(() -> {
                     if (err != null) error = SolarApi.message(err);
                     else {
-                        owned = new ArrayList<>();
-                        for (Json.StoreItem i : w.items()) if ("emote".equals(i.slot()) && i.owned() && Emotes.def(i.id()) != null) owned.add(i);
+                        List<Json.StoreItem> mine = new ArrayList<>();
+                        for (Json.StoreItem i : w.items()) if ("emote".equals(i.slot()) && i.owned() && Emotes.def(i.id()) != null) mine.add(i);
+                        owned = ordered(mine);
                     }
                 }));
     }
@@ -49,7 +51,16 @@ public class EmoteWheelScreen extends Screen {
     /** A wheel with these emotes, without asking the server (game tests). */
     public EmoteWheelScreen(List<Json.StoreItem> emotes) {
         super(Component.literal("Emotes"));
-        owned = new ArrayList<>(emotes);
+        owned = ordered(emotes);
+    }
+
+    /** Favourites first, then the ones you played last, then the rest. */
+    private static List<Json.StoreItem> ordered(List<Json.StoreItem> items) {
+        Map<String, Json.StoreItem> byId = new java.util.LinkedHashMap<>();
+        for (Json.StoreItem i : items) byId.put(i.id(), i);
+        List<Json.StoreItem> out = new ArrayList<>();
+        for (String id : Emotes.prefs().order(new ArrayList<>(byId.keySet()))) out.add(byId.get(id));
+        return out;
     }
 
     private int pages() {
@@ -94,6 +105,7 @@ public class EmoteWheelScreen extends Screen {
         float fit = Math.min(1f, (height - 36f) / EmoteWheelArt.SIZE);
         int pick = EmoteWheelArt.sliceAt(mouseX - cx, mouseY - cy, n, EmoteWheelArt.INNER * 0.6 * fit);
         hovered = pick < s.size() ? pick : -1;
+        Emotes.preview(hovered >= 0 ? s.get(hovered).id() : null);
 
         float t = Math.min(1f, (System.currentTimeMillis() - openedAt) / (float) OPEN_MS);
         float ease = 1f - (1f - t) * (1f - t) * (1f - t);
@@ -122,26 +134,43 @@ public class EmoteWheelScreen extends Screen {
             String name = SolarUi.fit(font, s.get(i).name(), Math.min(maxW, 70));
             int nameColor = alpha << 24 | (on ? 0x1A1405 : 0xFFF3C4);
             int numColor = alpha << 24 | (on ? 0x5A4510 : 0x8F8664);
-            String num = String.valueOf(i + 1);
+            String num = (Emotes.prefs().favorite(s.get(i).id()) ? "★ " : "") + (i + 1);
             ctx.drawString(font, num, x - font.width(num) / 2, y - 10, numColor, false);
             ctx.drawString(font, name, x - font.width(name) / 2, y + 1, nameColor, !on);
         }
 
-        // centre: what you point at, or what is going on
+        Gfx.pop(ctx);
+
+        // centre: your character doing the emote you point at (follows the mouse)
+        Minecraft mc = Minecraft.getInstance();
+        boolean preview = mc.player != null && t >= 1f && owned != null && !owned.isEmpty();
+        if (preview) {
+            int r = Math.round((EmoteWheelArt.INNER - 9) * fit);
+            int size = Math.max(10, Math.round(r * 0.62f));
+            net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventoryFollowsMouse(ctx,
+                    cx - r, cy - r, cx + r, cy + Math.round(r * 0.42f), size, 0.0625f, mouseX, mouseY, mc.player);
+        }
+
+        Gfx.push(ctx);
+        Gfx.translate(ctx, cx, cy);
+        Gfx.scale(ctx, fit * (0.85f + 0.15f * ease));
+        // centre text: what you point at, or what is going on
         String title, hint;
         if (error != null) { title = "Couldn't load"; hint = error; }
         else if (owned == null) { title = "Loading..."; hint = ""; }
         else if (owned.isEmpty()) { title = "No emotes yet"; hint = "Get them in the launcher"; }
-        else if (hovered >= 0) { title = s.get(hovered).name(); hint = "Click to play"; }
+        else if (hovered >= 0) { title = s.get(hovered).name(); hint = Emotes.prefs().favorite(s.get(hovered).id()) ? "F: unstar" : "F: favourite"; }
         else { title = "Emotes"; hint = pages() > 1 ? "Scroll: page " + (page + 1) + "/" + pages() : "Point at one"; }
         int inner = (EmoteWheelArt.INNER - 9) * 2;
         title = SolarUi.fit(font, title, inner);
-        ctx.drawString(font, title, -font.width(title) / 2, hint.isEmpty() ? -4 : -9, alpha << 24 | 0xFFC400, true);
+        int ty = preview ? 22 : hint.isEmpty() ? -4 : -9;
+        ctx.drawString(font, title, -font.width(title) / 2, ty, alpha << 24 | 0xFFC400, true);
         if (!hint.isEmpty()) {
             Gfx.push(ctx);
+            Gfx.translate(ctx, 0, ty + 10);
             Gfx.scale(ctx, 0.75f);
             String h = SolarUi.fit(font, hint, (int) (inner / 0.75f));
-            ctx.drawString(font, h, -font.width(h) / 2, 6, alpha << 24 | 0x8F8664, false);
+            ctx.drawString(font, h, -font.width(h) / 2, 0, alpha << 24 | 0x8F8664, false);
             Gfx.pop(ctx);
         }
         Gfx.pop(ctx);
@@ -173,17 +202,33 @@ public class EmoteWheelScreen extends Screen {
 
     private boolean click(int button) {
         if (button == 1) { onClose(); return true; }
+        if (button == 2) return toggleFavourite();
         if (button == 0 && hovered >= 0) { play(hovered); return true; }
         return false;
     }
 
     private boolean key(int keyCode, boolean emoteKey) {
         if (keyCode >= 49 && keyCode <= 56) { play(keyCode - 49); return true; } // 1-8
+        if (keyCode == 70) return toggleFavourite(); // F
         if (emoteKey) {
             if (hovered >= 0) play(hovered); else onClose();
             return true;
         }
         return false;
+    }
+
+    /** Stars or unstars the emote you point at (favourites come first next time the wheel opens). */
+    private boolean toggleFavourite() {
+        List<Json.StoreItem> s = shown();
+        if (hovered < 0 || hovered >= s.size()) return false;
+        Emotes.prefs().toggleFavorite(s.get(hovered).id());
+        return true;
+    }
+
+    @Override
+    public void removed() {
+        Emotes.preview(null);
+        super.removed();
     }
 
     //? if >=1.21.9 {

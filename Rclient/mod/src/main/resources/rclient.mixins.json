@@ -32,7 +32,8 @@
     "ConnectScreenAccessor",
     "ConnectScreenServerMixin",
     "ProgressScreenAccessor",
-    "DisconnectedScreenAccessor"
+    "DisconnectedScreenAccessor",
+    "VanillaButtonMixin"
   ],
   "injectors": {
     "defaultRequire": 1

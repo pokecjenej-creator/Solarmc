@@ -36,7 +36,7 @@ class EmoteWheelArtTest {
 
     @Test
     void theLitSliceIsWhereThePointerPicksIt() {
-        int px = 220;
+        int px = EmoteWheelArt.SIZE;
         BufferedImage lit = EmoteWheelArt.lit(2, 8, px);
         int c = px / 2, r = (EmoteWheelArt.OUTER + EmoteWheelArt.INNER) / 2;
         assertTrue((lit.getRGB(c + r, c) >>> 24) > 200, "slice 2 (right) is lit");

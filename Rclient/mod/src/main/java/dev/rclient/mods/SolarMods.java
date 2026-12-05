@@ -32,6 +32,8 @@ public final class SolarMods {
             new Keystrokes(), new ArmorStatus(), new PotionEffects(), ZOOM, TOGGLE_SPRINT, WAYPOINTS);
 
     private static final Map<String, HudPosition> POSITIONS = new HashMap<>();
+    /** A HUD layout per server (see HudProfiles). */
+    private static HudProfiles profiles = new HudProfiles();
     /** True while the HUD editor is open: it draws the widgets itself. */
     public static boolean editing;
 
@@ -62,16 +64,54 @@ public final class SolarMods {
 
     public static void init() {
         load();
+        loadProfiles();
         dev.rclient.oneconfig.SolarConfigCards.register(saved()); // every mod as a card in SolarConfig (Right Shift)
         registerHud();
         ZOOM.registerKey(); // C (unbound when another zoom mod is installed)
         WAYPOINTS.registerKeys(); // N: add a waypoint, M: waypoint list
+        // the HUD layout of the server you join (and back to the default one when you leave)
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, mc) ->
+                mc.execute(() -> useLayout(mc.isLocalServer() || mc.getCurrentServer() == null ? null : mc.getCurrentServer().ip)));
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) ->
+                mc.execute(() -> useLayout(null)));
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             TOGGLE_SPRINT.tick(mc);
             dev.rclient.oneconfig.SolarConfigCards.tick(mc.screen);
             WAYPOINTS.tick(mc);
         });
     }
+
+    private static Path profilesFile() { return FabricLoader.getInstance().getConfigDir().resolve("solar-hud-profiles.json"); }
+
+    private static void loadProfiles() {
+        Path f = profilesFile();
+        try {
+            if (Files.exists(f)) profiles = HudProfiles.parse(Files.readString(f, StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            RClient.LOG.warn("Couldn't read {}: {}", f, e.toString());
+        }
+        // the game may have closed while on a server: that layout is the server's, start from the default one
+        if (!HudProfiles.DEFAULT.equals(profiles.current())) useLayout(null);
+    }
+
+    /** Switches the HUD to the layout of this server address (null: singleplayer and menus). */
+    public static void useLayout(String address) {
+        String key = GLOBAL.hudPerServer.get() ? HudProfiles.key(address) : HudProfiles.DEFAULT;
+        if (key.equals(profiles.current())) return;
+        List<SolarMod> widgets = new java.util.ArrayList<>(hudMods());
+        profiles.switchTo(key, POSITIONS, widgets);
+        Path f = profilesFile();
+        try {
+            Files.createDirectories(f.getParent());
+            Files.writeString(f, profiles.toJson(), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            RClient.LOG.warn("Couldn't save {}: {}", f, e.toString());
+        }
+        save();
+    }
+
+    /** Name of the HUD layout in use: "default" or the server's domain. */
+    public static String layoutName() { return profiles.current(); }
 
     public static void load() {
         Path f = file();
@@ -165,6 +205,10 @@ public final class SolarMods {
         public final Setting.Bool chatToasts = add(new Setting.Bool("chatToasts", "Message pop-ups", true));
         /** Solar look for the connecting, world loading and disconnected screens. */
         public final Setting.Bool connectionScreens = add(new Setting.Bool("connectionScreens", "Solar loading screens", true));
+        /** A separate HUD layout for each server (Hypixel, PvP servers, ...). */
+        public final Setting.Bool hudPerServer = add(new Setting.Bool("hudPerServer", "HUD layout per server", true));
+        /** Plain vanilla buttons (Done, Cancel, ...) in Solar style. */
+        public final Setting.Bool solarButtons = add(new Setting.Bool("solarButtons", "Solar buttons", true));
 
         GlobalSettings() { super("_global", "Solar HUD", Category.HUD, false, true); }
     }

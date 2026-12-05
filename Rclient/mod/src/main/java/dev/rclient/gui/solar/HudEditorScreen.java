@@ -3,6 +3,7 @@ package dev.rclient.gui.solar;
 import dev.rclient.compat.Gfx;
 import dev.rclient.mods.HudMod;
 import dev.rclient.mods.HudPosition;
+import dev.rclient.mods.HudProfiles;
 import dev.rclient.mods.SolarMods;
 import dev.rclient.util.Theme;
 import net.minecraft.client.Minecraft;
@@ -206,6 +207,12 @@ public class HudEditorScreen extends Screen {
         int hy = height - 46;
         ctx.fill(width / 2 - font.width(hint) / 2 - 6, hy - 3, width / 2 + font.width(hint) / 2 + 6, hy + 11, 0xAA000000);
         ctx.drawString(font, hint, (width - font.width(hint)) / 2, hy, Theme.TEXT, false);
+        // which layout this is: each server can have its own
+        String layout = SolarMods.GLOBAL.hudPerServer.get()
+                ? (HudProfiles.DEFAULT.equals(SolarMods.layoutName()) ? "Layout: singleplayer & menus" : "Layout for " + SolarMods.layoutName())
+                : "One layout for every server";
+        ctx.fill(width / 2 - font.width(layout) / 2 - 6, 6, width / 2 + font.width(layout) / 2 + 6, 20, 0xAA000000);
+        ctx.drawString(font, layout, (width - font.width(layout)) / 2, 9, Theme.YELLOW, false);
     }
 
     private static void dashed(GuiGraphics ctx, int x, int y, int w, int h, int color) {
