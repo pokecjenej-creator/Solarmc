@@ -12,9 +12,10 @@ use oneclient_content::packages::{LinkedArtifactInfo, PackageStore};
 use uuid::Uuid;
 
 use oneclient_polyplus::{
-    BlockedPlayer, Friend, FriendRequest, GroupSummary, MAX_MESSAGE_LENGTH, MAX_PAGE_SIZE,
-    PlayerStatus, PlusClient, PlusError,
+    BlockedPlayer, Friend, FriendRequest, GroupSummary, MAX_PAGE_SIZE, PlayerStatus,
 };
+
+use crate::solar_social::{MAX_MESSAGE_LENGTH, SocialError as PlusError, SolarChatClient};
 
 use crate::chat::{ChatRoster, ChatToast, FriendRequestStatus, FriendRequests, InviteGame};
 use crate::components::IconType;
@@ -103,8 +104,9 @@ fn join_claimed(invite_id: i32) -> bool {
         .is_ok_and(|joining| joining.contains(&invite_id))
 }
 
-fn client() -> Option<std::sync::Arc<PlusClient>> {
-    oneclient_polyplus::client()
+/// Solar Chat (the `rclient` server); Poly+ chat is gone for good.
+fn client() -> Option<std::sync::Arc<SolarChatClient>> {
+    crate::solar_social::client()
 }
 
 fn owner_of(station: Station) -> Option<Uuid> {
@@ -242,9 +244,8 @@ pub async fn load_roster(station: Station) {
     }
 }
 
-fn watch_members(station: Station) {
-    oneclient_polyplus::watch_players(station.peek().chat.watched_players());
-}
+/// Presence comes from the Solar poll (friends_state), not a websocket watch list.
+fn watch_members(_station: Station) {}
 
 fn roster_is_fresh() -> bool {
     LAST_ROSTER
@@ -757,6 +758,38 @@ pub async fn load_messages(station: Station, group_id: i32) {
     }
 }
 
+/// The poll's quiet refresh of the open conversation: no loading state, and read when it's on screen.
+pub async fn refresh_conversation(station: Station, group_id: i32) {
+    let Some(client) = client() else { return };
+    let owner = owner_of(station);
+    let known = station.peek().chat.synced_to(group_id);
+    let page = client.messages(group_id, None, Some(PAGE_SIZE)).await;
+    if owner_of(station) != owner {
+        return;
+    }
+    match page {
+        Ok(page) => {
+            station
+                .clone()
+                .write_channel(AppChannel::Chat)
+                .chat
+                .set_messages(group_id, page, known);
+            let grew = station.peek().chat.newest_message(group_id) > known;
+            if (grew && thread_visible(station, group_id)) || unread_in_view(station, group_id) {
+                mark_read(station, group_id).await;
+            }
+        }
+        Err(err) if err.is_forbidden() => {
+            station
+                .clone()
+                .write_channel(AppChannel::Chat)
+                .chat
+                .forget_conversation(group_id);
+        }
+        Err(err) => tracing::debug!("could not refresh conversation {group_id}: {err:#}"),
+    }
+}
+
 pub async fn load_older_messages(station: Station, group_id: i32) {
     let Some(client) = client() else { return };
 
@@ -856,6 +889,16 @@ async fn resync_once(station: Station) {
     }
 }
 
+fn thread_visible(station: Station, group_id: i32) -> bool {
+    let state = station.peek();
+    crate::chat::thread_in_view(
+        crate::view::chat::chat_on_screen(state.social_open),
+        state.social_tab,
+        state.chat.active,
+        group_id,
+    )
+}
+
 fn unread_in_view(station: Station, group_id: i32) -> bool {
     let state = station.peek();
     crate::chat::thread_in_view(
@@ -928,11 +971,10 @@ async fn deliver(station: Station, group_id: i32, key: Uuid, content: String) {
         }
         Err(err) => {
             tracing::error!("could not send a chat message: {err:#}");
-            station
-                .clone()
-                .write_channel(AppChannel::Chat)
-                .chat
-                .fail_send(group_id, key);
+            let mut guard = station.clone().write_channel(AppChannel::Chat);
+            guard.chat.fail_send(group_id, key);
+            // the server's reason ("Slow down a little.") is shown on the Friends page
+            guard.chat.error = Some(err.to_string());
         }
     }
 }
@@ -1076,30 +1118,8 @@ impl ChatJob {
                     return;
                 };
 
-                let outcome = match client.lookup_username(&username).await {
-                    Ok(Some(player)) if station.peek().chat.is_friend(player) => {
-                        settle_friend_request(
-                            station,
-                            FriendRequestStatus::Failed(tf(
-                                "oneclient.chat.errors.already_friends",
-                                &[&username],
-                            )),
-                        );
-                        return;
-                    }
-                    Ok(Some(player)) => client.send_friend_request(player).await.map(drop),
-                    Ok(None) => {
-                        settle_friend_request(
-                            station,
-                            FriendRequestStatus::Failed(tf(
-                                "oneclient.chat.errors.no_player",
-                                &[&username],
-                            )),
-                        );
-                        return;
-                    }
-                    Err(err) => Err(err),
-                };
+                // friend_add looks the name up and says why it can't (unknown player, already friends…)
+                let outcome = client.add_friend(&username).await;
 
                 match outcome {
                     Ok(()) => {
@@ -1161,9 +1181,6 @@ impl ChatJob {
                 roster_change(station, client.unblock(player).await).await;
             }
             Self::SwitchOwner { signed_in } => {
-                oneclient_polyplus::watch_players(Vec::new());
-                oneclient_polyplus::restart_session().await;
-
                 if signed_in {
                     load_self_status(station).await;
                     load_roster(station).await;
@@ -1474,7 +1491,7 @@ impl Actions {
 
     pub fn send_chat_message(&self, group_id: i32, content: impl Into<String>) {
         let content = content.into().trim().to_string();
-        if content.is_empty() || content.len() > MAX_MESSAGE_LENGTH {
+        if content.is_empty() || content.chars().count() > MAX_MESSAGE_LENGTH {
             return;
         }
 
@@ -1519,7 +1536,7 @@ impl Actions {
 
     pub fn edit_chat_message(&self, group_id: i32, message_id: i64, content: impl Into<String>) {
         let content = content.into().trim().to_string();
-        if content.is_empty() || content.len() > MAX_MESSAGE_LENGTH {
+        if content.is_empty() || content.chars().count() > MAX_MESSAGE_LENGTH {
             return;
         }
 
@@ -1650,6 +1667,8 @@ impl Actions {
     }
 
     pub fn show_chat(&self, group_id: Option<i32>) {
+        // Solar: chat lives on the Friends page
+        let _ = freya::router::RouterContext::get().push(crate::Route::FriendsPage {});
         if let Some(group_id) = group_id {
             self.open_conversation(group_id);
             let mut guard = self.station().clone().write_channel(AppChannel::Chat);
@@ -1683,6 +1702,7 @@ impl Actions {
     }
 
     pub fn show_party(&self) {
+        let _ = freya::router::RouterContext::get().push(crate::Route::FriendsPage {});
         let popped = crate::view::chat::is_chat_window_open();
         {
             let mut guard = self.station().clone().write_channel(AppChannel::Social);
@@ -1741,6 +1761,7 @@ impl Actions {
         let owner = account
             .filter(|account| account.is_microsoft())
             .map(|account| account.id);
+        crate::solar_social::set_owner(owner);
         let station = self.station();
         if station.peek().chat.owner == owner {
             return;

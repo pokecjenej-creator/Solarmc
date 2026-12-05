@@ -319,13 +319,9 @@ impl Component for NavbarRight {
             .map(|account| account.id.to_string())
             .unwrap_or_else(|| uuid::Uuid::nil().to_string());
 
-        let social_dispatch = dispatch.clone();
+        // Solar: friends and chat are a page now
         let toggle_social = move |_| {
-            if crate::view::chat::is_chat_window_open() {
-                crate::view::chat::open_chat_window();
-            } else {
-                social_dispatch.toggle_social();
-            }
+            let _ = RouterContext::get().push(Route::FriendsPage {});
         };
 
         let notif_dispatch = dispatch.clone();
