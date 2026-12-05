@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The built-in Solar mods: the list shown in the Solar Mods menu, their saved state (config/solar-mods.json) and the
+ * The built-in Solar mods: their cards in SolarConfig (see {@code SolarConfigCards}), their saved state (config/solar-mods.json) and the
  * HUD hook that draws the enabled widgets.
  */
 public final class SolarMods {
@@ -62,11 +62,13 @@ public final class SolarMods {
 
     public static void init() {
         load();
+        dev.rclient.oneconfig.SolarConfigCards.register(saved()); // every mod as a card in SolarConfig (Right Shift)
         registerHud();
         ZOOM.registerKey(); // C (unbound when another zoom mod is installed)
         WAYPOINTS.registerKeys(); // N: add a waypoint, M: waypoint list
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             TOGGLE_SPRINT.tick(mc);
+            dev.rclient.oneconfig.SolarConfigCards.tick(mc.screen);
             WAYPOINTS.tick(mc);
         });
     }
@@ -92,6 +94,7 @@ public final class SolarMods {
         } catch (Exception e) {
             RClient.LOG.warn("Couldn't save {}: {}", f, e.toString());
         }
+        dev.rclient.oneconfig.SolarConfigCards.refresh(); // the SolarConfig cards show what was saved
     }
 
     private static void registerHud() {

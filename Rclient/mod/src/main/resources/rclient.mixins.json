@@ -23,8 +23,6 @@
     "JoinMultiplayerScreenMixin",
     "CrosshairMixin",
     "MouseClickMixin",
-    "ScreenSwapMixin",
-    "KeyPressMixin",
     "ZoomFovMixin",
     "ZoomMouseMixin",
     "ToggleKeyMappingMixin",

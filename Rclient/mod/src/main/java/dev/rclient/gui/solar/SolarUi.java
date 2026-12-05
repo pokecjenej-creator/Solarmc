@@ -41,6 +41,14 @@ public final class SolarUi {
         ctx.fill(x, y + h - 1, x + w, y + h, 0x22FFFFFF);
     }
 
+    /** {@code s} cut to {@code max} pixels with an ellipsis. */
+    public static String fit(Font font, String s, int max) {
+        if (font.width(s) <= max) return s;
+        int end = s.length();
+        while (end > 0 && font.width(s.substring(0, end)) + font.width("…") > max) end--;
+        return s.substring(0, end) + "…";
+    }
+
     public static void openLink(Screen from, String url) {
         ConfirmLinkScreen.confirmLinkNow(from, URI.create(url));
     }
