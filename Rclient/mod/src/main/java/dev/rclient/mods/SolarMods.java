@@ -163,6 +163,8 @@ public final class SolarMods {
         public final Setting.Float hudScale = add(new Setting.Float("hudScale", "HUD scale", 1f, 0.5f, 2f));
         /** Solar Chat: toast new direct messages while the chat is closed (switch in the Chat screen). */
         public final Setting.Bool chatToasts = add(new Setting.Bool("chatToasts", "Message pop-ups", true));
+        /** Solar look for the connecting, world loading and disconnected screens. */
+        public final Setting.Bool connectionScreens = add(new Setting.Bool("connectionScreens", "Solar loading screens", true));
 
         GlobalSettings() { super("_global", "Solar HUD", Category.HUD, false, true); }
     }
