@@ -971,11 +971,10 @@ async fn deliver(station: Station, group_id: i32, key: Uuid, content: String) {
         }
         Err(err) => {
             tracing::error!("could not send a chat message: {err:#}");
-            station
-                .clone()
-                .write_channel(AppChannel::Chat)
-                .chat
-                .fail_send(group_id, key);
+            let mut guard = station.clone().write_channel(AppChannel::Chat);
+            guard.chat.fail_send(group_id, key);
+            // the server's reason ("Slow down a little.") is shown on the Friends page
+            guard.chat.error = Some(err.to_string());
         }
     }
 }
@@ -1492,7 +1491,7 @@ impl Actions {
 
     pub fn send_chat_message(&self, group_id: i32, content: impl Into<String>) {
         let content = content.into().trim().to_string();
-        if content.is_empty() || content.len() > MAX_MESSAGE_LENGTH {
+        if content.is_empty() || content.chars().count() > MAX_MESSAGE_LENGTH {
             return;
         }
 
@@ -1537,7 +1536,7 @@ impl Actions {
 
     pub fn edit_chat_message(&self, group_id: i32, message_id: i64, content: impl Into<String>) {
         let content = content.into().trim().to_string();
-        if content.is_empty() || content.len() > MAX_MESSAGE_LENGTH {
+        if content.is_empty() || content.chars().count() > MAX_MESSAGE_LENGTH {
             return;
         }
 
@@ -1668,6 +1667,8 @@ impl Actions {
     }
 
     pub fn show_chat(&self, group_id: Option<i32>) {
+        // Solar: chat lives on the Friends page
+        let _ = freya::router::RouterContext::get().push(crate::Route::FriendsPage {});
         if let Some(group_id) = group_id {
             self.open_conversation(group_id);
             let mut guard = self.station().clone().write_channel(AppChannel::Chat);
@@ -1701,6 +1702,7 @@ impl Actions {
     }
 
     pub fn show_party(&self) {
+        let _ = freya::router::RouterContext::get().push(crate::Route::FriendsPage {});
         let popped = crate::view::chat::is_chat_window_open();
         {
             let mut guard = self.station().clone().write_channel(AppChannel::Social);

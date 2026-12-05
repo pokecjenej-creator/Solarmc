@@ -360,9 +360,31 @@ impl SolarChatClient {
     /// empty DMs out); a local DM drops out of that list once the server lists it.
     pub fn page_from_channels(&self, channels: &[Channel]) -> Vec<GroupSummary> {
         let me = self.me;
+        let club_members: Vec<Uuid> = super::CLUB
+            .read()
+            .ok()
+            .and_then(|c| c.as_ref().and_then(|s| s.club.as_ref()).map(|club| club.members.iter().filter_map(|m| parse_uuid(&m.uuid)).collect()))
+            .unwrap_or_default();
         self.with(|c| {
+            let party_members: Vec<Uuid> = c
+                .friends
+                .as_ref()
+                .and_then(|(_, s)| s.party.as_ref())
+                .map(|p| p.members.iter().filter_map(|m| parse_uuid(&m.uuid)).collect())
+                .unwrap_or_default();
             let mut items: Vec<GroupSummary> =
                 channels.iter().map(|ch| channel_to_group(ch, me, &mut c.channels)).collect();
+            // party / club heads and "n online" in the thread header
+            for g in &mut items {
+                let members = match g.kind {
+                    GroupKind::Party => &party_members,
+                    GroupKind::Group => &club_members,
+                    _ => continue,
+                };
+                if !members.is_empty() {
+                    g.members = members.clone();
+                }
+            }
             for (ch, g) in channels.iter().zip(&items) {
                 c.unread.insert(g.id, ch.unread);
                 if let Some(l) = &ch.last {
