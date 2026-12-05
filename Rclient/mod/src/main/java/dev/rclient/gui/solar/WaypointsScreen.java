@@ -28,7 +28,7 @@ public class WaypointsScreen extends Screen {
     private Waypoint confirmDelete;
     private final List<Object[]> infos = new ArrayList<>(); // {text, x, y}
 
-    /** Factory for the title screen / pause menu / Solar Mods menu. */
+    /** Factory for the title screen / pause menu. */
     public static Screen waypoints(Screen parent) {
         return new WaypointsScreen(parent);
     }
@@ -153,7 +153,7 @@ public class WaypointsScreen extends Screen {
         int maxInfo = w - 10 - 100 - 6;
         for (Object[] l : infos) {
             int ix = (int) l[1];
-            ctx.drawString(font, SolarModsScreen.fit(font, (String) l[0], x + maxInfo - ix), ix, (int) l[2], Theme.TEXT_DIM, false);
+            ctx.drawString(font, SolarUi.fit(font, (String) l[0], x + maxInfo - ix), ix, (int) l[2], Theme.TEXT_DIM, false);
         }
         if (!Waypoints.ready()) {
             ctx.drawString(font, "Join a world to use waypoints.", x + 12, y + TOP + 12, Theme.TEXT_DIM, false);

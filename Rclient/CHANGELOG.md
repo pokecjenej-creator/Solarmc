@@ -1,5 +1,41 @@
 # Solar Client changelog
 
+## 1.0.33 (2026-12-05)
+
+### New
+- A new emote wheel: a smooth ring with a gold slice for the emote you point at, and your own character doing that emote in the middle. Press 1-8 to play one straight away, scroll for more pages.
+- Star your favourite emotes with F or the middle mouse button. Favourites come first on the wheel, then the ones you played last.
+- Solar screens while joining, loading and leaving a server: an animated star background, the Solar logo and the server's name, and the reason when you get disconnected. Turn them off with "Solar loading screens".
+- Every server can have its own HUD layout: move your widgets on Hypixel and your PvP server keeps its own. Servers are grouped by domain, and the HUD editor shows which layout you are changing. Turn it off with "HUD layout per server".
+- Plain menu buttons (Done, Cancel, Back...) are drawn in the Solar style, with a gold edge when you point at them. Turn them off with "Solar buttons".
+
+## 1.0.32 (2026-12-05)
+
+### New
+- All Solar mods are now in SolarConfig (Right Shift): Coordinates, Crosshair, FPS, CPS, Ping, Clock, Direction, Memory, Keystrokes, Armor Status, Potion Effects, Zoom, Toggle Sprint and Waypoints are cards next to your other mods, with their switch and options. "HUD layout" on the cards moves and resizes the Solar HUD.
+- With EvergreenHUD installed, the Solar HUD widgets it also has start turned off, so you don't see them twice.
+
+### Changed
+- The separate Solar Mods menu is gone: Right Shift always opens SolarConfig.
+
+## 1.0.31 (2026-12-04)
+
+### New
+- The Owner cape is now animated: a mini player with the owner's skin climbs a big gold S and waves at the top.
+- Everything from 1.0.30 below, which was not released on its own.
+
+## 1.0.30 (2026-12-04)
+
+### New
+- Special animated capes you can't buy: Beta Tester, Admin and Owner capes for players with that tag, and a Raccoon cape for myval_peta.
+- A new version picker on Home: every version as a card, grouped into Solar Client, Classic PvP, Solar Lite and your own instances.
+
+### Fixed
+- Solar Chat, Clubs, outfits, gifts, the leaderboard and screenshot sharing now work on the server.
+- Share links (rclient://share/...) open the shared instance again.
+- SolarConfig shows the Solar Client icon in the Mods list.
+- The wardrobe scrolls properly, and the old Poly+ store tabs are gone.
+
 ## 1.0.29 (2026-12-01)
 
 ### New

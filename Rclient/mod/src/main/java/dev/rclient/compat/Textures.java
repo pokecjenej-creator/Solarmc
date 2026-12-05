@@ -45,11 +45,22 @@ public final class Textures {
 
     /** Uploads the image as a new texture. Client thread only. */
     public static ResourceLocation register(Scaled img) throws IOException {
-        NativeImage ni = NativeImage.read(img.png());
+        return upload(img.png(), "shot");
+    }
+
+    /** Uploads an image drawn in code (e.g. the emote wheel) as a new texture. Client thread only. */
+    public static ResourceLocation register(BufferedImage img, String name) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", bytes);
+        return upload(bytes.toByteArray(), name);
+    }
+
+    private static ResourceLocation upload(byte[] png, String name) throws IOException {
+        NativeImage ni = NativeImage.read(png);
         int n = NEXT.incrementAndGet();
-        ResourceLocation id = Gfx.id("rclient", "dynamic/shot_" + n);
+        ResourceLocation id = Gfx.id("rclient", "dynamic/" + name + "_" + n);
         //? if >=1.21.5 {
-        /*DynamicTexture tex = new DynamicTexture(() -> "Solar screenshot " + n, ni);
+        /*DynamicTexture tex = new DynamicTexture(() -> "Solar " + name + " " + n, ni);
         *///?} else {
         DynamicTexture tex = new DynamicTexture(ni);
         //?}

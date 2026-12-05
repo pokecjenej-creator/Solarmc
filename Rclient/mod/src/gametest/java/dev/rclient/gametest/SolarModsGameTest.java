@@ -1,25 +1,23 @@
 package dev.rclient.gametest;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import dev.rclient.RClient;
 import dev.rclient.gui.solar.HudEditorScreen;
-import dev.rclient.gui.solar.ModOptionsScreen;
-import dev.rclient.gui.solar.SolarModsScreen;
 import dev.rclient.mods.CrosshairShape;
 import dev.rclient.mods.HudMod;
 import dev.rclient.mods.HudPosition;
 import dev.rclient.mods.SolarMod;
 import dev.rclient.mods.SolarMods;
 import dev.rclient.mods.impl.Coordinates;
+import dev.rclient.oneconfig.SolarConfigCards;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
-import net.minecraft.client.Minecraft;
 
 /**
- * Dev-only (not shipped): the Solar Mods menu end to end. In a world: Coordinates and the Solar crosshair on the HUD,
- * Right Shift opening (and closing) the menu instead of OneConfig, search with no results, the options of Crosshair
- * and Coordinates, a circle crosshair, and the HUD editor with a widget dragged to the bottom right corner.
+ * Dev-only (not shipped): the built-in Solar mods end to end. In a world: Coordinates and the Solar crosshair on the HUD,
+ * Right Shift opening SolarConfig, a card for every Solar mod whose switch, slider and dropdown change the mod, the
+ * Crosshair, Coordinates and Solar HUD card pages, a circle crosshair, and the HUD editor with a widget dragged to the
+ * bottom right corner. Needs OneConfig in devmods/<version>/flat.
  * Run alone with -Prclient.gametestOnly=mods.
  */
 public class SolarModsGameTest implements FabricClientGameTest {
@@ -63,41 +61,51 @@ public class SolarModsGameTest implements FabricClientGameTest {
             ctx.waitTicks(10);
             ctx.takeScreenshot("mods-hud-coords-crosshair");
 
-            // Right Shift opens the Solar Mods menu (OneConfig's own Right Shift screen is swapped for it)
-            ctx.getInput().pressKey(InputConstants.KEY_RSHIFT);
-            for (int i = 0; i < 6; i++) {
-                ctx.waitTicks(5);
-                String s = ctx.computeOnClient(mc -> mc.screen == null ? "none" : mc.screen.getClass().getName());
-                RClient.LOG.info("[gametest] after Right Shift +{} ticks: {}", (i + 1) * 5, s);
-            }
-            ctx.waitForScreen(SolarModsScreen.class);
-            ctx.waitTicks(20);
-            ctx.takeScreenshot("mods-menu");
-
-            // search with no matches
-            double[] box = ctx.computeOnClient(SolarModsGameTest::searchBox);
-            ctx.getInput().setCursorPos(box[0], box[1]);
-            ctx.waitTicks(2);
-            ctx.getInput().pressMouse(0);
-            ctx.waitTicks(2);
-            ctx.getInput().typeChars("zzz");
-            ctx.waitTicks(10);
-            ctx.takeScreenshot("mods-menu-empty");
-            for (int i = 0; i < 3; i++) ctx.getInput().pressKey(InputConstants.KEY_BACKSPACE);
+            // Right Shift is OneConfig's own key now (no Solar key or screen swap). OneConfig reads the key state from
+            // GLFW, which the test input doesn't change, so open SolarConfig the way that key does.
+            ctx.runOnClient(mc -> openCard(null));
+            ctx.waitTicks(40);
+            String opened = ctx.computeOnClient(mc -> mc.screen == null ? "none" : mc.screen.getClass().getName());
+            if (!ctx.computeOnClient(mc -> isOneConfigScreen(mc.screen))) throw new AssertionError("SolarConfig did not open: " + opened);
+            boolean oldKey = ctx.computeOnClient(mc -> {
+                for (net.minecraft.client.KeyMapping k : mc.options.keyMappings) if (k.getName().equals("key.rclient.menu")) return true;
+                return false;
+            });
+            if (oldKey) throw new AssertionError("the old Solar Mods menu key is still registered");
+            ctx.takeScreenshot("solarconfig-rshift");
+            ctx.setScreen(() -> null);
             ctx.waitTicks(5);
-            // click outside the search box, then Right Shift closes the menu
-            ctx.runOnClient(mc -> mc.screen.setFocused(null));
-            ctx.getInput().pressKey(InputConstants.KEY_RSHIFT);
-            ctx.waitTicks(10);
-            String after = ctx.computeOnClient(mc -> mc.screen == null ? "none" : mc.screen.getClass().getSimpleName());
-            if (!after.equals("none")) throw new AssertionError("Right Shift did not close the Solar Mods menu: " + after);
 
-            ctx.setScreen(() -> new ModOptionsScreen(new SolarModsScreen(null), SolarMods.CROSSHAIR));
-            ctx.waitTicks(10);
-            ctx.takeScreenshot("mods-options-crosshair");
-            ctx.setScreen(() -> new ModOptionsScreen(new SolarModsScreen(null), mod("coordinates")));
-            ctx.waitTicks(10);
-            ctx.takeScreenshot("mods-options-coordinates");
+            // every Solar mod has a card, and the card's switch and options change the mod
+            ctx.runOnClient(mc -> {
+                for (SolarMod m : SolarMods.all()) card(SolarConfigCards.configId(m.id));
+                card(SolarConfigCards.configId("_global"));
+                Object cross = card("solar_crosshair");
+                setProp(cross, "enabled", false);
+                if (SolarMods.CROSSHAIR.enabled()) throw new AssertionError("the Crosshair card switch did not turn Crosshair off");
+                setProp(cross, "enabled", true);
+                setProp(cross, "size", 9f);
+                if (SolarMods.CROSSHAIR.size.get() != 9) throw new AssertionError("the Crosshair size slider did not change the size: " + SolarMods.CROSSHAIR.size.get());
+                setProp(cross, "style", CrosshairShape.Style.CROSS);
+                if (SolarMods.CROSSHAIR.style.get() != CrosshairShape.Style.CROSS) throw new AssertionError("the Crosshair style dropdown did not change the style");
+                RClient.LOG.info("[gametest] SolarConfig cards: {} mods + Solar HUD", SolarMods.all().size());
+            });
+            ctx.waitTicks(5);
+            ctx.takeScreenshot("solarconfig-crosshair-cross");
+            // open a card's page by clicking its picture, as a player does (positions in the 854x480 test window)
+            int[][] cardsAt = {{575, 228}, {425, 315}}; // Solar Crosshair, Solar HUD
+            String[] names = {"crosshair", "hud"};
+            for (int i = 0; i < names.length; i++) {
+                ctx.runOnClient(mc -> openCard(null));
+                ctx.waitTicks(40);
+                ctx.getInput().setCursorPos(cardsAt[i][0], cardsAt[i][1]);
+                ctx.waitTicks(5);
+                ctx.getInput().pressMouse(0);
+                ctx.waitTicks(40);
+                ctx.takeScreenshot("solarconfig-card-" + names[i]);
+                ctx.setScreen(() -> null);
+                ctx.waitTicks(5);
+            }
 
             ctx.runOnClient(mc -> {
                 SolarMods.CROSSHAIR.style.set(CrosshairShape.Style.CIRCLE);
@@ -143,6 +151,49 @@ public class SolarModsGameTest implements FabricClientGameTest {
             ctx.waitTicks(10);
             ctx.takeScreenshot("mods-hud-moved");
 
+            // HUD layout per server: Hypixel gets its own layout, leaving it brings the old one back
+            ctx.runOnClient(mc -> {
+                SolarMods.useLayout("mc.hypixel.net");
+                if (!"hypixel.net".equals(SolarMods.layoutName())) throw new AssertionError("no Hypixel layout: " + SolarMods.layoutName());
+                if (coords.position().anchor != HudPosition.Anchor.BOTTOM_RIGHT) throw new AssertionError("a new server layout did not start as a copy");
+                SolarMods.setPosition(coords, new HudPosition(HudPosition.Anchor.TOP, 0, 30, 1f));
+                SolarMods.useLayout(null);
+                if (coords.position().anchor != HudPosition.Anchor.BOTTOM_RIGHT) throw new AssertionError("leaving Hypixel did not restore the layout");
+                SolarMods.useLayout("hypixel.net:25565");
+                if (coords.position().anchor != HudPosition.Anchor.TOP) throw new AssertionError("the Hypixel layout was not kept");
+            });
+            ctx.setScreen(() -> new HudEditorScreen(null));
+            ctx.waitTicks(10);
+            ctx.takeScreenshot("mods-hud-editor-hypixel");
+            ctx.setScreen(() -> null);
+            ctx.runOnClient(mc -> SolarMods.useLayout(null));
+            ctx.waitTicks(5);
+
+            // emote wheel: your character in the middle doing the emote you point at; F stars it
+            java.util.List<dev.rclient.solar.Json.StoreItem> wheel = new java.util.ArrayList<>();
+            for (String[] e : new String[][] {{"emote_wave", "Wave"}, {"emote_disco", "Disco"}, {"emote_robot", "Robot"},
+                    {"emote_clap", "Clap"}, {"emote_bow", "Bow"}, {"emote_spin", "Spin"}}) {
+                wheel.add(new dev.rclient.solar.Json.StoreItem(e[0], "emote", e[1], 0, "", true));
+            }
+            ctx.setScreen(() -> new dev.rclient.emote.EmoteWheelScreen(wheel));
+            ctx.waitTicks(10);
+            ctx.getInput().setCursorPos(854 / 2 + 140, 480 / 2 - 50);
+            ctx.waitTicks(25);
+            boolean wasFav = ctx.computeOnClient(mc -> dev.rclient.emote.Emotes.prefs().favorite("emote_robot")
+                    || dev.rclient.emote.Emotes.prefs().favorite("emote_disco"));
+            ctx.getInput().pressKey(org.lwjgl.glfw.GLFW.GLFW_KEY_F);
+            ctx.waitTicks(10);
+            ctx.takeScreenshot("emote-wheel-preview");
+            String previewing = ctx.computeOnClient(mc -> dev.rclient.emote.Emotes.PREVIEW.current(mc.player.getUUID(), System.currentTimeMillis()));
+            if (previewing == null) throw new AssertionError("the emote wheel shows no preview of the emote you point at");
+            if (!ctx.computeOnClient(mc -> dev.rclient.emote.Emotes.prefs().favorite(previewing)) && !wasFav)
+                throw new AssertionError("F did not star " + previewing);
+            ctx.runOnClient(mc -> { if (dev.rclient.emote.Emotes.prefs().favorite(previewing)) dev.rclient.emote.Emotes.prefs().toggleFavorite(previewing); });
+            ctx.setScreen(() -> null);
+            ctx.waitTicks(3);
+            if (ctx.computeOnClient(mc -> dev.rclient.emote.Emotes.PREVIEW.current(mc.player.getUUID(), System.currentTimeMillis())) != null)
+                throw new AssertionError("the emote preview kept playing after the wheel closed");
+
             ctx.runOnClient(mc -> {
                 for (SolarMod m : SolarMods.all()) {
                     m.setEnabled(m.defaultEnabled());
@@ -154,12 +205,44 @@ public class SolarModsGameTest implements FabricClientGameTest {
         }
     }
 
-    /** Window position of the menu's search box (same geometry as SolarModsScreen). */
-    private static double[] searchBox(Minecraft mc) {
-        int w = mc.screen.width, h = mc.screen.height;
-        int pw = Math.min(w - 16, 480), ph = Math.min(h - 16, 300);
-        int x = (w - pw) / 2 + 20, y = (h - ph) / 2 + 24 + 6 + 8;
-        double s = mc.getWindow().getGuiScale();
-        return new double[] {x * s, y * s};
+    private static boolean isOneConfigScreen(Object screen) {
+        try {
+            return (boolean) Class.forName("org.polyfrost.oneconfig.api.ui.v1.OneConfigUI").getMethod("isOneConfigScreen", Object.class).invoke(null, screen);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("OneConfig is not in the dev runtime (devmods/<version>/flat)", e);
+        }
+    }
+
+    /** The SolarConfig card's settings tree (OneConfig ConfigManager.active().get(id)). */
+    private static Object card(String id) {
+        try {
+            Class<?> cm = Class.forName("org.polyfrost.oneconfig.api.config.v1.ConfigManager");
+            Object tree = cm.getMethod("get", String.class).invoke(cm.getMethod("active").invoke(null), id);
+            if (tree == null) throw new AssertionError("no SolarConfig card " + id);
+            return tree;
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("couldn't read SolarConfig card " + id, e);
+        }
+    }
+
+    /** Sets a card option the way SolarConfig's UI does (Property.set, which runs the callbacks). */
+    private static void setProp(Object tree, String prop, Object value) {
+        try {
+            Object p = tree.getClass().getMethod("getProp", String[].class).invoke(tree, (Object) new String[] {prop});
+            if (p == null) throw new AssertionError("no option " + prop);
+            p.getClass().getMethod("setAs", Object.class).invoke(p, value);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("couldn't set " + prop, e);
+        }
+    }
+
+    private static void openCard(String id) {
+        try {
+            Class<?> ui = Class.forName("org.polyfrost.oneconfig.api.ui.v1.OneConfigUI");
+            if (id == null) ui.getMethod("open").invoke(null);
+            else ui.getMethod("open", String.class).invoke(null, id);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("couldn't open SolarConfig card " + id, e);
+        }
     }
 }

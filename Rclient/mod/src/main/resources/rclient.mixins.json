@@ -23,12 +23,17 @@
     "JoinMultiplayerScreenMixin",
     "CrosshairMixin",
     "MouseClickMixin",
-    "ScreenSwapMixin",
-    "KeyPressMixin",
     "ZoomFovMixin",
     "ZoomMouseMixin",
     "ToggleKeyMappingMixin",
-    "oneconfig.ModMenuIconMixin"
+    "oneconfig.ModMenuIconMixin",
+    "ConnectionScreenMixin",
+    "ConnectionScreenRenderMixin",
+    "ConnectScreenAccessor",
+    "ConnectScreenServerMixin",
+    "ProgressScreenAccessor",
+    "DisconnectedScreenAccessor",
+    "VanillaButtonMixin"
   ],
   "injectors": {
     "defaultRequire": 1

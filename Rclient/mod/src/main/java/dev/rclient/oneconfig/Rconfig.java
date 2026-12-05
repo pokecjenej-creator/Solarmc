@@ -41,6 +41,8 @@ public final class Rconfig {
 
     /** Solar Client's icon (in the rclient jar), shown for SolarConfig in Mod Menu instead of OneConfig's. */
     public static final String MOD_ICON = "assets/rclient/icon.png";
+    /** Icon of the Solar mods' cards in SolarConfig (OneConfig loads it from the classpath). */
+    public static final String CARD_ICON = "/" + MOD_ICON;
 
     /** Mods whose Mod Menu icon is replaced with Solar Client's: OneConfig, which players see as SolarConfig. */
     public static boolean usesSolarIcon(String modId) {

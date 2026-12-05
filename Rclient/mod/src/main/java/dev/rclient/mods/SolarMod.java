@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** A built-in Solar Client mod: a card in the Solar Mods menu with an on/off toggle and options. */
+/** A built-in Solar Client mod: a card in SolarConfig with an on/off switch and options. */
 public abstract class SolarMod {
     public final String id, name;
     public final Category category;

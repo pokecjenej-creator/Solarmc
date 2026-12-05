@@ -3,6 +3,7 @@ package dev.rclient.gui.solar;
 import dev.rclient.compat.Gfx;
 import dev.rclient.mods.HudMod;
 import dev.rclient.mods.HudPosition;
+import dev.rclient.mods.HudProfiles;
 import dev.rclient.mods.SolarMods;
 import dev.rclient.util.Theme;
 import net.minecraft.client.Minecraft;
@@ -14,7 +15,8 @@ import java.util.List;
 
 /**
  * Edit HUD Layout: every enabled Solar HUD widget with sample values. Drag to move (snaps to a 4px grid, the screen
- * edges and the centre lines), drag the corner handle or scroll to resize, right-click for the widget's options.
+ * edges and the centre lines), drag the corner handle or scroll to resize.
+ * The widgets' options are on their cards in SolarConfig.
  */
 public class HudEditorScreen extends Screen {
     private static final int HANDLE = 6, SNAP = 4;
@@ -103,11 +105,6 @@ public class HudEditorScreen extends Screen {
     private boolean press(double mx, double my, int button) {
         HudMod m = at(mx, my);
         if (m == null) return false;
-        if (button == 1) {
-            Minecraft mc = Minecraft.getInstance();
-            mc.setScreen(new ModOptionsScreen(this, m));
-            return true;
-        }
         if (button != 0) return false;
         int[] b = SolarMods.box(m, width, height, true);
         dragging = m;
@@ -205,11 +202,17 @@ public class HudEditorScreen extends Screen {
                 ctx.drawString(font, label, b[0], ly, Theme.YELLOW, true);
             }
         }
-        String hint = shown().isEmpty() ? "Turn on a HUD mod in the Mods tab to place it here."
-                : "Drag to move  •  drag the corner or scroll to resize  •  right-click for options";
+        String hint = shown().isEmpty() ? "Turn on a Solar HUD mod in SolarConfig to place it here."
+                : "Drag to move  •  drag the corner or scroll to resize";
         int hy = height - 46;
         ctx.fill(width / 2 - font.width(hint) / 2 - 6, hy - 3, width / 2 + font.width(hint) / 2 + 6, hy + 11, 0xAA000000);
         ctx.drawString(font, hint, (width - font.width(hint)) / 2, hy, Theme.TEXT, false);
+        // which layout this is: each server can have its own
+        String layout = SolarMods.GLOBAL.hudPerServer.get()
+                ? (HudProfiles.DEFAULT.equals(SolarMods.layoutName()) ? "Layout: singleplayer & menus" : "Layout for " + SolarMods.layoutName())
+                : "One layout for every server";
+        ctx.fill(width / 2 - font.width(layout) / 2 - 6, 6, width / 2 + font.width(layout) / 2 + 6, 20, 0xAA000000);
+        ctx.drawString(font, layout, (width - font.width(layout)) / 2, 9, Theme.YELLOW, false);
     }
 
     private static void dashed(GuiGraphics ctx, int x, int y, int w, int h, int color) {

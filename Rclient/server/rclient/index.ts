@@ -24,6 +24,7 @@ import { type OutfitSlot, outfitsAction, PlayerError } from "./outfits.ts";
 import { screenshotDelete, ScreenshotError, screenshotUpload } from "./screenshots.ts";
 import { adminCrash, adminCrashes, clientIp, CrashError, crashReport } from "./crashes.ts";
 import { ChatError, chatAction, chatSummary } from "./chat.ts";
+import { isSpecialCape, mayWear, SPECIAL_CAPES } from "./special-capes.ts";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
 const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
@@ -519,13 +520,15 @@ async function partnerHosts(): Promise<string[]> {
 }
 
 async function progress(uuid: string) {
-  const [p] = await sql`select total_seconds, equipped_cape, granted_capes from rclient.players where uuid = ${uuid}`;
+  const [p] = await sql`select total_seconds, equipped_cape, granted_capes, tags from rclient.players where uuid = ${uuid}`;
   const [t] = await sql`select invites from rclient.team_stats where uuid = ${uuid}`;
   return {
     hours: Number(p.total_seconds) / 3600,
     invites: Number(t.invites),
     equipped: p.equipped_cape as string,
     granted: (p.granted_capes ?? []) as string[],
+    // for the special capes (special-capes.ts): a tag or the player's own uuid unlocks them
+    who: { uuid, tags: (p.tags ?? []) as string[] },
   };
 }
 
@@ -546,15 +549,20 @@ async function cosmetics(uuid: string) {
         ? "Gift"
         : c.invites > 0 ? `${c.invites} invites` : c.hours > 0 ? `${c.hours} h played` : "Everyone",
       unlocked: unlocked(c, p),
-    })),
+    })).concat(
+      // special capes are listed only for the players who may wear them (nobody else sees they exist)
+      SPECIAL_CAPES.filter((c) => mayWear(c.id, p.who)).map((c) => ({ id: c.id, name: c.name, requirement: c.requirement, unlocked: true })),
+    ),
   };
 }
 
 async function equip(uuid: string, id: string) {
   const cape = CAPES.find((c) => c.id === id);
   const storeCape = ALL_ITEMS.find((i) => i.id === id && i.slot === "cape");
-  if (id !== "none" && !cape && !storeCape) return { error: "Unknown cape." };
+  const special = isSpecialCape(id);
+  if (id !== "none" && !cape && !storeCape && !special) return { error: "Unknown cape." };
   const p = await progress(uuid);
+  if (special && !mayWear(id, p.who)) return { error: "Unknown cape." };
   if (cape && !unlocked(cape, p)) return { error: "You haven't unlocked that cape yet." };
   if (storeCape && !(await owns(uuid, id))) return { error: "Buy that cape in the Cosmetics Store first." };
   await sql`update rclient.players set equipped_cape = ${id} where uuid = ${uuid}`;
@@ -573,7 +581,9 @@ async function lookup(raw: unknown) {
   const pick = (col: string) =>
     Object.fromEntries(rows.filter((r) => r[col] && r[col] !== "none").map((r) => [r.uuid, r[col]]));
   return {
-    capes: pick("equipped_cape"),
+    // a special cape shows only while its wearer still has the tag (or is its one player)
+    capes: Object.fromEntries(Object.entries(pick("equipped_cape") as Record<string, string>).filter(([u, cape]) =>
+      !isSpecialCape(cape) || mayWear(cape, { uuid: u, tags: (rows.find((r) => r.uuid === u)?.tags ?? []) as string[] }))),
     tags: Object.fromEntries(rows.filter((r) => (r.tags ?? []).length > 0).map((r) => [r.uuid, r.tags])),
     // lower-case tag -> "#RRGGBB" (mods from 1.0.20 show tags in this colour after the name in the tab list)
     tagColors: await tagColors(rows.flatMap((r) => (r.tags ?? []) as string[])),
@@ -681,9 +691,11 @@ const WARDROBE = {
     if (id === "none") return true;
     const cape = slot === "cape" ? CAPES.find((c) => c.id === id) : undefined;
     if (cape) return unlocked(cape, await progress(uuid));
+    if (slot === "cape" && isSpecialCape(id)) return mayWear(id, (await progress(uuid)).who);
     return ALL_ITEMS.some((i) => i.id === id && i.slot === slot) && await owns(uuid, id);
   },
-  nameOf: (id: string) => ALL_ITEMS.find((i) => i.id === id)?.name ?? CAPES.find((c) => c.id === id)?.name ?? id,
+  nameOf: (id: string) =>
+    ALL_ITEMS.find((i) => i.id === id)?.name ?? CAPES.find((c) => c.id === id)?.name ?? SPECIAL_CAPES.find((c) => c.id === id)?.name ?? id,
 };
 const GIFT_SHOP = {
   item: (id: string) => STORE.find((i) => i.id === id),

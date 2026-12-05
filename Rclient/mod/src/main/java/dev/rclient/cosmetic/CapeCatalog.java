@@ -26,13 +26,18 @@ public final class CapeCatalog {
             "cape_sunrise", "cape_desert", "cape_circuit", "cape_mountain", "cape_coral", "cape_camo", "cape_stripes",
             "cape_paw", "cape_moon", "cape_blue_fire", "cape_maple", "cape_pixel", "cape_marble", "cape_glacier",
             "cape_dragon_scale", "cape_mushroom", "cape_hearts", "anim_fireworks", "anim_lava_lamp", "anim_storm",
-            "anim_warp", "anim_rainbow", "anim_winter", "anim_heartbeat", "anim_swirl");
+            "anim_warp", "anim_rainbow", "anim_winter", "anim_heartbeat", "anim_swirl",
+            // special capes, never sold: unlocked by a player tag or for one player (cosmetics/make-special-capes.py)
+            "cape_beta", "cape_admin", "cape_owner", "cape_myval");
 
     /** Animated capes: id -> frame count (textures capes/&lt;id&gt;_&lt;n&gt;.png, made by cosmetics/make-anim-capes.py). */
-    public static final Map<String, Integer> ANIMATED = Stream.of(
-            "anim_plasma", "anim_pulse", "anim_rain", "anim_inferno", "anim_aurora", "anim_galaxy", "anim_waves",
-            "anim_fireworks", "anim_lava_lamp", "anim_storm", "anim_warp", "anim_rainbow", "anim_winter",
-            "anim_heartbeat", "anim_swirl").collect(Collectors.toUnmodifiableMap(id -> id, id -> 8));
+    public static final Map<String, Integer> ANIMATED = Stream.concat(
+            Stream.of("anim_plasma", "anim_pulse", "anim_rain", "anim_inferno", "anim_aurora", "anim_galaxy", "anim_waves",
+                    "anim_fireworks", "anim_lava_lamp", "anim_storm", "anim_warp", "anim_rainbow", "anim_winter",
+                    "anim_heartbeat", "anim_swirl").map(id -> Map.entry(id, 8)),
+            // the special capes are HD (640x320) with 16 frames, a 2 second loop
+            Stream.of("cape_beta", "cape_admin", "cape_owner", "cape_myval").map(id -> Map.entry(id, 16)))
+            .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
     private static final long FRAME_MS = 125;
 
     public static boolean isKnown(String capeId) {
