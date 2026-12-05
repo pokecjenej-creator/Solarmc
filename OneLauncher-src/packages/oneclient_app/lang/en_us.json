@@ -458,8 +458,6 @@
   "oneclient.chat.common.retry": "Retry",
   "oneclient.chat.common.send": "Send",
   "oneclient.chat.common.try_again": "Try again",
-  "oneclient.chat.errors.already_friends": "%s is already your friend.",
-  "oneclient.chat.errors.no_player": "No player named %s.",
   "oneclient.chat.errors.unavailable": "Chat is not available right now.",
   "oneclient.chat.friends.add": "Add friend",
   "oneclient.chat.friends.block": "Block",
