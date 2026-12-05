@@ -1,6 +1,7 @@
 //! Solar Friends page: friends, party and Solar Chat (left), the open conversation (right), and the Club tab.
 //! Data comes from the Solar chat adapter (`solar_social`) and the old OneClient chat state it feeds.
 
+mod club_tab;
 mod conversation;
 mod friends_tab;
 
@@ -79,7 +80,7 @@ impl Component for FriendsPage {
 
         let left: Element = match *tab.read() {
             FriendsTab::Friends => friends_tab::FriendsList { me }.into_element(),
-            FriendsTab::Club => note("Loading your club..."),
+            FriendsTab::Club => club_tab::ClubTab.into_element(),
         };
 
         let right = conversation::ConversationPane { me, inbox: inbox.clone() };
