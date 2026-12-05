@@ -53,6 +53,8 @@ impl Component for FriendsPage {
         });
         let closing = dispatch.clone();
         use_drop(move || set_page_open(&closing, false));
+        // the conversation counts as read, and toasts skip it, only while the launcher window has focus
+        crate::view::chat::track_main_focus(&dispatch);
 
         let Some(client) = crate::solar_social::client() else {
             return rect()

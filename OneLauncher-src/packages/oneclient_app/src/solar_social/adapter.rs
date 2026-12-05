@@ -137,11 +137,12 @@ pub(crate) fn line_to_message(l: &ChatLine) -> GroupMessage {
     }
 }
 
-/// The message chat_send just stored: the server returns the newest page and has no idempotency key.
-pub(crate) fn pick_sent(h: &History, me: Uuid, body: &str) -> Option<ChatLine> {
-    let body = body.trim();
+/// The message chat_send just stored: the newest line from me in the page it returns. The server cleans the text
+/// (colour codes, tabs, invisible characters), so the body can differ from what was typed; it holds a per-sender
+/// lock while inserting, so the newest own line is the one just sent.
+pub(crate) fn pick_sent(h: &History, me: Uuid) -> Option<ChatLine> {
     let me = undashed(me);
-    h.messages.iter().rev().find(|l| l.sender == me && l.body == body).cloned()
+    h.messages.iter().rev().find(|l| l.sender == me).cloned()
 }
 
 pub(crate) fn friend_of(e: &FriendEntry) -> Friend {
@@ -443,7 +444,7 @@ impl SolarChatClient {
         let channel = self.channel_of(group)?;
         let h = server(super::chat_send(channel, content.to_string()).await)?;
         self.keep_history(&h);
-        pick_sent(&h, self.me, content)
+        pick_sent(&h, self.me)
             .map(|l| line_to_message(&l))
             .ok_or_else(|| SocialError::from_server("Sent, but the message didn't come back. Reopen the chat.".into()))
     }
@@ -600,8 +601,16 @@ mod tests {
             more: false,
             messages: vec![line(3, me, "hey"), line(4, them, "hey"), line(5, me, "hey"), line(6, them, "x")],
         };
-        assert_eq!(pick_sent(&h, me, "  hey ").map(|l| l.id), Some(5));
-        assert_eq!(pick_sent(&h, me, "nope"), None);
+        assert_eq!(pick_sent(&h, me).map(|l| l.id), Some(5));
+        assert_eq!(pick_sent(&History { channel: "party:1".into(), more: false, messages: vec![line(4, them, "hey")] }, me), None);
+    }
+
+    #[test]
+    fn pick_sent_accepts_text_the_server_cleaned() {
+        // typed a colour code and a tab; the server stored "hey there"
+        let (me, them) = (u(1), u(2));
+        let h = History { channel: "party:1".into(), more: false, messages: vec![line(7, me, "hey there"), line(8, them, "yo")] };
+        assert_eq!(pick_sent(&h, me).map(|l| l.id), Some(7));
     }
 
     #[test]

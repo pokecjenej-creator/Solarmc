@@ -88,8 +88,30 @@ pub fn poll_plan(
 /// A Java command line that is a Minecraft client (vanilla, Fabric, Forge) or carries a game access token.
 #[must_use]
 pub fn looks_like_minecraft(cmdline: &[String]) -> bool {
-    const MARKS: [&str; 4] = ["net.minecraft.client.main.Main", "net.fabricmc.loader", "cpw.mods", "--accessToken"];
+    // Prism/MultiMC pass the real main class and token over stdin, so their entry points are markers too
+    const MARKS: [&str; 9] = [
+        "net.minecraft.client.main.Main",
+        "net.minecraft.launchwrapper",
+        "net.fabricmc.loader",
+        "org.quiltmc.loader",
+        "cpw.mods",
+        "org.prismlauncher.EntryPoint",
+        "org.multimc.EntryPoint",
+        "--accessToken",
+        ".minecraft",
+    ];
     cmdline.iter().any(|arg| MARKS.iter().any(|m| arg.contains(m)))
+}
+
+/// How long page polling continues after the launcher loses focus (chat on a second monitor).
+const UNFOCUSED_GRACE: Duration = Duration::from_secs(120);
+
+/// The Friends page is being looked at: mounted, and the launcher focused now or within the grace period. A hidden,
+/// minimised or tray launcher isn't focused, so it falls back to the background plan.
+#[must_use]
+pub fn watching(page_mounted: bool, focused: bool, last_focus: Option<Instant>, now: Instant) -> bool {
+    page_mounted
+        && (focused || last_focus.is_some_and(|at| now.saturating_duration_since(at) <= UNFOCUSED_GRACE))
 }
 
 /// A game the launcher started, or any Java process that looks like Minecraft (started some other way).
@@ -142,6 +164,7 @@ struct Runtime {
     clock: PollClock,
     owner: Option<Uuid>,
     page_was_open: bool,
+    last_focus: Option<Instant>,
     seeded: bool,
     seen: HashMap<String, i64>,
     incoming: Vec<RequestEntry>,
@@ -172,10 +195,11 @@ impl Drop for Flight {
 /// Called by the event pump once a second.
 pub fn tick(station: Station, actions: &Actions) {
     let client = client();
-    let (page_open, active, launcher_games) = {
+    let (page_mounted, active, launcher_games) = {
         let state = station.peek();
         (state.friends_page_open, state.chat.active, state.game.running_clusters().next().is_some())
     };
+    let focused = crate::view::chat::main_window_focused();
     let now = Instant::now();
 
     let plan = with_runtime(|rt| {
@@ -183,6 +207,10 @@ pub fn tick(station: Station, actions: &Actions) {
         if rt.owner != owner {
             *rt = Runtime { owner, ..Runtime::default() };
         }
+        if focused {
+            rt.last_focus = Some(now);
+        }
+        let page_open = watching(page_mounted, focused, rt.last_focus, now);
         if page_open && !rt.page_was_open {
             rt.clock.reset(PollKind::Lists);
             rt.clock.reset(PollKind::Club);
@@ -431,6 +459,28 @@ mod tests {
         assert!(looks_like_minecraft(&args(&["javaw", "-cp", "x", "net.minecraft.client.main.Main"])));
         assert!(looks_like_minecraft(&args(&["java", "net.fabricmc.loader.impl.launch.knot.KnotClient"])));
         assert!(!looks_like_minecraft(&args(&["javaw", "-jar", "idea.jar"])));
+    }
+
+    #[test]
+    fn detects_prism_and_multimc_games() {
+        let args = |a: &[&str]| a.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+        assert!(looks_like_minecraft(&args(&["javaw", "-cp", "NewLaunch.jar", "org.prismlauncher.EntryPoint"])));
+        assert!(looks_like_minecraft(&args(&["javaw", "-cp", "NewLaunch.jar", "org.multimc.EntryPoint"])));
+        assert!(looks_like_minecraft(&args(&["java", "org.quiltmc.loader.impl.launch.knot.KnotClient"])));
+        assert!(looks_like_minecraft(&args(&["java", "net.minecraft.launchwrapper.Launch"])));
+        assert!(looks_like_minecraft(&args(&["javaw", "-Djava.library.path=C:/Games/.minecraft/natives", "x.Main"])));
+        assert!(!looks_like_minecraft(&args(&["javaw", "-jar", "gradle-wrapper.jar"])));
+    }
+
+    #[test]
+    fn page_polls_only_while_watched() {
+        let t0 = Instant::now();
+        assert!(watching(true, true, None, t0));
+        assert!(!watching(false, true, Some(t0), t0));
+        // hidden, minimised, tray or another app in front: a short grace (second monitor), then background polling
+        assert!(watching(true, false, Some(t0), t0 + Duration::from_secs(119)));
+        assert!(!watching(true, false, Some(t0), t0 + Duration::from_secs(121)));
+        assert!(!watching(true, false, None, t0));
     }
 
     #[test]

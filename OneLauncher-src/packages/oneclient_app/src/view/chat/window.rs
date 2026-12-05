@@ -62,6 +62,20 @@ pub fn is_chat_window_focused() -> bool {
     CHAT_WINDOW.is_open() && CHAT_FOCUSED.load(Ordering::Relaxed)
 }
 
+pub(crate) fn set_main_focused(focused: bool) {
+    MAIN_FOCUSED.store(focused, Ordering::Relaxed);
+}
+
+pub(crate) fn main_window_focused() -> bool {
+    MAIN_FOCUSED.load(Ordering::Relaxed)
+}
+
+/// Hook: records whether the launcher window has focus (the Friends page counts as on screen only then) and
+/// resyncs the chat when focus comes back. The old social overlay did this; the Friends page does it now.
+pub(crate) fn track_main_focus(dispatch: &crate::hooks::Actions) {
+    track_focus(dispatch, &MAIN_FOCUSED);
+}
+
 pub fn chat_on_screen(social_open: bool) -> bool {
     crate::chat::chat_visible(
         is_chat_window_focused(),
@@ -203,4 +217,18 @@ pub(super) fn track_focus(dispatch: &crate::hooks::Actions, flag: &AtomicBool) {
     }
 
     was_focused.set_if_modified(focused);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn focused_main_window_shows_the_friends_page_chat() {
+        set_main_focused(true);
+        assert!(chat_on_screen(true));
+        assert!(main_window_focused());
+        set_main_focused(false);
+        assert!(!chat_on_screen(true));
+    }
 }
