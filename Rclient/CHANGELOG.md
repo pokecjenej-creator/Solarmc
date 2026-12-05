@@ -1,5 +1,14 @@
 # Solar Client changelog
 
+## 1.0.32 (2026-12-05)
+
+### New
+- All Solar mods are now in SolarConfig (Right Shift): Coordinates, Crosshair, FPS, CPS, Ping, Clock, Direction, Memory, Keystrokes, Armor Status, Potion Effects, Zoom, Toggle Sprint and Waypoints are cards next to your other mods, with their switch and options. "HUD layout" on the cards moves and resizes the Solar HUD.
+- With EvergreenHUD installed, the Solar HUD widgets it also has start turned off, so you don't see them twice.
+
+### Changed
+- The separate Solar Mods menu is gone: Right Shift always opens SolarConfig.
+
 ## 1.0.31 (2026-12-04)
 
 ### New
