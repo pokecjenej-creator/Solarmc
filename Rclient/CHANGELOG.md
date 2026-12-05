@@ -1,5 +1,14 @@
 # Solar Client changelog
 
+## 1.0.33 (2026-12-05)
+
+### New
+- A new emote wheel: a smooth ring with a gold slice for the emote you point at, and your own character doing that emote in the middle. Press 1-8 to play one straight away, scroll for more pages.
+- Star your favourite emotes with F or the middle mouse button. Favourites come first on the wheel, then the ones you played last.
+- Solar screens while joining, loading and leaving a server: an animated star background, the Solar logo and the server's name, and the reason when you get disconnected. Turn them off with "Solar loading screens".
+- Every server can have its own HUD layout: move your widgets on Hypixel and your PvP server keeps its own. Servers are grouped by domain, and the HUD editor shows which layout you are changing. Turn it off with "HUD layout per server".
+- Plain menu buttons (Done, Cancel, Back...) are drawn in the Solar style, with a gold edge when you point at them. Turn them off with "Solar buttons".
+
 ## 1.0.32 (2026-12-05)
 
 ### New
