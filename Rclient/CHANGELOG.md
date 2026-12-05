@@ -1,5 +1,16 @@
 # Solar Client changelog
 
+## 1.0.34 (2026-12-05)
+
+### New
+- A Friends page in the launcher, so you don't have to start the game: see which friends are online and where they play, add friends by name, accept or decline requests, and invite friends to your party.
+- Solar Chat in the launcher: message your friends, your party and your club, with unread counts and pop-ups for new messages.
+- A Club tab: see your club and who is online, create or join a club, invite players, and (as owner) manage members and settings.
+- Friends see you as "in the menu" while the launcher is open and no game is running.
+
+### Fixed
+- Settings -> Changelog shows Solar Client's changes instead of OneClient's.
+
 ## 1.0.33 (2026-12-05)
 
 ### New
