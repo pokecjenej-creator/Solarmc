@@ -6,6 +6,7 @@ mod overlay_claims;
 mod queries;
 mod selection;
 mod shortcut_actions;
+mod solar_join;
 mod sync_actions;
 mod view_state;
 
@@ -16,6 +17,7 @@ pub use chat::{
 };
 
 pub use debounce::use_debounced;
+pub use solar_join::JoinOutcome;
 pub use overlay_claims::{
     OverlayClaims, use_overlay_claim, use_overlay_claim_when, use_overlay_claims,
     use_provide_overlay_claims,

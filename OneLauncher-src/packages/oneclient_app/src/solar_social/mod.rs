@@ -13,6 +13,7 @@ use crate::launcher;
 use crate::rclient_net::{call, parse};
 
 pub mod adapter;
+pub mod join;
 pub mod poll;
 
 pub use adapter::{MAX_MESSAGE_LENGTH, SocialError, SolarChatClient, client, set_owner};
@@ -38,6 +39,9 @@ pub struct FriendEntry {
     pub r#where: String,
     #[serde(default)]
     pub server: Option<String>,
+    /// Minecraft version the friend plays on, when the server reports it (see `join`).
+    #[serde(default)]
+    pub version: Option<String>,
     #[serde(default)]
     pub last_seen: Option<String>,
 }
