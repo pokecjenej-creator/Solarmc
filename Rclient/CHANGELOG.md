@@ -1,5 +1,15 @@
 # Solar Client changelog
 
+## 1.0.39 (2026-12-06)
+
+### New
+- Solar+: support Solar Client on Ko-fi with any amount once a month. 1 Kč = 10 coins. From 100 Kč you get the blue Solar badge, from 300 Kč also the animated Solar+ cape, from 500 Kč also Solar+ wings, a halo and the SOLAR+ tag. Each payment adds 30 days. Solar+ is only looks and coins, never an advantage in game. Find your code and the Ko-fi button on the new Solar+ page in the launcher.
+- The Solar badge next to names now shows your role: grey for players, magenta for content creators, blue for Solar+, red for beta testers and purple for staff.
+- Right Shift opens a new Solar screen: move every HUD widget right there, and press Solar Settings for the new settings panel with Mods, Settings, Cosmetics and Profiles.
+
+### Improved
+- SolarConfig is now called Solar Settings.
+
 ## 1.0.38 (2026-12-06)
 
 ### Improved
