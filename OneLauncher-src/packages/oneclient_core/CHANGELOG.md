@@ -1,5 +1,22 @@
 # Solar Client changelog
 
+## 1.0.35 (2026-12-06)
+
+### New
+- An advent calendar: open a door every day from 1 to 24 December for coins, and on days 6, 12, 18 and 24 a winter cosmetic. Missed a day? You can catch up until 6 January. Open it in Rewards > Advent, from the gift on the title screen, or from the new Christmas page in the launcher.
+- Winter cosmetics: a winter scarf, a snowflake beanie, reindeer antlers, a snowman pet and an animated Snowfall cape.
+- The Winter Holidays event (20 December - 6 January): play to reach coin milestones, and together with everyone unlock the snowman pet.
+- "Winter look": falling snow and a Santa hat on the Solar logo on the title and loading screens until 6 January. Turn it off in SolarConfig settings.
+- Join friend: a Join button on the launcher's Friends page starts the right Solar Client and connects you to your friend's server. Accepting a party invite starts the game on the leader's server.
+- Performance Presets: "Max FPS", "Balanced" and "Quality" set your video settings with one click, and you can still change any of them by hand.
+- Chat: timestamps on messages, repeated messages stacked into one line ("(x3)"), and click a message to copy it. Each one has its own switch.
+- Item Counter: your arrows, ender pearls, golden apples and more from your inventory on the HUD.
+- Combo Counter: how many hits you landed in a row.
+- Resource Pack Display: shows the resource pack you are using.
+
+### Improved
+- Crosshair: X and arrow shapes, a rainbow color or a color that changes when you aim at someone, outline thickness, and a gap that widens while you move.
+
 ## 1.0.34 (2026-12-05)
 
 ### New
