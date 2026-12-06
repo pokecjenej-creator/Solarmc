@@ -1,5 +1,10 @@
 # Solar Client changelog
 
+## 1.0.38 (2026-12-06)
+
+### Improved
+- Join friend now starts the Minecraft version your friend is playing (and offers to install it if you don't have it), instead of the version picked on your home page.
+
 ## 1.0.37 (2026-12-06)
 
 ### New
