@@ -68,6 +68,101 @@ export function badgeFor(tags: string[], plusTier: number): Badge | null {
   return plusTier > 0 ? "plus" : null;
 }
 
+// ---------------- database (sql = the function's postgres.js client) ----------------
+// deno-lint-ignore no-explicit-any
+type Sql = any;
+
+/** The player's code for the Ko-fi message (made the first time they open the Solar+ page). */
+export async function plusCode(sql: Sql, uuid: string): Promise<string> {
+  for (let i = 0; i < 5; i++) {
+    const [r] = await sql`select plus_code from rclient.players where uuid = ${uuid}`;
+    if (r?.plus_code) return r.plus_code;
+    try {
+      await sql`update rclient.players set plus_code = ${newCode()} where uuid = ${uuid} and plus_code is null`;
+    } catch (e) {
+      if (!String(e).includes("plus_code")) throw e; // same code twice: try another
+    }
+  }
+  throw new Error("could not allocate a Solar+ code");
+}
+
+/** Gives a counted payment to a player: coins now, tier and days. Runs inside the caller's transaction. */
+async function grant(tx: Sql, uuid: string, txn: string, czk: number, now: Date) {
+  const [p] = await tx`select plus_tier, plus_until from rclient.players where uuid = ${uuid} for update`;
+  const next = applyPayment({ tier: Number(p.plus_tier), until: p.plus_until ? new Date(p.plus_until) : null }, czk, now);
+  const coins = coinsFor(czk);
+  await tx`update rclient.players set plus_tier = ${next.tier}, plus_until = ${next.until}, coin_bonus = coin_bonus + ${coins}
+           where uuid = ${uuid}`;
+  if (coins > 0) await tx`insert into rclient.coin_log (uuid, amount, reason) values (${uuid}, ${coins}, ${`solar+ ${txn}`})`;
+  await tx`update rclient.kofi_payments set uuid = ${uuid}, coins = ${coins}, tier = ${tierFor(czk)}, assigned_at = ${now}
+           where txn = ${txn}`;
+}
+
+export type PaymentResult = "duplicate" | "credited" | "unassigned" | "refused";
+
+/** A payment from Ko-fi's webhook: stored once, credited to the player whose code is in the message. */
+export async function receivePayment(sql: Sql, p: KofiPayment, now = new Date()): Promise<PaymentResult> {
+  const czk = toCzk(p.amount, p.currency);
+  const code = findCode(p.message);
+  return await sql.begin(async (tx: Sql) => {
+    const [stored] = await tx`
+      insert into rclient.kofi_payments (txn, amount, currency, czk, code, from_name, kind)
+      values (${p.txn}, ${Number.isFinite(p.amount) ? p.amount : 0}, ${p.currency}, ${czk}, ${code}, ${p.fromName}, ${p.type})
+      on conflict (txn) do nothing returning txn`;
+    if (!stored) return "duplicate";
+    if (czk === null) return "refused";
+    const [owner] = code ? await tx`select uuid from rclient.players where plus_code = ${code}` : [];
+    if (!owner) return "unassigned";
+    await grant(tx, owner.uuid, p.txn, czk, now);
+    return "credited";
+  });
+}
+
+/** Admin: give a payment that had no (valid) code to a player, by Minecraft name. */
+export async function assignPayment(sql: Sql, txn: string, name: string, now = new Date()) {
+  const [player] = await sql`select uuid, name from rclient.players where lower(name) = lower(${String(name).trim()})`;
+  if (!player) return { error: "No Solar player with that name." };
+  const done = await sql.begin(async (tx: Sql) => {
+    const [pay] = await tx`select txn, czk from rclient.kofi_payments where txn = ${txn} and uuid is null and czk is not null for update`;
+    if (!pay) return false;
+    await grant(tx, player.uuid, txn, Number(pay.czk), now);
+    return true;
+  });
+  return done ? { ok: true, name: player.name } : { error: "That payment is already assigned (or unknown)." };
+}
+
+/** Admin: payments waiting for a player (no code in the message, or a code nobody has). */
+export async function unassignedPayments(sql: Sql) {
+  const rows = await sql`select txn, amount, currency, czk, code, from_name, created_at from rclient.kofi_payments
+                         where uuid is null and czk is not null order by created_at desc limit 100`;
+  return rows.map((r: Record<string, unknown>) => ({
+    txn: r.txn, amount: Number(r.amount), currency: r.currency, czk: Number(r.czk), code: r.code ?? null,
+    from: r.from_name ?? "", at: r.created_at,
+  }));
+}
+
+export async function getSetting(sql: Sql, key: string): Promise<string | null> {
+  const [r] = await sql`select value from rclient.settings where key = ${key}`;
+  return r ? String(r.value) : null;
+}
+
+export async function setSetting(sql: Sql, key: string, value: string, by: string) {
+  await sql`insert into rclient.settings (key, value, updated_by) values (${key}, ${value}, ${by})
+            on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`;
+}
+
+/** Ko-fi page addresses admins may set: https on ko-fi.com only. */
+export function cleanKofiUrl(raw: unknown): string | null {
+  const s = String(raw ?? "").trim();
+  try {
+    const u = new URL(s);
+    return u.protocol === "https:" && (u.hostname === "ko-fi.com" || u.hostname === "www.ko-fi.com") && u.pathname.length > 1
+      ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 export type KofiPayment = { txn: string; amount: number; currency: string; message: string; fromName: string; type: string };
 
 /** Ko-fi's webhook body (form field "data" with JSON), only when its verification token matches ours. */

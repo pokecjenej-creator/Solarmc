@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  activeTier, applyPayment, badgeFor, coinsFor, findCode, newCode, parseKofi, tierFor, toCzk,
+  activeTier, applyPayment, badgeFor, cleanKofiUrl, coinsFor, findCode, newCode, parseKofi, tierFor, toCzk,
 } from "./solar-plus.ts";
 
 const DAY = 24 * 3600 * 1000;
@@ -79,6 +79,15 @@ test("badge: staff before creator before beta before Solar+, else none", () => {
   assert.equal(badgeFor(["Tester"], 2), "beta");
   assert.equal(badgeFor(["VIP"], 1), "plus");
   assert.equal(badgeFor([], 0), null);
+});
+
+test("only https ko-fi.com pages can be the Solar+ link", () => {
+  assert.equal(cleanKofiUrl("https://ko-fi.com/solarclient"), "https://ko-fi.com/solarclient");
+  assert.equal(cleanKofiUrl(" https://www.ko-fi.com/solar "), "https://www.ko-fi.com/solar");
+  assert.equal(cleanKofiUrl("http://ko-fi.com/solar"), null);
+  assert.equal(cleanKofiUrl("https://ko-fi.com.evil.example/solar"), null);
+  assert.equal(cleanKofiUrl("https://ko-fi.com/"), null);
+  assert.equal(cleanKofiUrl("javascript:alert(1)"), null);
 });
 
 const kofi = (fields: Record<string, unknown>) =>

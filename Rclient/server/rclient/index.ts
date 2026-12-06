@@ -27,6 +27,10 @@ import { adminCrash, adminCrashes, clientIp, CrashError, crashReport } from "./c
 import { ChatError, chatAction, chatSummary } from "./chat.ts";
 import { isSpecialCape, mayWear, SPECIAL_CAPES } from "./special-capes.ts";
 import {
+  activeTier, assignPayment, badgeFor, cleanKofiUrl, getSetting, parseKofi, PLUS_TAG, PLUS_TAG_COLOR, plusCode,
+  receivePayment, setSetting, unassignedPayments,
+} from "./solar-plus.ts";
+import {
   ADVENT_DOORS, ADVENT_ITEM_DAYS, ADVENT_LAST_CLAIM_DAY, ADVENT_MIN_SECONDS, ADVENT_YEAR, claimProblem, claimWindowOpen,
   doorReward, doorsOpen, HOLIDAY_EVENT_ID, holidayActive, holidayWindow, WINTER_ITEMS,
 } from "./advent.ts";
@@ -60,7 +64,7 @@ const COINS_PER_INVITE = 100;
 const SLOTS = ["cape", "hat", "aura", "boots", "back", "face", "pet", "emote"] as const;
 const EQUIP_SLOTS = ["cape", "hat", "aura", "boots", "back", "face", "pet"];
 export type Slot = (typeof SLOTS)[number];
-export type Item = { id: string; slot: Slot; name: string; price: number; description: string; event?: string; only?: string };
+export type Item = { id: string; slot: Slot; name: string; price: number; description: string; event?: string; only?: string; plus?: number };
 const STORE: Item[] = [
   { id: "aurora", slot: "cape", name: "Aurora", price: 500, description: "Northern lights in green and violet." },
   { id: "ember", slot: "cape", name: "Ember", price: 400, description: "Glowing coals on black." },
@@ -200,7 +204,30 @@ const ADVENT_ITEMS: Item[] = Object.values(ADVENT_ITEM_DAYS).map((id) => ({ ...W
 const PERSONAL_ITEMS: Item[] = [
   { id: "tail_raccoon", slot: "back", name: "Raccoon Tail", price: 0, description: "A fluffy striped raccoon tail that swings as you move. Made for myval_peta.", only: "205e2ebd465045dda224e030803b7eb4" },
 ];
-const ALL_ITEMS: Item[] = [...STORE, ...EVENT_ITEMS, ...ADVENT_ITEMS, ...PERSONAL_ITEMS];
+// Solar+ cosmetics (solar-plus.ts): worn while the player's Solar+ is tier 3 (500 Kč+) and active, hidden for others
+const PLUS_ITEMS: Item[] = [
+  { id: "wings_solar_plus", slot: "back", name: "Solar+ Wings", price: 0, description: "Glowing cyan sun wings. For Solar+ supporters.", plus: 3 },
+  { id: "halo_solar_plus", slot: "hat", name: "Solar+ Halo", price: 0, description: "A cyan sun ring over your head. For Solar+ supporters.", plus: 3 },
+];
+const ALL_ITEMS: Item[] = [...STORE, ...EVENT_ITEMS, ...ADVENT_ITEMS, ...PERSONAL_ITEMS, ...PLUS_ITEMS];
+
+/** The player's Solar+ tier that counts now (0 = none or expired). */
+async function plusTierOf(uuid: string): Promise<number> {
+  const [p] = await sql`select plus_tier, plus_until from rclient.players where uuid = ${uuid}`;
+  return p ? activeTier(Number(p.plus_tier), p.plus_until ? new Date(p.plus_until) : null, new Date()) : 0;
+}
+
+async function plusStatus(uuid: string) {
+  const [p] = await sql`select plus_tier, plus_until from rclient.players where uuid = ${uuid}`;
+  const tier = activeTier(Number(p.plus_tier), p.plus_until ? new Date(p.plus_until) : null, new Date());
+  return {
+    code: await plusCode(sql, uuid),
+    tier,
+    until: tier > 0 ? p.plus_until : null,
+    kofiUrl: await getSetting(sql, "kofi_url"),
+    coins: (await balance(uuid)).coins,
+  };
+}
 
 /** Whether an event counts hours now: playtime events by date (advent.ts), server events while an admin runs them. */
 function eventRunning(ev: CommunityEvent, dbActive: boolean): boolean {
@@ -633,15 +660,15 @@ async function partnerHosts(): Promise<string[]> {
 }
 
 async function progress(uuid: string) {
-  const [p] = await sql`select total_seconds, equipped_cape, granted_capes, tags from rclient.players where uuid = ${uuid}`;
+  const [p] = await sql`select total_seconds, equipped_cape, granted_capes, tags, plus_tier, plus_until from rclient.players where uuid = ${uuid}`;
   const [t] = await sql`select invites from rclient.team_stats where uuid = ${uuid}`;
   return {
     hours: Number(p.total_seconds) / 3600,
     invites: Number(t.invites),
     equipped: p.equipped_cape as string,
     granted: (p.granted_capes ?? []) as string[],
-    // for the special capes (special-capes.ts): a tag or the player's own uuid unlocks them
-    who: { uuid, tags: (p.tags ?? []) as string[] },
+    // for the special capes (special-capes.ts): a tag, Solar+ or the player's own uuid unlocks them
+    who: { uuid, tags: (p.tags ?? []) as string[], plus: activeTier(Number(p.plus_tier), p.plus_until ? new Date(p.plus_until) : null, new Date()) },
   };
 }
 
@@ -683,23 +710,36 @@ async function equip(uuid: string, id: string) {
 }
 
 async function lookup(raw: unknown) {
-  const empty = { capes: {}, tags: {}, tagColors: {}, hats: {}, auras: {}, boots: {}, backs: {}, faces: {}, pets: {}, clubs: {}, solar: [] as string[] };
+  const empty = { capes: {}, tags: {}, tagColors: {}, hats: {}, auras: {}, boots: {}, backs: {}, faces: {}, pets: {}, clubs: {}, solar: [] as string[], badges: {} };
   if (!Array.isArray(raw)) return empty;
   const uuids = [...new Set(raw.slice(0, 200).map((u) => String(u).replace(/-/g, "").toLowerCase()))]
     .filter((u) => /^[0-9a-f]{32}$/.test(u));
   if (uuids.length === 0) return empty;
   const rows = await sql`
-    select uuid, equipped_cape, equipped_hat, equipped_aura, equipped_boots, equipped_back, equipped_face, equipped_pet, tags
+    select uuid, equipped_cape, equipped_hat, equipped_aura, equipped_boots, equipped_back, equipped_face, equipped_pet, tags,
+           plus_tier, plus_until
     from rclient.players where uuid = any(${uuids})`;
+  const now = new Date();
+  const plus = new Map(rows.map((r) => [r.uuid as string, activeTier(Number(r.plus_tier), r.plus_until ? new Date(r.plus_until) : null, now)]));
+  // the tags shown after the name: the admin's tags, plus SOLAR+ for active tier 3
+  const shownTags = new Map(rows.map((r) => [r.uuid as string,
+    [...((r.tags ?? []) as string[]), ...((plus.get(r.uuid) ?? 0) >= 3 ? [PLUS_TAG] : [])]]));
+  // Solar+ items show only while their wearer's Solar+ is still tier 3
   const pick = (col: string) =>
-    Object.fromEntries(rows.filter((r) => r[col] && r[col] !== "none").map((r) => [r.uuid, r[col]]));
+    Object.fromEntries(rows.filter((r) => r[col] && r[col] !== "none")
+      .filter((r) => !PLUS_ITEMS.some((i) => i.id === r[col]) || (plus.get(r.uuid) ?? 0) >= 3)
+      .map((r) => [r.uuid, r[col]]));
+  const colors = await tagColors(rows.flatMap((r) => (r.tags ?? []) as string[]));
+  if ([...plus.values()].some((t) => t >= 3)) colors[PLUS_TAG.toLowerCase()] = PLUS_TAG_COLOR;
   return {
-    // a special cape shows only while its wearer still has the tag (or is its one player)
+    // a special cape shows only while its wearer still has the tag / Solar+ (or is its one player)
     capes: Object.fromEntries(Object.entries(pick("equipped_cape") as Record<string, string>).filter(([u, cape]) =>
-      !isSpecialCape(cape) || mayWear(cape, { uuid: u, tags: (rows.find((r) => r.uuid === u)?.tags ?? []) as string[] }))),
-    tags: Object.fromEntries(rows.filter((r) => (r.tags ?? []).length > 0).map((r) => [r.uuid, r.tags])),
+      !isSpecialCape(cape) || mayWear(cape, { uuid: u, tags: (rows.find((r) => r.uuid === u)?.tags ?? []) as string[], plus: plus.get(u) ?? 0 }))),
+    tags: Object.fromEntries([...shownTags].filter(([, t]) => t.length > 0)),
     // lower-case tag -> "#RRGGBB" (mods from 1.0.20 show tags in this colour after the name in the tab list)
-    tagColors: await tagColors(rows.flatMap((r) => (r.tags ?? []) as string[])),
+    tagColors: colors,
+    // uuid -> staff / creator / beta / plus: the colour of the Solar badge (mods from 1.0.39; missing = grey)
+    badges: Object.fromEntries(rows.map((r) => [r.uuid, badgeFor((r.tags ?? []) as string[], plus.get(r.uuid) ?? 0)]).filter(([, b]) => b)),
     hats: pick("equipped_hat"),
     auras: pick("equipped_aura"),
     boots: pick("equipped_boots"),
@@ -716,6 +756,8 @@ async function lookup(raw: unknown) {
 async function owns(uuid: string, item: string) {
   const personal = PERSONAL_ITEMS.find((i) => i.id === item);
   if (personal) return personal.only === uuid;
+  const plusItem = PLUS_ITEMS.find((i) => i.id === item);
+  if (plusItem) return (await plusTierOf(uuid)) >= (plusItem.plus ?? 3);
   if (EVENT_ITEMS.some((i) => i.id === item)) return (await eventState()).ids.has(item);
   const [r] = await sql`select 1 as ok from rclient.owned_items where uuid = ${uuid} and item_id = ${item}`;
   return !!r;
@@ -736,6 +778,7 @@ async function store(uuid: string) {
   const owned = new Set((await sql`select item_id from rclient.owned_items where uuid = ${uuid}`).map((r) => r.item_id as string));
   const b = await balance(uuid);
   const unlocked = (await eventState()).ids;
+  const plusTier = await plusTierOf(uuid);
   return {
     coins: b.coins,
     coinsPerHour: COINS_PER_HOUR,
@@ -749,7 +792,9 @@ async function store(uuid: string) {
       ...EVENT_ITEMS.filter((i) => unlocked.has(i.id)).map((i) => ({ ...i, owned: true })),
       // winter cosmetics from the advent calendar: listed once their door was opened
       ...ADVENT_ITEMS.filter((i) => owned.has(i.id)).map((i) => ({ ...i, owned: true })),
-      ...PERSONAL_ITEMS.filter((i) => i.only === uuid).map(({ only: _only, ...i }) => ({ ...i, owned: true }))],
+      ...PERSONAL_ITEMS.filter((i) => i.only === uuid).map(({ only: _only, ...i }) => ({ ...i, owned: true })),
+      // Solar+ cosmetics: listed only while the player's Solar+ is tier 3
+      ...PLUS_ITEMS.filter((i) => plusTier >= (i.plus ?? 3)).map(({ plus: _plus, ...i }) => ({ ...i, owned: true }))],
   };
 }
 
@@ -762,6 +807,7 @@ async function buy(uuid: string, id: string) {
   }
   if (!item && ADVENT_ITEMS.some((i) => i.id === id)) throw new UserError("This one is behind a door of the Solar advent calendar.");
   if (!item && PERSONAL_ITEMS.some((i) => i.id === id)) throw new UserError("This one was made for one player only.");
+  if (!item && PLUS_ITEMS.some((i) => i.id === id)) throw new UserError("This one comes with Solar+ (500 Kč a month).");
   if (!item) throw new UserError("Unknown item.");
   // one purchase at a time per player: lock the player row, then check balance and ownership
   await sql.begin(async (tx) => {
@@ -1237,6 +1283,20 @@ async function admin(action: string, body: any, me: Profile) {
         on conflict (tag) do update set color = excluded.color, updated_by = excluded.updated_by, updated_at = now()`;
       return adminStats();
     }
+    // Solar+ (solar-plus.ts): the Ko-fi page players are sent to, and payments that came without a valid code
+    case "admin_plus": {
+      if (body.kofiUrl !== undefined) {
+        const url = cleanKofiUrl(body.kofiUrl);
+        if (!url) throw new UserError("Enter your Ko-fi page, like https://ko-fi.com/yourname");
+        await setSetting(sql, "kofi_url", url, me.name);
+      }
+      return { kofiUrl: await getSetting(sql, "kofi_url"), unassigned: await unassignedPayments(sql) };
+    }
+    case "admin_plus_assign": {
+      const r = await assignPayment(sql, String(body.txn ?? ""), String(body.name ?? ""));
+      if (r.error) throw new UserError(r.error);
+      return { kofiUrl: await getSetting(sql, "kofi_url"), unassigned: await unassignedPayments(sql) };
+    }
     case "admin_crashes":
       return adminCrashes(sql);
     case "admin_crash":
@@ -1276,6 +1336,19 @@ Deno.serve(async (req) => {
     }
   }
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
+  // Ko-fi webhook (Ko-fi → Settings → API → Webhook URL = this function's URL + "?kofi=1"): a Solar+ payment
+  if (new URL(req.url).searchParams.get("kofi") === "1") {
+    const payment = parseKofi(await req.text(), Deno.env.get("KOFI_VERIFICATION_TOKEN") ?? "");
+    if (!payment) return json({ error: "Not from Ko-fi." }, 401);
+    try {
+      const result = await receivePayment(sql, payment);
+      console.log(`kofi ${payment.txn}: ${result}`);
+      return json({ ok: true });
+    } catch (e) {
+      console.error(e);
+      return json({ error: "failed" }, 500); // Ko-fi retries; the transaction id keeps it counted once
+    }
+  }
   let body: any = {};
   try { body = await req.json(); } catch { /* empty body */ }
   try {
@@ -1347,6 +1420,7 @@ Deno.serve(async (req) => {
       case "emotes": return json(await emotes(body));
       case "cosmetics": return json(await cosmetics(profile.uuid));
       case "store": return json(await store(profile.uuid));
+      case "plus_status": return json(await plusStatus(profile.uuid));
       case "buy": return json(await buy(profile.uuid, String(body.item ?? "")));
       case "equip_item": return json(await equipItem(profile.uuid, body.slot, body.item));
       case "clip_upload": return json(await clipUpload(profile.uuid, body));

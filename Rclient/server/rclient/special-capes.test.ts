@@ -10,7 +10,7 @@ const ADMIN = { uuid: "22222222222222222222222222222222", tags: ["admin", "Most 
 const NOBODY = { uuid: "33333333333333333333333333333333", tags: [] as string[] };
 
 test("the special capes exist", () => {
-  assert.deepEqual(SPECIAL_CAPES.map((c) => c.id).sort(), ["cape_admin", "cape_beta", "cape_myval", "cape_owner", "cape_snowman"]);
+  assert.deepEqual(SPECIAL_CAPES.map((c) => c.id).sort(), ["cape_admin", "cape_beta", "cape_myval", "cape_owner", "cape_snowman", "cape_solar_plus"]);
   assert.ok(isSpecialCape("cape_owner"));
   assert.ok(!isSpecialCape("gold"));
 });
@@ -41,4 +41,12 @@ test("the snowman cape is for the owner and admins", () => {
   assert.ok(mayWear("cape_snowman", ADMIN));
   assert.ok(!mayWear("cape_snowman", BETA));
   assert.ok(!mayWear("cape_snowman", NOBODY));
+});
+
+test("the Solar+ cape is for active Solar+ tier 2 and 3", () => {
+  assert.ok(mayWear("cape_solar_plus", { ...NOBODY, plus: 2 }));
+  assert.ok(mayWear("cape_solar_plus", { ...NOBODY, plus: 3 }));
+  assert.ok(!mayWear("cape_solar_plus", { ...NOBODY, plus: 1 }));
+  assert.ok(!mayWear("cape_solar_plus", NOBODY));
+  assert.ok(!mayWear("cape_solar_plus", OWNER));
 });
