@@ -67,6 +67,8 @@ pub struct LauncherSettings {
     pub run_in_background: bool,
     pub show_tray_icon: bool,
     pub dynamic_background_enabled: bool,
+    /// Solar: pixel snow falling over the whole launcher
+    pub snow_enabled: bool,
     pub start_maximized: bool,
     pub animations_enabled: bool,
     pub theme: String,
@@ -130,6 +132,7 @@ impl Default for LauncherSettings {
             run_in_background: false,
             show_tray_icon: true,
             dynamic_background_enabled: true,
+            snow_enabled: true,
             start_maximized: false,
             animations_enabled: true,
             theme: "dark".to_string(),
