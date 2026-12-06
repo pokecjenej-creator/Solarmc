@@ -12,7 +12,7 @@ for ($i = 0; $i -lt $files.Count; $i += 12) {
         -Headers @{ 'X-Release-Token' = $token } -ContentType 'application/json' -Body (@{ files = $names } | ConvertTo-Json)
     foreach ($f in $batch) {
         $url = $signed.urls."capes/$($f.Name)"
-        Invoke-RestMethod -Method Put -Uri $url -ContentType 'image/png' -InFile $f.FullName -Headers @{ 'x-upsert' = 'true'; 'cache-control' = 'no-cache' } | Out-Null
+        Invoke-RestMethod -Method Put -Uri $url -ContentType 'image/png' -Body ([IO.File]::ReadAllBytes($f.FullName)) -Headers @{ 'x-upsert' = 'true'; 'cache-control' = 'no-cache' } | Out-Null
         "uploaded capes/$($f.Name)"
     }
 }

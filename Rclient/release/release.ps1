@@ -237,7 +237,8 @@ $signed = Invoke-RestMethod -Method Post -Uri $Release -Headers @{ 'X-Release-To
 function Send-File([string]$Path, [string]$Name, [string]$Type) {
     $url = $signed.urls.$Name
     if (-not $url) { throw "No upload URL for $Name" }
-    Invoke-RestMethod -Method Put -Uri $url -ContentType $Type -InFile $Path `
+    # read the bytes first: -InFile opens the file in a way the antivirus sometimes refuses for fresh .png files
+    Invoke-RestMethod -Method Put -Uri $url -ContentType $Type -Body ([IO.File]::ReadAllBytes($Path)) `
         -Headers @{ 'x-upsert' = 'true'; 'cache-control' = 'no-cache' } | Out-Null
     Write-Host "Uploaded $Name"
 }
