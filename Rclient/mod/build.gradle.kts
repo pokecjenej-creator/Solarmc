@@ -136,6 +136,7 @@ stonecutter {
         replace("super.renderBackground(ctx", "super.extractBackground(ctx")
         replace("renderEntityInInventoryFollowsMouse(", "extractEntityInInventoryFollowsMouse(")
         replace("@Inject(method = \"render\"", "@Inject(method = \"extractRenderState\"")
+        replace("import net.minecraft.client.GuiMessage;", "import net.minecraft.client.multiplayer.chat.GuiMessage;")
     }
     replacements.string(current.parsed >= "26.2") {
         replace("mc.screen", "mc.gui.screen()")

@@ -26,10 +26,13 @@ public final class SolarMods {
     public static final Zoom ZOOM = new Zoom();
     public static final ToggleSprint TOGGLE_SPRINT = new ToggleSprint();
     public static final WaypointsMod WAYPOINTS = new WaypointsMod();
+    public static final ChatTweaks CHAT = new ChatTweaks();
+    public static final ItemCounter ITEM_COUNTER = new ItemCounter();
 
     private static final List<SolarMod> ALL = List.of(
             new Coordinates(), CROSSHAIR, new Fps(), new Cps(), new Ping(), new Clock(), new Direction(), new Memory(),
-            new Keystrokes(), new ArmorStatus(), new PotionEffects(), ZOOM, TOGGLE_SPRINT, WAYPOINTS);
+            new Keystrokes(), new ArmorStatus(), new PotionEffects(), ZOOM, TOGGLE_SPRINT, WAYPOINTS,
+            new PerformancePresets(), CHAT, ITEM_COUNTER, new ComboCounter(), new ResourcePackDisplay());
 
     private static final Map<String, HudPosition> POSITIONS = new HashMap<>();
     /** A HUD layout per server (see HudProfiles). */
@@ -73,11 +76,15 @@ public final class SolarMods {
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, mc) ->
                 mc.execute(() -> useLayout(mc.isLocalServer() || mc.getCurrentServer() == null ? null : mc.getCurrentServer().ip)));
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) ->
-                mc.execute(() -> useLayout(null)));
+                mc.execute(() -> {
+                    useLayout(null);
+                    ComboCounter.TRACKER.reset();
+                }));
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             TOGGLE_SPRINT.tick(mc);
             dev.rclient.oneconfig.SolarConfigCards.tick(mc.screen);
             WAYPOINTS.tick(mc);
+            ITEM_COUNTER.tick(mc);
         });
     }
 
