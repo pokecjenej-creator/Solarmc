@@ -19,7 +19,7 @@ from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MOD = os.path.join(HERE, "..", "mod")
-DUMP = os.path.join(MOD, "build", "cosmetic-dump.json")
+DUMP = os.environ.get("RCLIENT_DUMP") or os.path.join(MOD, "build", "cosmetic-dump.json")   # dump-json-models.py writes another one
 ASSETS = os.path.join(MOD, "src", "main", "resources", "assets", "rclient")
 OUT = os.path.join(HERE, "icons")
 LAUNCHER = os.path.join(HERE, "..", "..", "OneLauncher-src", "packages", "oneclient_app", "assets", "rclient_cosmetics")
