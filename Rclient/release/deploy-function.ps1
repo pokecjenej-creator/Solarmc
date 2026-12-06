@@ -15,8 +15,9 @@ New-Item -ItemType Directory -Force $dest | Out-Null
 Get-ChildItem $src -File | Where-Object { $_.Name -notlike '*.test.ts' } | Copy-Item -Destination $dest
 "Deploying $Name with: $((Get-ChildItem $dest).Name -join ', ')"
 
-# both functions check their callers themselves (Minecraft token / release token), so no Supabase JWT
-npx --yes supabase functions deploy $Name --project-ref $project --no-verify-jwt --workdir $work
+# both functions check their callers themselves (Minecraft token / release token), so no Supabase JWT.
+# --yes: running this script is the confirmation (the CLI refuses to prompt when run by an agent)
+npx --yes supabase functions deploy $Name --project-ref $project --no-verify-jwt --workdir $work --yes
 if ($LASTEXITCODE) { throw "deploy failed (exit code $LASTEXITCODE)" }
 Remove-Item $work -Recurse -Force
 "Deployed $Name"
