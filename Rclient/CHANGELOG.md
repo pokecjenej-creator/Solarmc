@@ -1,5 +1,10 @@
 # Solar Client changelog
 
+## 1.0.37 (2026-12-06)
+
+### New
+- Snowman Builders: an animated cape for the Solar team (Owner and Admin tags) where LilReaper6 and VETRIXX build a snowman, like on the launcher's home page.
+
 ## 1.0.36 (2026-12-06)
 
 ### New
