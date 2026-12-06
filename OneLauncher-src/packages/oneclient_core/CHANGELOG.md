@@ -1,5 +1,15 @@
 # Solar Client changelog
 
+## 1.0.36 (2026-12-06)
+
+### New
+- A new home page background: a snowy winter evening with a cabin, a Christmas tree and LilReaper6 and VETRIXX building a snowman, all in pixel art and animated.
+- Snow falls over the whole launcher. Turn it off in Settings > Appearance > Snow.
+- Search in the Wardrobe: type a name to find cosmetics, skins, outfits, emotes and capes.
+
+### Improved
+- The home page shows the whole background: news and partners now start below it, scroll down to see them.
+
 ## 1.0.35 (2026-12-06)
 
 ### New
