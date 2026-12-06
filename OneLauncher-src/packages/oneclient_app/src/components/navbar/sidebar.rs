@@ -66,6 +66,10 @@ fn items(route: &Route, admin: bool, unread_chats: bool) -> Vec<Item> {
             dot: unread_chats,
         },
     ];
+    // December to 6 January: the advent calendar and the Winter Holidays event, right after the Cosmetics Store
+    if crate::view::app::christmas_season() {
+        list.insert(4, Item { icon: IconType::Calendar, label: "Christmas", target: Route::Christmas {}, active: *route == Route::Christmas {}, dot: false });
+    }
     if admin {
         list.push(Item { icon: IconType::Key01, label: "Admin", target: Route::Admin {}, active: *route == Route::Admin {}, dot: false });
     }

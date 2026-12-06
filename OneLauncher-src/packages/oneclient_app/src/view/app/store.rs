@@ -307,6 +307,8 @@ fn effect_color(id: &str) -> Color {
         "boots_lava" => Color::from_rgb(255, 106, 20),
         "boots_crystal" => Color::from_rgb(200, 160, 255),
         // 1.0.22 items: one colour per kind
+        // 1.0.35 winter cosmetics (advent calendar and the Winter Holidays event)
+        _ if id.starts_with("xmas_") => Color::from_rgb(214, 48, 58),
         _ if id.starts_with("wings_") => Color::from_rgb(140, 200, 255),
         _ if id.starts_with("pack_") => Color::from_rgb(214, 160, 90),
         _ if id.starts_with("pet_") => Color::from_rgb(126, 216, 106),
@@ -328,7 +330,7 @@ fn cape_preview(id: &str) -> String {
 fn preview(item: &StoreItem) -> Element {
     if item.slot == "cape" {
         let image = AssetImage::new(cape_preview(&item.id), 110.);
-        if !item.id.starts_with("anim_") {
+        if !item.id.starts_with("anim_") && item.id != "xmas_snow_cape" {
             return image.into_element();
         }
         // animated capes: the store shows the first frame with an ANIMATED tag

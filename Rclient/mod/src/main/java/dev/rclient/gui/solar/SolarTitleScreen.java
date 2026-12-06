@@ -2,6 +2,8 @@ package dev.rclient.gui.solar;
 
 import dev.rclient.RClient;
 import dev.rclient.compat.Gfx;
+import dev.rclient.gui.WinterLook;
+import dev.rclient.solar.Winter;
 import dev.rclient.solar.Changelog;
 import dev.rclient.util.Branding;
 import dev.rclient.util.Theme;
@@ -89,6 +91,11 @@ public class SolarTitleScreen extends Screen {
             sx -= s + GAP;
             addRenderableWidget(SolarButton.iconOnly(sx, 4 + s + GAP, s, Icon.TROPHY, "Leaderboard",
                     () -> { Minecraft mc = Minecraft.getInstance(); mc.setScreen(SocialScreens.leaderboard(this)); }));
+            if (Winter.season()) {
+                sx -= s + GAP;
+                addRenderableWidget(SolarButton.iconOnly(sx, 4 + s + GAP, s, Icon.GIFT, "Advent calendar",
+                        () -> { Minecraft mc = Minecraft.getInstance(); mc.setScreen(SolarScreens.advent(this)); }));
+            }
             if (modMenu) {
                 qx -= s + GAP;
                 addRenderableWidget(SolarButton.iconOnly(qx, 4, s, Icon.MODS, "Mods", () -> {
@@ -147,6 +154,7 @@ public class SolarTitleScreen extends Screen {
     @Override
     public void renderBackground(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
         super.renderBackground(ctx, mouseX, mouseY, delta);
+        if (WinterLook.on()) WinterLook.snow(ctx, width, height, System.currentTimeMillis());
         drawPanel(ctx);
     }
 
@@ -165,6 +173,7 @@ public class SolarTitleScreen extends Screen {
         int total = LOGO_SIZE + 8 + titleW;
         int lx = (width - total) / 2;
         Gfx.blit(ctx, LOGO, lx, top, 0, 0, LOGO_SIZE, LOGO_SIZE, 512, 512, 512, 512, 0xFFFFFFFF);
+        if (WinterLook.on()) WinterLook.hatOnLogo(ctx, lx, top, LOGO_SIZE, 1f);
         Gfx.push(ctx);
         Gfx.translate(ctx, lx + LOGO_SIZE + 8, top + (LOGO_SIZE - 8 * scale) / 2f);
         Gfx.scale(ctx, scale);

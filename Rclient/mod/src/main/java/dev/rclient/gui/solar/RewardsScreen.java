@@ -3,6 +3,7 @@ package dev.rclient.gui.solar;
 import dev.rclient.solar.DailyWatcher;
 import dev.rclient.solar.Json;
 import dev.rclient.solar.SolarApi;
+import dev.rclient.solar.Winter;
 import dev.rclient.util.Theme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -84,6 +85,13 @@ public class RewardsScreen extends Screen {
             addRenderableWidget(new SolarButton(x + W - 110, height - 28, 110, 20, Icon.CROWN, Component.literal("Leaderboard"), () -> {
                 Minecraft mc = Minecraft.getInstance();
                 mc.setScreen(SocialScreens.leaderboard(this));
+            }));
+        }
+        if (Winter.season()) {
+            // the advent calendar lives next to the daily rewards in December
+            addRenderableWidget(new SolarButton(x + 102, height - 28, 84, 20, Icon.GIFT, Component.literal("Advent"), () -> {
+                Minecraft mc = Minecraft.getInstance();
+                mc.setScreen(SolarScreens.advent(this));
             }));
         }
         if (daily == null) return;

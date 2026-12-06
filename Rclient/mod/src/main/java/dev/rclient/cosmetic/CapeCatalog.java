@@ -28,7 +28,9 @@ public final class CapeCatalog {
             "cape_dragon_scale", "cape_mushroom", "cape_hearts", "anim_fireworks", "anim_lava_lamp", "anim_storm",
             "anim_warp", "anim_rainbow", "anim_winter", "anim_heartbeat", "anim_swirl",
             // special capes, never sold: unlocked by a player tag or for one player (cosmetics/make-special-capes.py)
-            "cape_beta", "cape_admin", "cape_owner", "cape_myval");
+            "cape_beta", "cape_admin", "cape_owner", "cape_myval",
+            // 1.0.35 advent calendar, door 24 (cosmetics/make-winter-cape.py)
+            "xmas_snow_cape");
 
     /** Animated capes: id -> frame count (textures capes/&lt;id&gt;_&lt;n&gt;.png, made by cosmetics/make-anim-capes.py). */
     public static final Map<String, Integer> ANIMATED = Stream.concat(
@@ -36,7 +38,7 @@ public final class CapeCatalog {
                     "anim_fireworks", "anim_lava_lamp", "anim_storm", "anim_warp", "anim_rainbow", "anim_winter",
                     "anim_heartbeat", "anim_swirl").map(id -> Map.entry(id, 8)),
             // the special capes are HD (640x320) with 16 frames, a 2 second loop
-            Stream.of("cape_beta", "cape_admin", "cape_owner", "cape_myval").map(id -> Map.entry(id, 16)))
+            Stream.of("cape_beta", "cape_admin", "cape_owner", "cape_myval", "xmas_snow_cape").map(id -> Map.entry(id, 16)))
             .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
     private static final long FRAME_MS = 125;
 

@@ -112,6 +112,7 @@ public final class ConnectionScreens {
         Gfx.liftZ(ctx, 500);
         ctx.fillGradient(0, 0, w, h, 0xFF07060A, bad ? 0xFF1A0A06 : 0xFF1A1405);
         stars(ctx, w, h, now);
+        if (WinterLook.on()) WinterLook.snow(ctx, w, h, now);
 
         // where the buttons start: everything else is laid out above them
         int buttonsTop = h;
@@ -138,6 +139,7 @@ public final class ConnectionScreens {
         int ls = Math.round(logo * (1f + 0.03f * breathe));
         Gfx.blit(ctx, LoadingScreenRenderer.LOGO, cx - ls / 2, cy - ls / 2, 0, 0, ls, ls, 512, 512, 512, 512,
                 Theme.withAlpha(bad ? 0xB0B0B0 : 0xFFFFFF, a));
+        if (WinterLook.on()) WinterLook.hatOnLogo(ctx, cx - ls / 2, cy - ls / 2, ls, a);
         if (!bad) orbit(ctx, cx, cy, logo * 0.6f, now, a);
 
         // title, status, progress

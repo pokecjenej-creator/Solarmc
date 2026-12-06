@@ -443,13 +443,22 @@ pub struct AdminStats {
 
 /// Public: no sign-in needed to read news.
 async fn call_public(action: &str) -> Result<Value, String> {
+    call_public_with(action, json!({})).await
+}
+
+/// A public action with extra fields in the body (e.g. which event).
+async fn call_public_with(action: &str, extra: Value) -> Result<Value, String> {
     let state = launcher::state().map_err(|e| e.to_string())?;
+    let mut body = json!({ "action": action });
+    if let (Value::Object(b), Value::Object(e)) = (&mut body, extra) {
+        b.extend(e);
+    }
     let response = state
         .services
         .requester
         .http()
         .post(API)
-        .json(&json!({ "action": action }))
+        .json(&body)
         .timeout(Duration::from_secs(20))
         .send()
         .await
@@ -650,7 +659,7 @@ pub fn format_hours(hours: f64) -> String {
     }
 }
 
-// ---------------- community events (Corrupted Universe) ----------------
+// ---------------- community events (Corrupted Universe, Winter Holidays) ----------------
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct EventReward {
@@ -678,7 +687,11 @@ pub struct EventTop {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommunityEvent {
+    #[serde(default)]
+    pub id: String,
     pub name: String,
+    /// the event server, or "" for playtime events (every minute with Solar Client counts)
+    #[serde(default)]
     pub server: String,
     pub goal_hours: i64,
     pub hours: f64,
@@ -693,19 +706,103 @@ pub struct CommunityEvent {
     pub coin_rewards: Vec<EventCoinReward>,
     pub rewards: Vec<EventReward>,
     pub top: Vec<EventTop>,
+    /// playtime events run by date: ISO start and end (end = first moment after the last day)
+    #[serde(default)]
+    pub starts_at: Option<String>,
+    #[serde(default)]
+    pub ends_at: Option<String>,
 }
 
 /// The Corrupted Universe event: community hours, rewards and top players (with your own hours when signed in).
 pub async fn community_event() -> Result<CommunityEvent, String> {
-    launcher::off_ui(async {
-        let v = match call("event", json!({ "event": "cu" })).await {
+    community_event_by_id("cu").await
+}
+
+/// Any community event by id ("cu", "holiday").
+pub async fn community_event_by_id(id: &'static str) -> Result<CommunityEvent, String> {
+    launcher::off_ui(async move {
+        let v = match call("event", json!({ "event": id })).await {
             Ok(v) => v,
             // not signed in: the event is public, just without your own hours
-            Err(_) => call_public("event").await?,
+            Err(_) => call_public_with("event", json!({ "event": id })).await?,
         };
         parse::<CommunityEvent>(v)
     })
     .await
+}
+
+// ---------------- advent calendar (1-24 December, catch-up until 6 January) ----------------
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct AdventItem {
+    pub id: String,
+    pub slot: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct AdventDoor {
+    pub day: u32,
+    #[serde(default)]
+    pub coins: i64,
+    /// a winter cosmetic instead of coins (days 6, 12, 18, 24)
+    #[serde(default)]
+    pub item: Option<AdventItem>,
+    #[serde(default)]
+    pub claimed: bool,
+    /// the server lets you open it now
+    #[serde(default)]
+    pub openable: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct AdventOpened {
+    pub day: u32,
+    #[serde(default)]
+    pub coins: i64,
+    #[serde(default)]
+    pub item: Option<AdventItem>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdventState {
+    pub year: i32,
+    pub today: String,
+    /// doors that have come (catch-up included)
+    pub open: u32,
+    /// false before 1 December and after the last catch-up day
+    pub active: bool,
+    #[serde(default)]
+    pub last_day: String,
+    #[serde(default)]
+    pub reset_at: String,
+    /// playtime still needed today before doors open
+    #[serde(default)]
+    pub need_minutes: i64,
+    #[serde(default)]
+    pub coins: i64,
+    pub doors: Vec<AdventDoor>,
+    /// what advent_claim just opened
+    #[serde(default)]
+    pub claimed: Option<AdventOpened>,
+}
+
+impl AdventState {
+    pub fn ready(&self) -> usize {
+        self.doors.iter().filter(|d| d.openable).count()
+    }
+}
+
+pub async fn advent() -> Result<AdventState, String> {
+    launcher::off_ui(async { parse::<AdventState>(call("advent", json!({})).await?) }).await
+}
+
+/// Opens one door; the server refuses doors that haven't come yet or were opened already.
+pub async fn advent_claim(day: u32) -> Result<AdventState, String> {
+    launcher::off_ui(async move { parse::<AdventState>(call("advent_claim", json!({ "day": day })).await?) }).await
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
