@@ -6,7 +6,12 @@ use uuid::Uuid;
 
 use crate::chat::FriendRequestStatus;
 use crate::components::{Avatar, Button, TextInput};
-use crate::hooks::{Actions, use_chat_friend_request, use_chat_inbox, use_chat_roster, use_dispatch};
+use crate::hooks::{
+    Actions, JoinOutcome, use_active_cluster_id, use_chat_friend_request, use_chat_inbox, use_chat_roster,
+    use_dispatch,
+};
+use crate::i18n::{t, tf};
+use crate::solar_social::join::{self, JoinTarget, PartyFollow};
 use crate::solar_social::{self as social, FriendEntry, FriendsState, parse_uuid};
 use crate::theme::{colors, rounded, text_size};
 
@@ -41,6 +46,8 @@ impl Component for FriendsList {
         let expanded = use_state(|| None::<String>);
         let confirm_remove = use_state(|| None::<String>);
         let action_error = use_state(|| None::<String>);
+        let join_notice = use_state(|| None::<JoinNotice>);
+        let joiner = Joiner { notice: join_notice, preferred: *use_active_cluster_id().read() };
 
         let Some(client) = social::client() else { return note("Signed out.") };
         let snapshot = client.friends_snapshot();
@@ -81,6 +88,7 @@ impl Component for FriendsList {
             FriendRequestStatus::Idle => None,
         });
         list = list.maybe_child(action_error.read().clone().map(error_line));
+        list = list.maybe_child(join_notice.read().clone().map(|n| join_notice_row(n, &dispatch, joiner)));
 
         let Some(s) = snapshot else {
             return list.child(note("Loading your friends...")).into_element();
@@ -115,7 +123,7 @@ impl Component for FriendsList {
         }
 
         // ---- party ----
-        list = party_block(list, &s, self.me, &dispatch, action_error);
+        list = party_block(list, &s, self.me, &dispatch, action_error, joiner);
 
         // ---- chats (party, club) ----
         let groups: Vec<_> = inbox.conversations.iter().filter(|c| c.kind != GroupKind::Dm).cloned().collect();
@@ -167,6 +175,7 @@ impl Component for FriendsList {
                     action_error,
                     can_party_invite,
                     can_club_invite,
+                    joiner,
                 ));
             }
         }
@@ -283,13 +292,54 @@ fn party_action(
     });
 }
 
-fn party_block(mut list: Rect, s: &FriendsState, me: Uuid, dispatch: &Actions, error: State<Option<String>>) -> Rect {
+/// Accepts a party invite, then starts the game on the leader's server when they are on one.
+fn accept_party(dispatch: &Actions, mut error: State<Option<String>>, id: i64, joiner: Joiner) {
+    let dispatch = dispatch.clone();
+    spawn(async move {
+        match social::party_accept(id).await {
+            Ok(state) => {
+                let follow = join::party_follow(&state);
+                if let Some(client) = social::client() {
+                    client.keep_state(state);
+                }
+                error.set(None);
+                bump(&dispatch);
+                dispatch.refresh_chat();
+                match follow {
+                    PartyFollow::Join(target) => joiner.run(&dispatch, target, false).await,
+                    PartyFollow::NotOnServer(name) => joiner.show(JoinNotice::PartyIdle(name)),
+                    PartyFollow::Nothing => {}
+                }
+            }
+            Err(e) => {
+                error.set(Some(e));
+                bump(&dispatch);
+            }
+        }
+    });
+}
+
+fn party_block(
+    mut list: Rect,
+    s: &FriendsState,
+    me: Uuid,
+    dispatch: &Actions,
+    error: State<Option<String>>,
+    joiner: Joiner,
+) -> Rect {
     for inv in &s.invites {
         let (yes, no) = (dispatch.clone(), dispatch.clone());
         let id = inv.party;
         list = list.child(section("PARTY INVITE")).child(
             row(parse_uuid(&inv.from).unwrap_or_default(), inv.from_name.clone(), "Invited you to their party".into(), true)
-                .child(Button::new().primary().small().text("Join").on_press(move |_| party_action(&yes, error, social::party_accept(id))))
+                .child(
+                    Button::new()
+                        .primary()
+                        .small()
+                        .enabled(!joiner.busy())
+                        .text("Join")
+                        .on_press(move |_| accept_party(&yes, error, id, joiner)),
+                )
                 .child(Button::new().secondary().small().text("Decline").on_press(move |_| party_action(&no, error, social::party_decline(id)))),
         );
     }
@@ -334,12 +384,24 @@ fn friend_row(
     error: State<Option<String>>,
     can_party_invite: bool,
     can_club_invite: bool,
+    joiner: Joiner,
 ) -> Element {
     let is_open = expanded.read().as_deref() == Some(f.uuid.as_str());
     let message = dispatch.clone();
     let key = f.uuid.clone();
+    let join_button = join::joinable(f).map(|target| {
+        let dispatch = dispatch.clone();
+        Button::new()
+            .primary()
+            .small()
+            .enabled(!joiner.busy())
+            .text(t("oneclient.solar.join.button"))
+            .on_press(move |_| joiner.start(&dispatch, target.clone(), false))
+            .into_element()
+    });
     let mut top = row(player, f.name.clone(), where_text(f), f.online)
         .maybe_child((unread > 0).then(|| badge(unread)))
+        .maybe_child(join_button)
         .child(Button::new().secondary().small().text("Message").on_press(move |_| message.start_direct_message(player)))
         .child(Button::new().ghost().small().text("...").on_press(move |_| {
             let next = if expanded.peek().as_deref() == Some(key.as_str()) { None } else { Some(key.clone()) };
@@ -395,4 +457,169 @@ fn friend_row(
             }),
     );
     rect().vertical().width(Size::fill()).spacing(4.).child(top).child(menu).into_element()
+}
+
+// ---- Join friend ----
+
+/// The Join status line on the Friends page.
+#[derive(Clone, Debug, PartialEq)]
+enum JoinNotice {
+    Starting(String),
+    Installing(String),
+    Outcome(JoinOutcome),
+    /// Installing ran, and there is still no instance for the version.
+    InstallFailed(String),
+    /// Joined a party whose leader isn't on a server.
+    PartyIdle(String),
+}
+
+/// Starts joins and keeps their status for the page; `preferred` is the instance picked on Home.
+#[derive(Clone, Copy, PartialEq)]
+struct Joiner {
+    notice: State<Option<JoinNotice>>,
+    preferred: Option<i64>,
+}
+
+impl Joiner {
+    fn busy(self) -> bool {
+        matches!(*self.notice.read(), Some(JoinNotice::Starting(_) | JoinNotice::Installing(_)))
+    }
+
+    fn show(self, notice: JoinNotice) {
+        let mut state = self.notice;
+        state.set(Some(notice));
+    }
+
+    fn dismiss(self) {
+        let mut state = self.notice;
+        state.set(None);
+    }
+
+    fn start(self, dispatch: &Actions, target: JoinTarget, install: bool) {
+        let dispatch = dispatch.clone();
+        spawn(async move { self.run(&dispatch, target, install).await });
+    }
+
+    async fn run(self, dispatch: &Actions, target: JoinTarget, install: bool) {
+        if self.busy() {
+            return;
+        }
+        let wanted = target.version.clone().unwrap_or_default();
+        self.show(if install { JoinNotice::Installing(wanted.clone()) } else { JoinNotice::Starting(target.name.clone()) });
+        let outcome = dispatch.join_friend(target, self.preferred, install).await;
+        self.show(match outcome {
+            JoinOutcome::Missing { .. } if install => JoinNotice::InstallFailed(wanted),
+            outcome => JoinNotice::Outcome(outcome),
+        });
+    }
+}
+
+/// The text of a Join status (shared with the tests).
+fn join_notice_text(notice: &JoinNotice) -> String {
+    match notice {
+        JoinNotice::Starting(name) => tf("oneclient.solar.join.starting", &[name]),
+        JoinNotice::Installing(version) => tf("oneclient.solar.join.installing", &[version]),
+        JoinNotice::InstallFailed(version) => tf("oneclient.solar.join.install_failed", &[version]),
+        JoinNotice::PartyIdle(name) => tf("oneclient.solar.join.party_idle", &[name]),
+        JoinNotice::Outcome(outcome) => match outcome {
+            JoinOutcome::Launched(t) => tf("oneclient.solar.join.launched", &[&t.name, &t.server]),
+            JoinOutcome::Running(t) => tf("oneclient.solar.join.running", &[&t.server]),
+            JoinOutcome::Missing { target, version, installable: true } => {
+                tf("oneclient.solar.join.missing", &[&target.name, version])
+            }
+            JoinOutcome::Missing { target, version, installable: false } => {
+                tf("oneclient.solar.join.unsupported", &[&target.name, version])
+            }
+            JoinOutcome::NoInstance => t("oneclient.solar.join.no_instance").to_string(),
+            JoinOutcome::Failed(e) => tf("oneclient.solar.join.failed", &[e]),
+        },
+    }
+}
+
+fn join_notice_row(notice: JoinNotice, dispatch: &Actions, joiner: Joiner) -> Element {
+    let error = matches!(
+        notice,
+        JoinNotice::InstallFailed(_)
+            | JoinNotice::Outcome(JoinOutcome::Failed(_) | JoinOutcome::NoInstance | JoinOutcome::Missing { installable: false, .. })
+    );
+    let busy = matches!(notice, JoinNotice::Starting(_) | JoinNotice::Installing(_));
+    let install = match &notice {
+        JoinNotice::Outcome(JoinOutcome::Missing { target, installable: true, .. }) => {
+            let (dispatch, target) = (dispatch.clone(), target.clone());
+            Some(
+                Button::new()
+                    .primary()
+                    .small()
+                    .text(t("oneclient.solar.join.install"))
+                    .on_press(move |_| joiner.start(&dispatch, target.clone(), true))
+                    .into_element(),
+            )
+        }
+        _ => None,
+    };
+    rect()
+        .vertical()
+        .width(Size::fill())
+        .padding(Gaps::new_symmetric(8., 10.))
+        .spacing(6.)
+        .corner_radius(rounded(8.))
+        .background(colors::component_bg())
+        .child(
+            label()
+                .text(join_notice_text(&notice))
+                .width(Size::fill())
+                .font_size(text_size(12.))
+                .color(if error { colors::danger() } else { colors::fg_primary() })
+                .max_lines(4),
+        )
+        .maybe_child((!busy).then(|| {
+            rect()
+                .horizontal()
+                .spacing(6.)
+                .maybe_child(install)
+                .child(
+                    Button::new()
+                        .ghost()
+                        .small()
+                        .text(t("oneclient.common.dismiss"))
+                        .on_press(move |_| joiner.dismiss()),
+                )
+                .into_element()
+        }))
+        .into_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn target() -> JoinTarget {
+        JoinTarget { name: "Pepa".into(), server: "mc.hypixel.net".into(), version: Some("1.8.9".into()) }
+    }
+
+    #[test]
+    fn join_notices_name_the_friend_server_and_version() {
+        let launched = join_notice_text(&JoinNotice::Outcome(JoinOutcome::Launched(target())));
+        assert!(launched.contains("Pepa") && launched.contains("mc.hypixel.net"), "{launched}");
+        let running = join_notice_text(&JoinNotice::Outcome(JoinOutcome::Running(target())));
+        assert!(running.contains("mc.hypixel.net"), "{running}");
+        let missing = join_notice_text(&JoinNotice::Outcome(JoinOutcome::Missing {
+            target: target(),
+            version: "1.8.9".into(),
+            installable: true,
+        }));
+        assert!(missing.contains("Pepa") && missing.contains("1.8.9"), "{missing}");
+        assert!(join_notice_text(&JoinNotice::PartyIdle("Boss".into())).contains("Boss"));
+        for n in [
+            JoinNotice::Starting("Pepa".into()),
+            JoinNotice::Installing("1.8.9".into()),
+            JoinNotice::InstallFailed("1.8.9".into()),
+            JoinNotice::Outcome(JoinOutcome::NoInstance),
+            JoinNotice::Outcome(JoinOutcome::Failed("boom".into())),
+            JoinNotice::Outcome(JoinOutcome::Missing { target: target(), version: "1.19.4".into(), installable: false }),
+        ] {
+            let text = join_notice_text(&n);
+            assert!(!text.is_empty() && !text.contains("%s"), "{n:?}: {text}");
+        }
+    }
 }
