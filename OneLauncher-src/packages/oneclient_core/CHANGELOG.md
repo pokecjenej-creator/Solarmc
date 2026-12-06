@@ -1,5 +1,14 @@
 # Solar Client changelog
 
+## 1.0.40 (2026-12-06)
+
+### New
+- Solar Settings now holds every mod: EvergreenHUD, PolyCrosshair and the general settings sit on the Mods tab next to the Solar mods, and their options open right in the Solar panel. Key binds and text fields are behind "More in OneConfig".
+- Wexro's own cape.
+
+### Improved
+- The More mods button is gone: everything is in Solar Settings.
+
 ## 1.0.39 (2026-12-06)
 
 ### New
