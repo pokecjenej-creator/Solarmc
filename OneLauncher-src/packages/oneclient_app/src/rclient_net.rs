@@ -832,3 +832,92 @@ pub async fn admin_event_set(event: String, active: bool) -> Result<Vec<AdminEve
     })
     .await
 }
+
+// ---------------- Solar+ (pay what you want on Ko-fi; server: solar-plus.ts) ----------------
+
+/// Your Solar+: the code to put in the Ko-fi message, the tier that counts now (0 = none) and until when.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlusStatus {
+    pub code: String,
+    pub tier: u8,
+    #[serde(default)]
+    pub until: Option<String>,
+    #[serde(default)]
+    pub kofi_url: Option<String>,
+    #[serde(default)]
+    pub coins: i64,
+}
+
+pub async fn plus_status() -> Result<PlusStatus, String> {
+    launcher::off_ui(async { parse(call("plus_status", json!({})).await?) }).await
+}
+
+/// A Ko-fi payment that came without a valid Solar+ code (admins give it to a player).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct KofiPayment {
+    pub txn: String,
+    pub amount: f64,
+    pub currency: String,
+    pub czk: f64,
+    #[serde(default)]
+    pub code: Option<String>,
+    #[serde(default)]
+    pub from: String,
+    #[serde(default)]
+    pub at: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlusAdmin {
+    #[serde(default)]
+    pub kofi_url: Option<String>,
+    #[serde(default)]
+    pub unassigned: Vec<KofiPayment>,
+}
+
+/// Admin: the Ko-fi page and the unassigned payments; `kofi_url` also saves a new Ko-fi page.
+pub async fn admin_plus(kofi_url: Option<String>) -> Result<PlusAdmin, String> {
+    launcher::off_ui(async move {
+        let body = match kofi_url {
+            Some(u) => json!({ "kofiUrl": u }),
+            None => json!({}),
+        };
+        parse(call("admin_plus", body).await?)
+    })
+    .await
+}
+
+pub async fn admin_plus_assign(txn: String, name: String) -> Result<PlusAdmin, String> {
+    launcher::off_ui(async move { parse(call("admin_plus_assign", json!({ "txn": txn, "name": name })).await?) }).await
+}
+
+#[cfg(test)]
+mod plus_tests {
+    use super::*;
+
+    #[test]
+    fn plus_status_reads_the_server_reply() {
+        let s: PlusStatus = parse(json!({
+            "code": "SOLAR-AB12CD", "tier": 2, "until": "2027-01-05T12:00:00Z",
+            "kofiUrl": "https://ko-fi.com/solar", "coins": 3000
+        }))
+        .unwrap();
+        assert_eq!(s.code, "SOLAR-AB12CD");
+        assert_eq!(s.tier, 2);
+        assert_eq!(s.kofi_url.as_deref(), Some("https://ko-fi.com/solar"));
+        let none: PlusStatus = parse(json!({ "code": "SOLAR-AB12CD", "tier": 0, "until": null, "kofiUrl": null })).unwrap();
+        assert_eq!((none.tier, none.until, none.kofi_url), (0, None, None));
+    }
+
+    #[test]
+    fn admin_plus_reads_unassigned_payments() {
+        let a: PlusAdmin = parse(json!({ "kofiUrl": null, "unassigned": [
+            { "txn": "t1", "amount": 4.0, "currency": "EUR", "czk": 100.0, "code": null, "from": "Pepa", "at": "2026-12-06T10:00:00Z" }
+        ]}))
+        .unwrap();
+        assert_eq!(a.unassigned.len(), 1);
+        assert_eq!(a.unassigned[0].czk, 100.0);
+    }
+}

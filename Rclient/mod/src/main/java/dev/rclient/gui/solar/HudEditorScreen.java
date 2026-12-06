@@ -29,13 +29,22 @@ public class HudEditorScreen extends Screen {
     private boolean guideX, guideY;
 
     public HudEditorScreen(Screen parent) {
-        super(Component.literal("Edit HUD Layout"));
+        this(parent, Component.literal("Edit HUD Layout"));
+    }
+
+    protected HudEditorScreen(Screen parent, Component title) {
+        super(title);
         this.parent = parent;
     }
 
     @Override
     protected void init() {
         SolarMods.editing = true;
+        addButtons();
+    }
+
+    /** The buttons at the bottom (the Right Shift screen has its own, see {@link SolarHomeScreen}). */
+    protected void addButtons() {
         int bw = 100, y = height - 28;
         addRenderableWidget(new SolarButton(width / 2 - bw - 2, y, bw, 18, Component.literal("Reset positions"), () -> {
             SolarMods.resetPositions();
@@ -178,15 +187,28 @@ public class HudEditorScreen extends Screen {
         super.removed();
     }
 
-    /** No blur: the game stays visible behind the widgets. */
+    /** True: the game is blurred behind the widgets (the Right Shift screen); false: it stays sharp (the editor). */
+    protected boolean blurGame() {
+        return false;
+    }
+
+    /** Drawn over the background and under the widgets (the Right Shift screen's logo). */
+    protected void drawBackdrop(GuiGraphics ctx, int mouseX, int mouseY) {}
+
+    protected Screen parent() {
+        return parent;
+    }
+
     @Override
     public void renderBackground(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
         Minecraft mc = Minecraft.getInstance();
-        ctx.fill(0, 0, width, height, mc.level == null ? 0xFF101010 : 0x50000000);
+        if (blurGame()) super.renderBackground(ctx, mouseX, mouseY, delta);
+        else ctx.fill(0, 0, width, height, mc.level == null ? 0xFF101010 : 0x50000000);
         for (int gx = 0; gx < width; gx += 16) ctx.fill(gx, 0, gx + 1, height, 0x0DFFFFFF);
         for (int gy = 0; gy < height; gy += 16) ctx.fill(0, gy, width, gy + 1, 0x0DFFFFFF);
         if (guideX) ctx.fill(width / 2, 0, width / 2 + 1, height, 0xAAFFC400);
         if (guideY) ctx.fill(0, height / 2, width, height / 2 + 1, 0xAAFFC400);
+        drawBackdrop(ctx, mouseX, mouseY);
 
         if (SolarMods.CROSSHAIR.enabled()) SolarMods.CROSSHAIR.drawAt(ctx, (width - 1) / 2, (height - 1) / 2);
         HudMod hover = dragging != null ? dragging : at(mouseX, mouseY);
@@ -202,7 +224,7 @@ public class HudEditorScreen extends Screen {
                 ctx.drawString(font, label, b[0], ly, Theme.YELLOW, true);
             }
         }
-        String hint = shown().isEmpty() ? "Turn on a Solar HUD mod in SolarConfig to place it here."
+        String hint = shown().isEmpty() ? "Turn on a Solar HUD mod in Solar Settings to place it here."
                 : "Drag to move  •  drag the corner or scroll to resize";
         int hy = height - 46;
         ctx.fill(width / 2 - font.width(hint) / 2 - 6, hy - 3, width / 2 + font.width(hint) / 2 + 6, hy + 11, 0xAA000000);

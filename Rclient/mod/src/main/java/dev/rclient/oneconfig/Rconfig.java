@@ -16,7 +16,7 @@ import java.lang.reflect.Proxy;
 public final class Rconfig {
     private Rconfig() {}
 
-    public static final String NAME = "SolarConfig";
+    public static final String NAME = "Solar Settings";
 
     // Solar Client palette (yellow/black)
     private static final int BLACK = 0xFF0A0907, SIDEBAR = 0xFF110F0A, PANEL = 0xFF18150C, PANEL2 = 0xFF1E1A0E;

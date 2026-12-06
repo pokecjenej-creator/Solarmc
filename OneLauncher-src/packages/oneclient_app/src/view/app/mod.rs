@@ -8,6 +8,7 @@ mod corrupted;
 pub mod friends;
 mod store;
 mod referral;
+mod solar_plus;
 mod stats;
 mod wardrobe;
 
@@ -87,5 +88,6 @@ pub use corrupted::CorruptedUniverse;
 pub use friends::FriendsPage;
 pub use store::{CosmeticsStore, OwnedCosmetics};
 pub use referral::Referral;
+pub use solar_plus::SolarPlus;
 pub use stats::Stats;
 pub use wardrobe::Wardrobe;

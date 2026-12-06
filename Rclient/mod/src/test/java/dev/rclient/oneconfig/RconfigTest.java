@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class RconfigTest {
     @Test
     void oneConfigsOwnGroupIsSolarConfig() {
-        assertEquals("SolarConfig", Rconfig.groupTitle("oneconfig", "OneConfig"));
+        assertEquals("Solar Settings", Rconfig.groupTitle("oneconfig", "OneConfig"));
     }
 
     @Test
@@ -18,7 +18,7 @@ class RconfigTest {
     @Test
     void anyTextThatSaysOneConfigIsRenamed() {
         // titles can come from another mod that names OneConfig, e.g. "Keybinds (OneConfig)"
-        assertEquals("Keybinds (SolarConfig)", Rconfig.groupTitle("x", "Keybinds (OneConfig)"));
+        assertEquals("Keybinds (Solar Settings)", Rconfig.groupTitle("x", "Keybinds (OneConfig)"));
     }
 
     @Test

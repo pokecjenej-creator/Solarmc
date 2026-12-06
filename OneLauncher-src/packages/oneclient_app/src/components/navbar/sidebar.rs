@@ -58,6 +58,7 @@ fn items(route: &Route, admin: bool, unread_chats: bool) -> Vec<Item> {
         Item { icon: IconType::Globe01, label: "Corrupted Universe", target: Route::CorruptedUniverse {}, active: *route == Route::CorruptedUniverse {}, dot: false },
         Item { icon: IconType::LineChartUp01, label: "Playtime", target: Route::Stats {}, active: *route == Route::Stats {}, dot: false },
         Item { icon: IconType::Users01, label: "Referral", target: Route::Referral {}, active: *route == Route::Referral {}, dot: false },
+        Item { icon: IconType::Plus, label: "Solar+", target: Route::SolarPlus {}, active: *route == Route::SolarPlus {}, dot: false },
         Item {
             icon: IconType::MessageTextSquare01,
             label: "Friends",

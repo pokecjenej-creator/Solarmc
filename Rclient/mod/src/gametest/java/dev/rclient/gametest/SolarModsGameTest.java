@@ -61,8 +61,27 @@ public class SolarModsGameTest implements FabricClientGameTest {
             ctx.waitTicks(10);
             ctx.takeScreenshot("mods-hud-coords-crosshair");
 
-            // Right Shift is OneConfig's own key now (no Solar key or screen swap). OneConfig reads the key state from
-            // GLFW, which the test input doesn't change, so open SolarConfig the way that key does.
+            // Right Shift is OneConfig's own key; from the game it shows Solar's screen (RightShift / ScreenSwapMixin).
+            // OneConfig reads the key state from GLFW, which the test input doesn't change, so open it the way that key does.
+            ctx.runOnClient(mc -> openCard(null));
+            ctx.waitTicks(40);
+            String home = ctx.computeOnClient(mc -> mc.screen == null ? "none" : mc.screen.getClass().getName());
+            if (!home.endsWith("SolarHomeScreen")) throw new AssertionError("Right Shift did not show the Solar screen: " + home);
+            ctx.takeScreenshot("solar-home-rshift");
+            // Solar Settings, then each tab
+            ctx.runOnClient(mc -> mc.setScreen(new dev.rclient.gui.solar.SolarSettingsScreen(mc.screen, null)));
+            ctx.waitTicks(10);
+            ctx.takeScreenshot("solar-settings-mods");
+            for (String tab : new String[]{"Settings", "Cosmetics", "Profiles"}) {
+                ctx.runOnClient(mc -> press(mc.screen, tab));
+                ctx.waitTicks(5);
+                ctx.takeScreenshot("solar-settings-" + tab.toLowerCase(java.util.Locale.ROOT));
+            }
+            ctx.setScreen(() -> null);
+            ctx.waitTicks(5);
+            // OneConfig's own menu still opens from another screen (Solar Settings' "More mods")
+            ctx.runOnClient(mc -> mc.setScreen(new net.minecraft.client.gui.screens.PauseScreen(true)));
+            ctx.waitTicks(5);
             ctx.runOnClient(mc -> openCard(null));
             ctx.waitTicks(40);
             String opened = ctx.computeOnClient(mc -> mc.screen == null ? "none" : mc.screen.getClass().getName());
@@ -203,6 +222,17 @@ public class SolarModsGameTest implements FabricClientGameTest {
                 SolarMods.save();
             });
         }
+    }
+
+    /** Presses the button labelled {@code label} on a screen. */
+    private static void press(net.minecraft.client.gui.screens.Screen screen, String label) {
+        for (var child : screen.children()) {
+            if (child instanceof dev.rclient.gui.solar.SolarButton b && b.getMessage().getString().equals(label)) {
+                b.press();
+                return;
+            }
+        }
+        throw new AssertionError("no button " + label + " on " + screen.getClass().getSimpleName());
     }
 
     private static boolean isOneConfigScreen(Object screen) {
