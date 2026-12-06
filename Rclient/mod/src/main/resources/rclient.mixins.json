@@ -33,7 +33,11 @@
     "ConnectScreenServerMixin",
     "ProgressScreenAccessor",
     "DisconnectedScreenAccessor",
-    "VanillaButtonMixin"
+    "VanillaButtonMixin",
+    "ChatComponentMixin",
+    "ChatScreenMixin",
+    "ComboMixin",
+    "ComboAttackMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -20,7 +20,11 @@ public abstract class TextHudMod extends HudMod {
     }
 
     protected TextHudMod(String id, String name, Category category, boolean defaultEnabled) {
-        super(id, name, category, false, defaultEnabled);
+        this(id, name, category, false, defaultEnabled);
+    }
+
+    protected TextHudMod(String id, String name, Category category, boolean isNew, boolean defaultEnabled) {
+        super(id, name, category, isNew, defaultEnabled);
     }
 
     /** The text to show; {@code preview} means sample values (no world, or the HUD editor). */

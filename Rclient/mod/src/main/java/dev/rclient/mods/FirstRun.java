@@ -11,6 +11,8 @@ public final class FirstRun {
     public static final List<String> ZOOM_MODS = List.of("zoomify", "ok_zoomer", "logical_zoom", "wi_zoom");
     /** Other toggle sprint mods: with one installed, Solar's Toggle Sprint starts off. */
     public static final List<String> SPRINT_MODS = List.of("polysprint", "togglesprint", "toggle-sprint");
+    /** Other chat mods (timestamps, stacking): with one installed, Solar's Chat starts off. */
+    public static final List<String> CHAT_MODS = List.of("chatpatches", "chatting");
     /** Solar HUD widgets that EvergreenHUD also has: with EvergreenHUD installed they start off, so nothing shows twice. */
     public static final List<String> EVERGREEN_DUPLICATES = List.of("coordinates", "fps", "cps", "ping", "clock",
             "direction", "memory", "keystrokes", "armorstatus", "potioneffects");
@@ -27,6 +29,7 @@ public final class FirstRun {
                 case "crosshair" -> loaded.test("polycrosshair");
                 case "zoom" -> anyLoaded(ZOOM_MODS, loaded);
                 case "togglesprint" -> anyLoaded(SPRINT_MODS, loaded);
+                case "chat" -> anyLoaded(CHAT_MODS, loaded);
                 default -> EVERGREEN_DUPLICATES.contains(m.id) && loaded.test("evergreenhud");
             };
             if (clash) m.setEnabled(false);

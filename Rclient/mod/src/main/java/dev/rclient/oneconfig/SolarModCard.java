@@ -63,7 +63,7 @@ final class SolarModCard extends Config {
     protected Tree makeTree() {
         SolarMod m = mod();
         Tree t = Tree.tree(SolarConfigCards.configId(m.id));
-        if (m != SolarMods.GLOBAL) {
+        if (m != SolarMods.GLOBAL && m.hasSwitch()) {
             // the card's own switch (OneConfig's master toggle)
             Property<Boolean> on = Properties.simple("enabled", "Enabled", m.description(), m.enabled(), Boolean.class);
             on.addMetadata("hidden", true);
@@ -72,6 +72,12 @@ final class SolarModCard extends Config {
             t.put(on);
         }
         for (Setting<?> s : m.settings()) add(t, s);
+        for (SolarMod.Action a : m.actions()) {
+            TreeBuilders.button(t, a.id(), a.title(), a.button(), a.description(), () -> {
+                a.run().run();
+                return Unit.INSTANCE;
+            });
+        }
         if (m instanceof HudMod || m == SolarMods.GLOBAL) {
             TreeBuilders.button(t, "hudLayout", "HUD layout", "Edit",
                     "Move and resize the Solar HUD widgets on your screen.", () -> {
@@ -107,7 +113,7 @@ final class SolarModCard extends Config {
     }
 
     private static void showValues(SolarMod m, Tree tree) {
-        if (m != SolarMods.GLOBAL) set(tree, "enabled", m.enabled());
+        if (m != SolarMods.GLOBAL && m.hasSwitch()) set(tree, "enabled", m.enabled());
         for (Setting<?> s : m.settings()) {
             Object v = s.get();
             if (s instanceof Setting.Int) v = ((Integer) v).floatValue();

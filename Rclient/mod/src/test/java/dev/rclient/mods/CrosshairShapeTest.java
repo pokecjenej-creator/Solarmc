@@ -76,4 +76,39 @@ class CrosshairShapeTest {
         assertTrue(covers(r, 4, 1));
         assertFalse(covers(r, 4, 2));
     }
+
+    @Test
+    void xHasFourDiagonalArmsWithGap() {
+        List<int[]> r = CrosshairShape.rects(Style.X, 3, 1, 1, false);
+        assertFalse(covers(r, 0, 0));
+        assertFalse(covers(r, 1, 1));
+        assertTrue(covers(r, 2, 2));
+        assertTrue(covers(r, -4, 4));
+        assertTrue(covers(r, 4, -4));
+        assertTrue(covers(r, -2, -2));
+        assertFalse(covers(r, 5, 5));
+        assertFalse(covers(r, 2, 0));
+    }
+
+    @Test
+    void arrowPointsUpBelowTheCentre() {
+        List<int[]> r = CrosshairShape.rects(Style.ARROW, 3, 1, 1, false);
+        assertFalse(covers(r, 0, 0));
+        assertTrue(covers(r, 0, 2));  // tip
+        assertTrue(covers(r, 3, 5));
+        assertTrue(covers(r, -3, 5));
+        assertFalse(covers(r, 0, -2));
+    }
+
+    @Test
+    void rainbowKeepsAlphaAndCycles() {
+        assertEquals(0x80FF0000, CrosshairShape.rainbow(0, 0x80FFFFFF));
+        assertEquals(0xFF00FF00 & 0xFF00FF00, CrosshairShape.rainbow(1000, 0xFF000000) & 0xFF00FF00);
+        assertEquals(CrosshairShape.rainbow(0, 0xFF000000), CrosshairShape.rainbow(3000, 0xFF000000));
+    }
+
+    @Test
+    void colorModesHaveReadableLabels() {
+        assertEquals("Change on target", CrosshairShape.ColorMode.TARGET.toString());
+    }
 }

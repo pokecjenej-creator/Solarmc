@@ -38,4 +38,25 @@ class FirstRunTest {
         FirstRun.apply(List.of(zoom, waypoints), Set.of("evergreenhud")::contains);
         assertTrue(zoom.enabled() && waypoints.enabled());
     }
+
+    @Test
+    void anotherChatModTurnsSolarChatOff() {
+        SolarMod chat = mod("chat", true);
+        FirstRun.apply(List.of(chat), Set.of("chatpatches")::contains);
+        assertFalse(chat.enabled());
+        SolarMod chat2 = mod("chat", true);
+        FirstRun.apply(List.of(chat2), id -> false);
+        assertTrue(chat2.enabled());
+    }
+
+    @Test
+    void actionsAreButtonsNotSettings() {
+        SolarMod m = new SolarMod("p", "P", Category.MECHANIC, true, true) {
+            { addAction(new Action("a", "A", "Apply", "", () -> {})); }
+            @Override public boolean hasSwitch() { return false; }
+        };
+        assertEquals(1, m.actions().size());
+        assertTrue(m.settings().isEmpty());
+        assertFalse(m.hasSwitch());
+    }
 }
