@@ -304,7 +304,8 @@ async function eventInfo(id: unknown, uuid: string | null) {
   return {
     id: ev.id,
     name: ev.name,
-    server: ev.server,
+    // "" for playtime events: launchers before 1.0.35 read this as a string
+    server: ev.server ?? "",
     goalHours: ev.goalHours,
     hours: Math.round(total * 10) / 10,
     players: Number(t.players),
@@ -1036,7 +1037,7 @@ async function adminEvents() {
     events: EVENTS.map((e) => {
       const r = rows.find((x) => x.id === e.id);
       return {
-        id: e.id, name: e.name, server: e.server, active: eventRunning(e, !!r?.active), startedAt: r?.started_at ?? null,
+        id: e.id, name: e.name, server: e.server ?? "", active: eventRunning(e, !!r?.active), startedAt: r?.started_at ?? null,
         byDate: e.server === null,
         hours: Math.round((st.hours[e.id] ?? 0) * 10) / 10, goalHours: e.goalHours,
       };

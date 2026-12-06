@@ -3,6 +3,7 @@ mod clusters;
 mod debug;
 mod home;
 mod admin;
+mod christmas;
 mod corrupted;
 pub mod friends;
 mod store;
@@ -81,6 +82,7 @@ pub(crate) use clusters::{
 pub use debug::Debug;
 pub use home::Home;
 pub use admin::Admin;
+pub use christmas::{Christmas, in_season as christmas_season};
 pub use corrupted::CorruptedUniverse;
 pub use friends::FriendsPage;
 pub use store::{CosmeticsStore, OwnedCosmetics};
