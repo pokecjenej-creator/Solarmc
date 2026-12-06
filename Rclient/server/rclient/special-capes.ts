@@ -14,6 +14,8 @@ export const SPECIAL_CAPES: SpecialCape[] = [
   { id: "cape_solar_plus", name: "Solar+", requirement: "Solar+ from 300 CZK", plus: 2 },
   // myval_peta's Minecraft uuid (like the Raccoon Tail)
   { id: "cape_myval", name: "Raccoon", requirement: "Made for myval_peta", only: "205e2ebd465045dda224e030803b7eb4" },
+  // Wexro's own cape (his texture, 64x32), only for his Minecraft uuid
+  { id: "cape_wexro", name: "Wexro", requirement: "Made for Wexro", only: "34a21bd5863044ce87be180fc3f2bcef" },
 ];
 
 export function isSpecialCape(id: string): boolean {

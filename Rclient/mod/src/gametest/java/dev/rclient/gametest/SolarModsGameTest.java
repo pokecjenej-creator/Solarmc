@@ -77,6 +77,24 @@ public class SolarModsGameTest implements FabricClientGameTest {
                 ctx.waitTicks(5);
                 ctx.takeScreenshot("solar-settings-" + tab.toLowerCase(java.util.Locale.ROOT));
             }
+            // the Polyfrost mods (OneConfig) are cards on the same Mods tab, their options in the same panel
+            if (dev.rclient.oneconfig.Rconfig.present()) {
+                java.util.List<dev.rclient.gui.solar.ExternalMod> ext = ctx.computeOnClient(mc -> dev.rclient.oneconfig.OneConfigMods.list());
+                if (ext.isEmpty()) throw new AssertionError("no OneConfig mods in Solar Settings");
+                String names = String.join(", ", ext.stream().map(e -> e.name() + "(" + e.options().size() + ")").toList());
+                System.out.println("[solar-settings] OneConfig mods: " + names);
+                dev.rclient.gui.solar.ExternalMod first = ext.stream().filter(e -> !e.options().isEmpty()).findFirst().orElseThrow();
+                ctx.runOnClient(mc -> press(mc.screen, "Mods"));
+                ctx.waitTicks(5);
+                ctx.runOnClient(mc -> {
+                    for (int i = 0; i < 60 && !hasButton(mc.screen, first.name() + " options"); i++) mc.screen.mouseScrolled(0, 0, 0, -1);
+                });
+                ctx.waitTicks(5);
+                ctx.takeScreenshot("solar-settings-mods-oneconfig");
+                ctx.runOnClient(mc -> press(mc.screen, first.name() + " options"));
+                ctx.waitTicks(5);
+                ctx.takeScreenshot("solar-settings-oneconfig-mod");
+            }
             ctx.setScreen(() -> null);
             ctx.waitTicks(5);
             // OneConfig's own menu still opens from another screen (Solar Settings' "More mods")
@@ -222,6 +240,13 @@ public class SolarModsGameTest implements FabricClientGameTest {
                 SolarMods.save();
             });
         }
+    }
+
+    private static boolean hasButton(net.minecraft.client.gui.screens.Screen screen, String label) {
+        for (var child : screen.children()) {
+            if (child instanceof dev.rclient.gui.solar.SolarButton b && b.getMessage().getString().equals(label)) return true;
+        }
+        return false;
     }
 
     /** Presses the button labelled {@code label} on a screen. */

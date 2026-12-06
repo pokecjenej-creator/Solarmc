@@ -18,12 +18,15 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Solar Settings (from the Right Shift screen): tabs on the left (Mods, Settings, Cosmetics, Profiles) and "More mods"
- * for OneConfig's menu (the Polyfrost mods). Mods shows every Solar mod as a card with its Enabled/Disabled switch;
- * a card's options open in the same panel. Every change is saved to solar-mods.json at once and shown on the cards
- * in OneConfig's menu too.
+ * Solar Settings (from the Right Shift screen): tabs on the left (Mods, Settings, Cosmetics, Profiles). Mods shows
+ * every Solar mod and every Polyfrost mod OneConfig ships ({@link ExternalMod}, read by OneConfigMods) as a card with
+ * its Enabled/Disabled switch; a card's options open in the same panel. Solar changes are saved to solar-mods.json at
+ * once, Polyfrost changes through OneConfig, so OneConfig's own menu shows the same values.
  */
 public class SolarSettingsScreen extends Screen {
+    /** What a card shows: the mod's name and whether it is on (its border lights up). */
+    private record CardInfo(String name, java.util.function.BooleanSupplier on) {}
+
     private static final ResourceLocation LOGO = Gfx.id("rclient", "icon.png");
     private static final int SIDEBAR = 86, HEADER = 28, CARD_H = 46, GAP = 6, ROW_H = 24, CONTROL_W = 120;
     private static final int[] PALETTE = {0xFFFFFFFF, 0xFFFFC400, 0xFFFF5A5A, 0xFF7AE85A, 0xFF3AC8FF, 0xFFA06BFF,
@@ -35,11 +38,14 @@ public class SolarSettingsScreen extends Screen {
     private final Screen oneConfig;
     private Tab tab = Tab.MODS;
     private SolarMod open;
+    private ExternalMod openExt;
+    /** The Polyfrost mods, read from OneConfig once when the panel opens (empty without OneConfig). */
+    private List<ExternalMod> external;
     private int scroll;
     private int contentHeight;
     /** What render() draws next to the widgets: card boxes and row labels. */
     private final List<int[]> cards = new ArrayList<>();
-    private final List<SolarMod> cardMods = new ArrayList<>();
+    private final List<CardInfo> cardMods = new ArrayList<>();
     private final List<Object[]> labels = new ArrayList<>();
 
     public SolarSettingsScreen(Screen parent, Screen oneConfig) {
@@ -59,6 +65,9 @@ public class SolarSettingsScreen extends Screen {
 
     @Override
     protected void init() {
+        if (external == null) {
+            external = dev.rclient.oneconfig.Rconfig.present() ? dev.rclient.oneconfig.OneConfigMods.list() : List.of();
+        }
         cards.clear();
         cardMods.clear();
         labels.clear();
@@ -71,17 +80,15 @@ public class SolarSettingsScreen extends Screen {
             SolarButton b = new SolarButton(x + 6, y + HEADER + 6 + i * 22, SIDEBAR - 12, 18, Component.literal(name), () -> {
                 tab = t;
                 open = null;
+                openExt = null;
                 scroll = 0;
                 rebuildWidgets();
             });
-            b.active = tab != t || open != null;
+            b.active = tab != t || open != null || openExt != null;
             addRenderableWidget(b);
         }
-        if (oneConfig != null) {
-            addRenderableWidget(new SolarButton(x + 6, y + ph() - 26, SIDEBAR - 12, 18, Component.literal("More mods"),
-                    () -> RightShift.openOneConfig(oneConfig)));
-        }
         if (open != null) settingsPage(open, true);
+        else if (openExt != null) externalPage(openExt);
         else switch (tab) {
             case MODS -> modCards();
             case SETTINGS -> settingsPage(SolarMods.GLOBAL, false);
@@ -105,13 +112,37 @@ public class SolarSettingsScreen extends Screen {
         List<SolarMod> mods = SolarMods.all().stream().filter(m -> m != SolarMods.GLOBAL).toList();
         int cols = Math.max(1, (cw() + GAP) / (110 + GAP));
         int w = (cw() - (cols - 1) * GAP) / cols;
+        int total = mods.size() + external.size();
+        contentHeight = ((total + cols - 1) / cols) * (CARD_H + GAP);
+        for (int i = mods.size(); i < total; i++) {
+            ExternalMod m = external.get(i - mods.size());
+            int x = cx() + (i % cols) * (w + GAP), y = cy() + (i / cols) * (CARD_H + GAP) - scroll;
+            if (!visible(y, CARD_H)) continue;
+            cards.add(new int[]{x, y, w, CARD_H});
+            cardMods.add(new CardInfo(m.name(), () -> m.enabled() == null || m.enabled().on()));
+            boolean options = !m.options().isEmpty() || m.more() != null;
+            int tw = options ? w - 30 : w - 8;
+            if (m.enabled() != null) {
+                addRenderableWidget(new SolarButton(x + 4, y + CARD_H - 21, tw, 16,
+                        Component.literal(m.enabled().on() ? "Enabled" : "Disabled"), () -> {
+                    m.enabled().set().accept(!m.enabled().on());
+                    rebuildWidgets();
+                }));
+            }
+            if (options) {
+                addRenderableWidget(SolarButton.iconOnly(x + w - 22, y + CARD_H - 21, 18, Icon.OPTIONS, m.name() + " options", () -> {
+                    openExt = m;
+                    scroll = 0;
+                    rebuildWidgets();
+                }));
+            }
+        }
         for (int i = 0; i < mods.size(); i++) {
             SolarMod m = mods.get(i);
             int x = cx() + (i % cols) * (w + GAP), y = cy() + (i / cols) * (CARD_H + GAP) - scroll;
-            contentHeight = (i / cols + 1) * (CARD_H + GAP);
             if (!visible(y, CARD_H)) continue;
             cards.add(new int[]{x, y, w, CARD_H});
-            cardMods.add(m);
+            cardMods.add(new CardInfo(m.name, m::enabled));
             boolean options = !m.settings().isEmpty() || !m.actions().isEmpty() || m instanceof HudMod;
             int tw = options ? w - 30 : w - 8;
             if (m.hasSwitch()) {
@@ -172,6 +203,69 @@ public class SolarSettingsScreen extends Screen {
             labelAt("This mod has no options.", cx(), y + 4, Theme.TEXT_DIM);
         }
         contentHeight = y + scroll - cy();
+    }
+
+    /** A Polyfrost mod's options: grouped under their OneConfig section names, the control on the right. */
+    private void externalPage(ExternalMod m) {
+        int y = cy() - scroll;
+        int right = cx() + cw() - CONTROL_W;
+        place(new SolarButton(cx(), y, 60, 16, Icon.BACK, Component.literal("Back"), () -> {
+            openExt = null;
+            scroll = 0;
+            rebuildWidgets();
+        }));
+        if (m.enabled() != null) {
+            place(new SolarButton(right, y, CONTROL_W, 16, Component.literal(m.enabled().on() ? "Enabled" : "Disabled"), () -> {
+                m.enabled().set().accept(!m.enabled().on());
+                rebuildWidgets();
+            }));
+        }
+        if (visible(y, 16)) labelAt(m.name(), cx() + 66, y + 4, Theme.YELLOW);
+        y += ROW_H;
+        String section = "";
+        for (ExternalMod.Option o : m.options()) {
+            if (!o.shown().getAsBoolean()) continue;
+            if (!o.section().isEmpty() && !o.section().equals(section)) {
+                section = o.section();
+                if (visible(y, 12)) wideLabel(section.toUpperCase(Locale.ROOT), cx(), y + 6, Theme.YELLOW);
+                y += 18;
+            }
+            if (visible(y, 16)) labelAt(o.label(), cx(), y + 4, Theme.TEXT);
+            place(externalControl(o, right, y));
+            y += ROW_H;
+        }
+        if (m.more() != null) {
+            if (visible(y, 16)) labelAt("Key binds and text", cx(), y + 4, Theme.TEXT_DIM);
+            place(new SolarButton(right, y, CONTROL_W, 16, Component.literal("More in OneConfig"), m.more()));
+            y += ROW_H;
+        }
+        contentHeight = y + scroll - cy();
+    }
+
+    private net.minecraft.client.gui.components.AbstractWidget externalControl(ExternalMod.Option o, int x, int y) {
+        return switch (o.kind()) {
+            case TOGGLE -> new SolarButton(x, y, CONTROL_W, 16, Component.literal(o.on() ? "On" : "Off"), () -> {
+                o.set().accept(!o.on());
+                rebuildWidgets();
+            });
+            case SLIDER -> new SolarSlider(x, y, CONTROL_W, 16, o.min(), o.max(),
+                    o.step() > 0 ? o.step() : ((o.max() - o.min()) > 4 ? 0.1 : 0.05), o.number(),
+                    v -> o.whole() ? String.valueOf((long) Math.round(v)) : String.format(Locale.ROOT, "%.2f", v),
+                    v -> o.set().accept(v));
+            case CYCLE -> new SolarButton(x, y, CONTROL_W, 16,
+                    Component.literal(o.index() >= 0 && o.index() < o.choices().size() ? o.choices().get(o.index()) : "?"), () -> {
+                o.set().accept(ExternalMod.nextIndex(o.index(), o.choices().size()));
+                rebuildWidgets();
+            });
+            case COLOR -> new SolarButton(x, y, CONTROL_W, 16, Component.literal(Setting.Color.hex(o.argb())), () -> {
+                o.set().accept(nextColor(o.argb()));
+                rebuildWidgets();
+            });
+            case BUTTON -> new SolarButton(x, y, CONTROL_W, 16, Component.literal(String.valueOf(o.get().get())), () -> {
+                o.press().run();
+                rebuildWidgets();
+            });
+        };
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -314,7 +408,7 @@ public class SolarSettingsScreen extends Screen {
         ctx.fill(x + SIDEBAR, y + HEADER, x + SIDEBAR + 1, y + h, 0x66FFC400);
         for (int i = 0; i < cards.size(); i++) {
             int[] c = cards.get(i);
-            boolean on = cardMods.get(i).enabled();
+            boolean on = cardMods.get(i).on().getAsBoolean();
             ctx.fill(c[0], c[1], c[0] + c[2], c[1] + c[3], 0xF01C1C1C);
             border(ctx, c[0], c[1], c[2], c[3], on ? 0xAAFFC400 : 0x44FFFFFF);
         }
@@ -328,8 +422,8 @@ public class SolarSettingsScreen extends Screen {
         ctx.drawString(font, "Solar Settings", x + 30, y + 10, Theme.YELLOW, true);
         for (int i = 0; i < cards.size(); i++) {
             int[] c = cards.get(i);
-            SolarMod m = cardMods.get(i);
-            ctx.drawString(font, SolarUi.fit(font, m.name, c[2] - 10), c[0] + 5, c[1] + 6, Theme.YELLOW, false);
+            CardInfo m = cardMods.get(i);
+            ctx.drawString(font, SolarUi.fit(font, m.name(), c[2] - 10), c[0] + 5, c[1] + 6, Theme.YELLOW, false);
         }
         for (Object[] l : labels) {
             ctx.drawString(font, SolarUi.fit(font, (String) l[0], (int) l[4]), (int) l[1], (int) l[2], (int) l[3], false);

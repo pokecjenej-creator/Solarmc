@@ -31,6 +31,12 @@ class CapeCatalogTest {
     }
 
     @Test
+    void wexrosCapeIsAStillTexture() {
+        assertTrue(CapeCatalog.isKnown("cape_wexro"));
+        assertEquals("cape_wexro", CapeCatalog.frameTexture("cape_wexro", 5000));
+    }
+
+    @Test
     void specialCapesHaveSixteenFrames() {
         for (String id : new String[]{"cape_beta", "cape_admin", "cape_owner", "cape_myval"}) {
             assertTrue(CapeCatalog.isKnown(id), id);

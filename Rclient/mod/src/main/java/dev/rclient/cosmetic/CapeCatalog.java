@@ -33,6 +33,8 @@ public final class CapeCatalog {
             "cape_snowman",
             // 1.0.39 Solar+ from 300 Kč a month (cosmetics/make-solar-plus.py)
             "cape_solar_plus",
+            // 1.0.40 Wexro's own cape (his 64x32 texture; server special-capes.ts lets only him wear it)
+            "cape_wexro",
             // 1.0.35 advent calendar, door 24 (cosmetics/make-winter-cape.py)
             "xmas_snow_cape");
 

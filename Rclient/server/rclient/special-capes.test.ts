@@ -10,7 +10,7 @@ const ADMIN = { uuid: "22222222222222222222222222222222", tags: ["admin", "Most 
 const NOBODY = { uuid: "33333333333333333333333333333333", tags: [] as string[] };
 
 test("the special capes exist", () => {
-  assert.deepEqual(SPECIAL_CAPES.map((c) => c.id).sort(), ["cape_admin", "cape_beta", "cape_myval", "cape_owner", "cape_snowman", "cape_solar_plus"]);
+  assert.deepEqual(SPECIAL_CAPES.map((c) => c.id).sort(), ["cape_admin", "cape_beta", "cape_myval", "cape_owner", "cape_snowman", "cape_solar_plus", "cape_wexro"]);
   assert.ok(isSpecialCape("cape_owner"));
   assert.ok(!isSpecialCape("gold"));
 });
@@ -28,7 +28,12 @@ test("the raccoon cape is only for myval_peta", () => {
   assert.ok(!mayWear("cape_myval", OWNER));
 });
 
-test("losing the tag takes the cape away", () => {
+test("Wexro's cape is only for Wexro, even for the owner", () => {
+  assert.ok(mayWear("cape_wexro", { uuid: "34a21bd5863044ce87be180fc3f2bcef", tags: [] }));
+  assert.ok(!mayWear("cape_wexro", OWNER));
+  assert.ok(!mayWear("cape_wexro", MYVAL));
+});
+("losing the tag takes the cape away", () => {
   assert.ok(!mayWear("cape_beta", { ...BETA, tags: [] }));
 });
 
