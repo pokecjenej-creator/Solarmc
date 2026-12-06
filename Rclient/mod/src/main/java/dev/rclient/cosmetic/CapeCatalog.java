@@ -31,6 +31,8 @@ public final class CapeCatalog {
             "cape_beta", "cape_admin", "cape_owner", "cape_myval",
             // 1.0.37 owner + admins: LilReaper6 and VETRIXX build a snowman (Rclient/launcher/home-scene/make_scene.py)
             "cape_snowman",
+            // 1.0.39 Solar+ from 300 Kč a month (cosmetics/make-solar-plus.py)
+            "cape_solar_plus",
             // 1.0.35 advent calendar, door 24 (cosmetics/make-winter-cape.py)
             "xmas_snow_cape");
 
@@ -41,7 +43,7 @@ public final class CapeCatalog {
                     "anim_heartbeat", "anim_swirl").map(id -> Map.entry(id, 8)),
             // the special capes are HD (640x320) with 16 frames, a 2 second loop
             Stream.concat(
-                    Stream.of("cape_beta", "cape_admin", "cape_owner", "cape_myval", "xmas_snow_cape").map(id -> Map.entry(id, 16)),
+                    Stream.of("cape_beta", "cape_admin", "cape_owner", "cape_myval", "xmas_snow_cape", "cape_solar_plus").map(id -> Map.entry(id, 16)),
                     // the snowman cape tells a 12 second story: 60 frames, 200 ms each (FRAME_MS_OF)
                     Stream.of(Map.entry("cape_snowman", 60))))
             .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));

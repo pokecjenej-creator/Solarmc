@@ -47,4 +47,12 @@ class CapeCatalogTest {
         assertEquals("cape_snowman_59", CapeCatalog.frameTexture("cape_snowman", 59 * 200));
         assertEquals("cape_snowman_0", CapeCatalog.frameTexture("cape_snowman", 60 * 200));
     }
+
+    @Test
+    void solarPlusCapeIsATwoSecondLoopOfSixteenFrames() {
+        assertTrue(CapeCatalog.isKnown("cape_solar_plus"));
+        assertEquals("cape_solar_plus_1", CapeCatalog.frameTexture("cape_solar_plus", 125));
+        assertEquals("cape_solar_plus_15", CapeCatalog.frameTexture("cape_solar_plus", 15 * 125));
+        assertEquals("cape_solar_plus_0", CapeCatalog.frameTexture("cape_solar_plus", 16 * 125));
+    }
 }
