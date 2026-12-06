@@ -209,6 +209,8 @@ public final class SolarMods {
         public final Setting.Bool hudPerServer = add(new Setting.Bool("hudPerServer", "HUD layout per server", true));
         /** Plain vanilla buttons (Done, Cancel, ...) in Solar style. */
         public final Setting.Bool solarButtons = add(new Setting.Bool("solarButtons", "Solar buttons", true));
+        /** Falling snow and a Santa hat on the logo in the Solar menus; only 1 Dec - 6 Jan (see gui/WinterLook). */
+        public final Setting.Bool winterLook = add(new Setting.Bool("winterLook", "Winter look", true));
 
         GlobalSettings() { super("_global", "Solar HUD", Category.HUD, false, true); }
     }
