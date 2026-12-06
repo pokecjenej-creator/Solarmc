@@ -25,7 +25,7 @@ const FRAME_TIME: Duration = Duration::from_millis(100);
 /// Shown when animations are off: the finished snowman.
 const STILL_FRAME: usize = 95;
 /// Which part of the scene stays in view when the window's shape crops it: the snowman is on the right.
-const ANCHOR: (f32, f32) = (0.85, 0.7);
+const ANCHOR: (f32, f32) = (1.0, 0.75);
 
 fn decode(bytes: &Bytes) -> Option<SkImage> {
     let data = unsafe { SkData::new_bytes(bytes) };

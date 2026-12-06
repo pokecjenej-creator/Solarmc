@@ -34,6 +34,9 @@ impl Component for Home {
         let mut news = use_state(|| None::<Result<Vec<NewsItem>, String>>);
         let msa = use_microsoft_login();
         let mut partners = use_state(Vec::<Featured>::new);
+        // Solar: the hero fills the first screen so the winter scene behind it is fully visible;
+        // partners and news start below the fold
+        let mut view_h = use_state(|| 0f32);
 
         use_hook(move || {
             spawn(async move { news.set(Some(rclient_net::news().await)) });
@@ -144,19 +147,23 @@ impl Component for Home {
             }
         }
 
+        let top_pad = theme::HOME_PADDING_PX * 1.5;
+        let first_screen = (*view_h.read() - top_pad - 56. - 48.).max(0.);
+
         rect()
             .vertical()
             .width(Size::fill())
             .height(Size::fill())
             .overflow(Overflow::Clip)
+            .on_sized(move |e: Event<SizedEventData>| view_h.set_if_modified(e.area.height()))
             .child(
                 ScrollArea::new().width(Size::fill()).height(Size::fill()).child(
                     rect()
                         .vertical()
                         .width(Size::fill())
-                        .padding(Gaps::new(theme::HOME_PADDING_PX * 1.5, theme::HOME_PADDING_PX, theme::HOME_PADDING_PX, theme::HOME_PADDING_PX))
+                        .padding(Gaps::new(top_pad, theme::HOME_PADDING_PX, theme::HOME_PADDING_PX, theme::HOME_PADDING_PX))
                         .spacing(56.)
-                        .child(hero)
+                        .child(rect().width(Size::fill()).height(Size::px(first_screen)).child(hero))
                         .maybe_child(partners_el)
                         .child(news_section(news.read().clone())),
                 ),
