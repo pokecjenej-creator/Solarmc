@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import dev.rclient.RClient;
 import dev.rclient.gui.solar.FriendsScreen;
 import dev.rclient.gui.solar.SolarTitleScreen;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -86,10 +87,16 @@ public final class Friends {
         JsonObject extra = new JsonObject();
         extra.addProperty("where", r.where());
         if (r.server() != null) extra.addProperty("server", r.server());
+        // the launcher's Join friend starts this version for friends who join you (shown only with a public server)
+        if (GAME_VERSION != null) extra.addProperty("version", GAME_VERSION);
         boolean first = state == null;
         send("friends_sync", extra, null);
         if (first) lastSync = now - wait + 2_000; // second sync soon, now with the address if you share it
     }
+
+    /** This game's Minecraft version (1.21.11, 26.2 ...), from Fabric; null if it can't be read. */
+    private static final String GAME_VERSION = FabricLoader.getInstance().getModContainer("minecraft")
+            .map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse(null);
 
     /** Runs a friends/party action; done gets null on success or the player-facing error. */
     public static void act(String action, JsonObject extra, Consumer<String> done) {

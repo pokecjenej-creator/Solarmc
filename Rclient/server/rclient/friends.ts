@@ -36,6 +36,18 @@ export function publicServer(raw: unknown): string | null {
   return port ? `${shown}:${port}` : shown;
 }
 
+/** The Minecraft version the mod reports (1.8.9, 1.21.11, 26.2 ...), or null for anything else. */
+export function presenceVersion(raw: unknown): string | null {
+  const s = String(raw ?? "").trim();
+  return /^[0-9]+(\.[0-9]+){1,3}$/.test(s) && s.length <= 16 ? s : null;
+}
+
+/** A friend's version, shown like their server: only while they are online on a public server (Join friend). */
+// deno-lint-ignore no-explicit-any
+export function friendVersion(f: any): string | null {
+  return f.online && f.presence_where === "multiplayer" ? presenceVersion(f.presence_version) : null;
+}
+
 function isPrivate(host: string) {
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".lan")) return true;
   if (!host.includes(".") && !host.includes(":")) return true; // bare names only resolve on the local network
@@ -84,7 +96,9 @@ async function sync(sql: Sql, me: string, body: any) {
     if (p?.hide_server) { where = "hidden"; server = null; }
     else if (!server) where = "private";
   }
-  await sql`update rclient.players set presence_at = now(), presence_where = ${where}, presence_server = ${server}
+  const version = presenceVersion(body.version);
+  await sql`update rclient.players set presence_at = now(), presence_where = ${where}, presence_server = ${server},
+    presence_version = ${version}
     where uuid = ${me}`;
   // party leader on a new public server: members get a follow prompt (server_at changes)
   if (server) {
@@ -212,7 +226,7 @@ const iso = (d: unknown) => (d ? new Date(d as string).toISOString() : null);
 export async function state(sql: Sql, me: string) {
   const [self] = await sql`select uuid, name, hide_server from rclient.players where uuid = ${me}`;
   const friends = await sql`
-    select p.uuid, p.name, p.presence_at, p.presence_where, p.presence_server,
+    select p.uuid, p.name, p.presence_at, p.presence_where, p.presence_server, p.presence_version,
       (p.presence_at > now() - make_interval(secs => ${ONLINE_SECONDS})) as online
     from rclient.friendships f join rclient.players p on p.uuid = case when f.a = ${me} then f.b else f.a end
     where f.a = ${me} or f.b = ${me}
@@ -253,6 +267,7 @@ export async function state(sql: Sql, me: string) {
       online: !!f.online,
       where: f.online ? (f.presence_where ?? "menu") : "offline",
       server: f.online && f.presence_where === "multiplayer" ? f.presence_server : null,
+      version: friendVersion(f),
       lastSeen: iso(f.presence_at),
     })),
     incoming: incoming.map((r: any) => ({ uuid: r.uuid, name: r.name, at: iso(r.created_at) })),
