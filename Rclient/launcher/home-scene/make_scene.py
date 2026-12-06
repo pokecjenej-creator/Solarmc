@@ -647,10 +647,31 @@ def frame_state(f):
     return st
 
 
-def draw_frame(bg, roof, f, sprites):
+def squeeze(x):
+    """For the cape: pulls the walk-in/walk-out spots towards the snowman so everyone fits on it."""
+    lo, hi = 350, 426
+    return lo - (lo - x) * 0.15 if x < lo else hi + (x - hi) * 0.15 if x > hi else x
+
+
+def squeezed(st):
+    st = dict(st)
+    st["vx"], st["lx"] = squeeze(st["vx"]), squeeze(st["lx"])
+    bx, br, broll = st["base"]
+    st["base"] = (squeeze(bx), br, broll)
+    m = st["mid"]
+    st["mid"] = (m[0], squeeze(m[1])) + tuple(m[2:])
+    if st["head"]:
+        h = st["head"]
+        st["head"] = (h[0], squeeze(h[1])) + tuple(h[2:])
+    return st
+
+
+def draw_frame(bg, roof, f, sprites, cape=False):
     img = bg.copy()
     c = Canvas(img)
     st = frame_state(f)
+    if cape:
+        st = squeezed(st)
 
     # chimney smoke: 3 puffs, each living 40 frames
     for k in range(3):
@@ -744,6 +765,66 @@ def draw_frame(bg, roof, f, sprites):
     return img
 
 
+# ---------------------------------------------------------------- cape (owner + admins)
+
+CAPE_SCALE = 12                      # HD cape layout 64x32 x 12: the front face is 120x192 pixels
+CAPE_FW, CAPE_FH = 10 * CAPE_SCALE, 16 * CAPE_SCALE
+CAPE_X, CAPE_Y = 329, 50             # the part of the scene on the cape: both builders and the snowman
+CAPE_FRAMES, CAPE_STEP = 60, 2       # every 2nd scene frame, shown 200 ms each by the mod (CapeCatalog)
+COSMETICS = HERE.parents[1] / "cosmetics"
+MOD_CAPES = HERE.parents[1] / "mod" / "src" / "main" / "resources" / "assets" / "rclient" / "textures" / "capes"
+
+
+def cape_snow(c, f):
+    """Pixel snow falling over the cape, looping with the 60 frames."""
+    rnd = random.Random(21)
+    for _ in range(26):
+        x0, y0 = rnd.randrange(CAPE_FW), rnd.randrange(CAPE_FH)
+        k = rnd.choice((1, 1, 2))               # whole screens fallen per loop, so it loops
+        size = 1 if k == 1 else 2
+        y = (y0 + f * CAPE_FH * k / CAPE_FRAMES) % CAPE_FH
+        x = (x0 + math.sin(f / CAPE_FRAMES * 2 * math.pi * 2 + x0) * 2) % CAPE_FW
+        c.rect(x, y, size, size, (255, 255, 255), 210 if size == 2 else 160)
+
+
+def cape_texture(front):
+    """HD vanilla cape layout (as in cosmetics/make-special-capes.py): front at (1,1), back mirrored and darker,
+    edges, elytra at x22..45."""
+    S = CAPE_SCALE
+    tex = Image.new("RGBA", (64 * S, 32 * S), (0, 0, 0, 0))
+    edge = front.resize((1, 1)).getpixel((0, 0))
+    back = front.transpose(Image.FLIP_LEFT_RIGHT)
+    back = Image.blend(back, Image.new("RGBA", back.size, (0, 0, 0, 255)), 0.35)
+    tex.paste(front, (1 * S, 1 * S))
+    tex.paste(back, (12 * S, 1 * S))
+    c = Canvas(tex)
+    c.rect(0, 1 * S, 1 * S, 16 * S, edge)
+    c.rect(11 * S, 1 * S, 1 * S, 16 * S, edge)
+    c.rect(1 * S, 0, 20 * S, 1 * S, edge)
+    wing = front.resize((10 * S, 20 * S), Image.NEAREST)
+    tex.paste(wing, (24 * S, 2 * S))
+    tex.paste(wing.transpose(Image.FLIP_LEFT_RIGHT), (34 * S, 2 * S))
+    c.rect(22 * S, 0, 24 * S, 2 * S, edge)
+    return tex
+
+
+def make_cape(bg, roof, sprites):
+    for d in (COSMETICS / "capes", COSMETICS / "previews", MOD_CAPES):
+        d.mkdir(parents=True, exist_ok=True)
+    for n in range(CAPE_FRAMES):
+        frame = draw_frame(bg, roof, n * CAPE_STEP, sprites, cape=True)
+        front = frame.crop((CAPE_X, CAPE_Y, CAPE_X + CAPE_FW, CAPE_Y + CAPE_FH)).convert("RGBA")
+        cape_snow(Canvas(front), n)
+        tex = cape_texture(front)
+        for d in (COSMETICS / "capes", MOD_CAPES):
+            tex.save(d / f"cape_snowman_{n}.png", optimize=True)
+        if n == 45:  # the finished snowman: still texture and wardrobe preview
+            for d in (COSMETICS / "capes", MOD_CAPES):
+                tex.save(d / "cape_snowman.png", optimize=True)
+            front.resize((CAPE_FW, CAPE_FH), Image.NEAREST).save(COSMETICS / "previews" / "cape_snowman.png")
+    print("cape_snowman:", CAPE_FRAMES, "frames", tex.size)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     bg, roof = make_background()
@@ -764,6 +845,7 @@ def main():
     preview[0].save(HERE / "preview.gif", save_all=True, append_images=preview[1:], duration=1000 // FPS,
                     loop=0)
     preview[86].save(HERE / "preview.png")
+    make_cape(bg, roof, sprites)
     print("background", (OUT / "solar_winter.png").stat().st_size, "frames",
           (OUT / "solar_winter_frames.png").stat().st_size, sheet.size)
 

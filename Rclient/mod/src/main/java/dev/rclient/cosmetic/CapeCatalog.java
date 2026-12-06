@@ -29,6 +29,8 @@ public final class CapeCatalog {
             "anim_warp", "anim_rainbow", "anim_winter", "anim_heartbeat", "anim_swirl",
             // special capes, never sold: unlocked by a player tag or for one player (cosmetics/make-special-capes.py)
             "cape_beta", "cape_admin", "cape_owner", "cape_myval",
+            // 1.0.37 owner + admins: LilReaper6 and VETRIXX build a snowman (Rclient/launcher/home-scene/make_scene.py)
+            "cape_snowman",
             // 1.0.35 advent calendar, door 24 (cosmetics/make-winter-cape.py)
             "xmas_snow_cape");
 
@@ -38,17 +40,24 @@ public final class CapeCatalog {
                     "anim_fireworks", "anim_lava_lamp", "anim_storm", "anim_warp", "anim_rainbow", "anim_winter",
                     "anim_heartbeat", "anim_swirl").map(id -> Map.entry(id, 8)),
             // the special capes are HD (640x320) with 16 frames, a 2 second loop
-            Stream.of("cape_beta", "cape_admin", "cape_owner", "cape_myval", "xmas_snow_cape").map(id -> Map.entry(id, 16)))
+            Stream.concat(
+                    Stream.of("cape_beta", "cape_admin", "cape_owner", "cape_myval", "xmas_snow_cape").map(id -> Map.entry(id, 16)),
+                    // the snowman cape tells a 12 second story: 60 frames, 200 ms each (FRAME_MS_OF)
+                    Stream.of(Map.entry("cape_snowman", 60))))
             .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
     private static final long FRAME_MS = 125;
+    /** Animated capes whose frames last longer than {@link #FRAME_MS}. */
+    private static final Map<String, Long> FRAME_MS_OF = Map.of("cape_snowman", 200L);
 
     public static boolean isKnown(String capeId) {
         return capeId != null && KNOWN.contains(capeId);
     }
 
-    /** Texture name (without .png) to draw for a cape at time {@code nowMs}: animated capes switch frame every 125 ms. */
+    /** Texture name (without .png) to draw for a cape at time {@code nowMs}: animated capes switch frame every 125 ms (or their own FRAME_MS_OF). */
     public static String frameTexture(String capeId, long nowMs) {
         Integer frames = ANIMATED.get(capeId);
-        return frames == null ? capeId : capeId + "_" + (nowMs / FRAME_MS) % frames;
+        if (frames == null) return capeId;
+        long frameMs = FRAME_MS_OF.getOrDefault(capeId, FRAME_MS);
+        return capeId + "_" + (nowMs / frameMs) % frames;
     }
 }

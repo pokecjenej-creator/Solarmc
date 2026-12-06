@@ -9,8 +9,8 @@ const BETA = { uuid: "11111111111111111111111111111111", tags: ["Beta Tester"] }
 const ADMIN = { uuid: "22222222222222222222222222222222", tags: ["admin", "Most Active"] };
 const NOBODY = { uuid: "33333333333333333333333333333333", tags: [] as string[] };
 
-test("the four special capes exist", () => {
-  assert.deepEqual(SPECIAL_CAPES.map((c) => c.id).sort(), ["cape_admin", "cape_beta", "cape_myval", "cape_owner"]);
+test("the special capes exist", () => {
+  assert.deepEqual(SPECIAL_CAPES.map((c) => c.id).sort(), ["cape_admin", "cape_beta", "cape_myval", "cape_owner", "cape_snowman"]);
   assert.ok(isSpecialCape("cape_owner"));
   assert.ok(!isSpecialCape("gold"));
 });
@@ -34,4 +34,11 @@ test("losing the tag takes the cape away", () => {
 
 test("other capes are not decided here", () => {
   assert.ok(!mayWear("gold", OWNER));
+});
+
+test("the snowman cape is for the owner and admins", () => {
+  assert.ok(mayWear("cape_snowman", OWNER));
+  assert.ok(mayWear("cape_snowman", ADMIN));
+  assert.ok(!mayWear("cape_snowman", BETA));
+  assert.ok(!mayWear("cape_snowman", NOBODY));
 });

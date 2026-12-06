@@ -38,4 +38,13 @@ class CapeCatalogTest {
             assertEquals(id + "_0", CapeCatalog.frameTexture(id, 16 * 125), id);
         }
     }
+
+    @Test
+    void snowmanCapeIsATwelveSecondStoryAt200msAFrame() {
+        assertTrue(CapeCatalog.isKnown("cape_snowman"));
+        assertEquals("cape_snowman_0", CapeCatalog.frameTexture("cape_snowman", 199));
+        assertEquals("cape_snowman_1", CapeCatalog.frameTexture("cape_snowman", 200));
+        assertEquals("cape_snowman_59", CapeCatalog.frameTexture("cape_snowman", 59 * 200));
+        assertEquals("cape_snowman_0", CapeCatalog.frameTexture("cape_snowman", 60 * 200));
+    }
 }
