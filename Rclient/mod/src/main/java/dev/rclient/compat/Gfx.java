@@ -42,10 +42,22 @@ public final class Gfx {
         //?}
     }
 
-    /** Draw on top of other GUI layers (only needed before 1.21.6, which layers by draw order). */
+    /** Rotates what is drawn next about the current origin (degrees, clockwise on screen). */
+    public static void rotate(GuiGraphics g, float degrees) {
+        //? if >=1.21.6 {
+        /*g.pose().rotate((float) Math.toRadians(degrees));
+        *///?} else {
+        g.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(degrees));
+        //?}
+    }
+
+    /** Draw on top of everything drawn so far this frame. */
     public static void liftZ(GuiGraphics g, float z) {
-        //? if <1.21.6
+        //? if >=1.21.6 {
+        /*g.nextStratum(); // 1.21.6+ batches by kind; a new stratum is drawn over everything before it
+        *///?} else {
         g.pose().translate(0, 0, z);
+        //?}
     }
 
     /** Textured quad: region (u,v,rw,rh) of a tw x th texture drawn at x,y with size w,h, tinted ARGB. */

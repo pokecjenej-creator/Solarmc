@@ -10,9 +10,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Paints the Rclient yellow/black loading screen over the vanilla Mojang splash. */
+/** Paints the Solar launch animation over the vanilla Mojang splash. */
 @Mixin(LoadingOverlay.class)
 public abstract class SplashOverlayMixin {
     @Shadow @Final private ReloadInstance reload;
@@ -24,7 +25,8 @@ public abstract class SplashOverlayMixin {
     private void rclient$render(GuiGraphics ctx, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         long now = Util.getMillis();
         float alpha = 1f;
-        if (fadeOutStart > -1L) alpha = 1f - Math.min(1f, (now - fadeOutStart) / 1000f);
+        // as vanilla: fully shown for a second after loading, then faded out over the next one
+        if (fadeOutStart > -1L) alpha = 1f - Math.max(0f, Math.min(1f, (now - fadeOutStart) / 1000f - 1f));
         else if (fadeIn && fadeInStart > -1L) alpha = Math.min(1f, (now - fadeInStart) / 500f);
         if (alpha <= 0f) return;
         // On the very first boot the text shader is not loaded yet, so only draw shapes + logo.
@@ -33,4 +35,19 @@ public abstract class SplashOverlayMixin {
     }
 
     private static boolean rclient$firstLoadDone;
+
+    /** Vanilla's progress bar is replaced by Solar's. */
+    @Inject(method = "drawProgressBar", at = @At("HEAD"), cancellable = true, require = 0)
+    private void rclient$noVanillaBar(CallbackInfo ci) {
+        ci.cancel();
+    }
+
+    //? if >=1.21.6 {
+    /*/^* The Mojang logo is drawn with its own blending that shows through the animation: draw it invisible. ^/
+    @ModifyArg(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;blit(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/resources/ResourceLocation;IIFFIIIIIII)V"),
+            index = 12, require = 0)
+    private int rclient$hideMojangLogo(int argb) {
+        return argb & 0x00FFFFFF;
+    }
+    *///?}
 }

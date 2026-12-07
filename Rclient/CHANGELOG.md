@@ -1,5 +1,10 @@
 # Solar Client changelog
 
+## Unreleased
+
+- New launch animation in game: a sun rising over the horizon with light rays, energy rings, embers, orbiting sparks and a glowing progress bar. The title pops in letter by letter and tips fade between each other.
+- The Mojang logo and the vanilla loading bar no longer flash over the Solar launch screen, and the fade into the menu is smooth.
+
 ## 1.0.42 (2026-12-07)
 
 ### New
