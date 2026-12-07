@@ -6,5 +6,9 @@
   "key.category.rclient.solar": "Solar Client",
   "key.rclient.zoom": "Zoom (hold)",
   "key.rclient.waypoint_add": "Add waypoint here",
-  "key.rclient.waypoints": "Waypoints list"
+  "key.rclient.waypoints": "Waypoints list",
+  "key.rclient.music_toggle": "Music: play / pause",
+  "key.rclient.music_next": "Music: next track",
+  "key.rclient.music_previous": "Music: previous track",
+  "key.rclient.stopwatch": "Stopwatch: start / pause"
 }

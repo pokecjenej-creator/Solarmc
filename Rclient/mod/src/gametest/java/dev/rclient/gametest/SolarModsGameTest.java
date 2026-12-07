@@ -95,6 +95,7 @@ public class SolarModsGameTest implements FabricClientGameTest {
                 ctx.waitTicks(5);
                 ctx.takeScreenshot("solar-settings-oneconfig-mod");
             }
+            settingsRedesign(ctx);
             ctx.setScreen(() -> null);
             ctx.waitTicks(5);
             // OneConfig's own menu still opens from another screen (Solar Settings' "More mods")
@@ -240,6 +241,97 @@ public class SolarModsGameTest implements FabricClientGameTest {
                 SolarMods.save();
             });
         }
+    }
+
+    /**
+     * The new Solar Settings look: filter chips, search, a mod's option rows, and the Music Player reading a silent
+     * test track from Windows' media controls (tools/fake_media_session.ps1), with play/pause from its page.
+     */
+    private void settingsRedesign(ClientGameTestContext ctx) {
+        for (String id : new String[] {"musicplayer", "speed", "serveraddress", "playercount", "sessiontime", "daycounter", "stopwatch"}) {
+            mod(id);
+        }
+        ctx.runOnClient(mc -> press(mc.screen, "Mods"));
+        ctx.waitTicks(5);
+        ctx.runOnClient(mc -> press(mc.screen, "New"));
+        ctx.waitTicks(8);
+        ctx.takeScreenshot("solar-settings-filter-new");
+        ctx.runOnClient(mc -> press(mc.screen, "All"));
+        ctx.waitTicks(3);
+        ctx.runOnClient(mc -> {
+            for (var child : mc.screen.children()) {
+                if (child instanceof net.minecraft.client.gui.components.EditBox box) { box.setValue("s"); return; }
+            }
+            throw new AssertionError("no search box on the Mods tab");
+        });
+        ctx.waitTicks(8);
+        ctx.takeScreenshot("solar-settings-search");
+        ctx.runOnClient(mc -> mc.setScreen(new dev.rclient.gui.solar.SolarSettingsScreen(null, null).showing(SolarMods.CROSSHAIR)));
+        ctx.waitTicks(8);
+        ctx.takeScreenshot("solar-settings-crosshair-page");
+
+        Process fake = null;
+        boolean windows = dev.rclient.media.MediaSession.supported();
+        try {
+            if (windows) {
+                java.nio.file.Path dir = java.nio.file.Path.of(System.getProperty("user.dir")).toAbsolutePath();
+                while (dir != null && !java.nio.file.Files.exists(dir.resolve("tools/fake_media_session.ps1"))) dir = dir.getParent();
+                if (dir == null) throw new AssertionError("tools/fake_media_session.ps1 not found");
+                fake = new ProcessBuilder("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                        dir.resolve("tools/fake_media_session.ps1").toString(), "240").redirectErrorStream(true)
+                        .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            }
+            ctx.runOnClient(mc -> {
+                SolarMods.MUSIC.setEnabled(true);
+                SolarMods.MUSIC.hideIdle.set(false);
+                mc.setScreen(new dev.rclient.gui.solar.SolarSettingsScreen(null, null).showing(SolarMods.MUSIC));
+            });
+            boolean playing = false;
+            for (int i = 0; i < 60 && windows && !playing; i++) {
+                ctx.waitTicks(10);
+                playing = ctx.computeOnClient(mc -> {
+                    dev.rclient.media.MediaState st = dev.rclient.mods.impl.MusicPlayer.SESSION.state();
+                    return st.present() && st.title().equals("Solar Sunrise") && st.playing();
+                });
+            }
+            if (windows && !playing) throw new AssertionError("the Music Player never saw the test track in the media controls");
+            ctx.waitTicks(30); // the cover arrives with the first line
+            ctx.takeScreenshot("solar-settings-music");
+            if (windows) {
+                ctx.runOnClient(mc -> press(mc.screen, "Play / Pause"));
+                boolean paused = false;
+                for (int i = 0; i < 40 && !paused; i++) {
+                    ctx.waitTicks(5);
+                    paused = ctx.computeOnClient(mc -> !dev.rclient.mods.impl.MusicPlayer.SESSION.state().playing());
+                }
+                if (!paused) throw new AssertionError("Play / Pause did not pause the test track");
+                ctx.waitTicks(25);
+                ctx.takeScreenshot("solar-settings-music-paused");
+                ctx.runOnClient(mc -> press(mc.screen, "Play / Pause"));
+                ctx.waitTicks(30);
+            }
+            ctx.setScreen(() -> null);
+            ctx.runOnClient(mc -> {
+                for (String id : new String[] {"speed", "serveraddress", "playercount", "sessiontime", "daycounter", "stopwatch"}) mod(id).setEnabled(true);
+                SolarMods.STOPWATCH.timer.toggle(System.currentTimeMillis() - 83_400);
+                SolarMods.setPosition(SolarMods.MUSIC, new HudPosition(HudPosition.Anchor.LEFT, 4, 10, 1f));
+            });
+            ctx.waitTicks(20);
+            ctx.takeScreenshot("mods-hud-new-widgets");
+        } catch (java.io.IOException e) {
+            throw new AssertionError("couldn't start the test media session", e);
+        } finally {
+            if (fake != null) fake.destroy();
+            ctx.runOnClient(mc -> {
+                for (String id : new String[] {"musicplayer", "speed", "serveraddress", "playercount", "sessiontime", "daycounter", "stopwatch"}) {
+                    mod(id).setEnabled(false);
+                    mod(id).resetSettings();
+                }
+                SolarMods.STOPWATCH.timer.reset();
+            });
+        }
+        ctx.runOnClient(mc -> mc.setScreen(new dev.rclient.gui.solar.SolarSettingsScreen(null, null)));
+        ctx.waitTicks(5);
     }
 
     private static boolean hasButton(net.minecraft.client.gui.screens.Screen screen, String label) {

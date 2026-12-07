@@ -41,6 +41,42 @@ public final class SolarUi {
         ctx.fill(x, y + h - 1, x + w, y + h, 0x22FFFFFF);
     }
 
+    /** Filled rectangle with rounded corners (radius r, drawn as pixel rows). */
+    public static void round(GuiGraphics ctx, int x, int y, int w, int h, int r, int color) {
+        r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+        if (r == 0) {
+            ctx.fill(x, y, x + w, y + h, color);
+            return;
+        }
+        for (int i = 0; i < r; i++) {
+            double dy = r - i - 0.5;
+            int inset = (int) Math.round(r - Math.sqrt(r * r - dy * dy));
+            ctx.fill(x + inset, y + i, x + w - inset, y + i + 1, color);
+            ctx.fill(x + inset, y + h - i - 1, x + w - inset, y + h - i, color);
+        }
+        ctx.fill(x, y + r, x + w, y + h - r, color);
+    }
+
+    /** Rounded rectangle with a 1px border: the border colour under a fill inset by one pixel. */
+    public static void roundBorder(GuiGraphics ctx, int x, int y, int w, int h, int r, int fill, int border) {
+        round(ctx, x, y, w, h, r, border);
+        round(ctx, x + 1, y + 1, w - 2, h - 2, Math.max(0, r - 1), fill);
+    }
+
+    /** Vertical gradient (top colour to bottom colour), as rows; for small areas. */
+    public static void gradient(GuiGraphics ctx, int x, int y, int w, int h, int top, int bottom) {
+        for (int i = 0; i < h; i++) {
+            ctx.fill(x, y + i, x + w, y + i + 1, dev.rclient.util.Theme.lerp(top, bottom, h <= 1 ? 0 : (float) i / (h - 1)));
+        }
+    }
+
+    /** Moves {@code current} toward {@code target} smoothly; {@code speed} per second (frame-rate independent). */
+    public static float approach(float current, float target, float dtSeconds, float speed) {
+        float k = 1f - (float) Math.exp(-speed * Math.max(0f, Math.min(0.25f, dtSeconds)));
+        float v = current + (target - current) * k;
+        return Math.abs(v - target) < 0.002f ? target : v;
+    }
+
     /** {@code s} cut to {@code max} pixels with an ellipsis. */
     public static String fit(Font font, String s, int max) {
         if (font.width(s) <= max) return s;

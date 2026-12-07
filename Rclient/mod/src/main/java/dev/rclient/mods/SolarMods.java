@@ -28,11 +28,15 @@ public final class SolarMods {
     public static final WaypointsMod WAYPOINTS = new WaypointsMod();
     public static final ChatTweaks CHAT = new ChatTweaks();
     public static final ItemCounter ITEM_COUNTER = new ItemCounter();
+    public static final MusicPlayer MUSIC = new MusicPlayer();
+    public static final Stopwatch STOPWATCH = new Stopwatch();
+    public static final SessionTime SESSION_TIME = new SessionTime();
 
     private static final List<SolarMod> ALL = List.of(
             new Coordinates(), CROSSHAIR, new Fps(), new Cps(), new Ping(), new Clock(), new Direction(), new Memory(),
             new Keystrokes(), new ArmorStatus(), new PotionEffects(), ZOOM, TOGGLE_SPRINT, WAYPOINTS,
-            new PerformancePresets(), CHAT, ITEM_COUNTER, new ComboCounter(), new ResourcePackDisplay());
+            new PerformancePresets(), CHAT, ITEM_COUNTER, new ComboCounter(), new ResourcePackDisplay(),
+            MUSIC, new Speed(), new ServerAddress(), new PlayerCount(), SESSION_TIME, new DayCounter(), STOPWATCH);
 
     private static final Map<String, HudPosition> POSITIONS = new HashMap<>();
     /** A HUD layout per server (see HudProfiles). */
@@ -72,9 +76,14 @@ public final class SolarMods {
         registerHud();
         ZOOM.registerKey(); // C (unbound when another zoom mod is installed)
         WAYPOINTS.registerKeys(); // N: add a waypoint, M: waypoint list
+        MUSIC.registerKeys(); // play/pause, next, previous (unbound)
+        STOPWATCH.registerKeys(); // start/pause (unbound)
         // the HUD layout of the server you join (and back to the default one when you leave)
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, mc) ->
-                mc.execute(() -> useLayout(mc.isLocalServer() || mc.getCurrentServer() == null ? null : mc.getCurrentServer().ip)));
+                mc.execute(() -> {
+                    useLayout(mc.isLocalServer() || mc.getCurrentServer() == null ? null : mc.getCurrentServer().ip);
+                    SESSION_TIME.joined(System.currentTimeMillis());
+                }));
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) ->
                 mc.execute(() -> {
                     useLayout(null);
@@ -85,6 +94,8 @@ public final class SolarMods {
             dev.rclient.oneconfig.SolarConfigCards.tick(mc.screen);
             WAYPOINTS.tick(mc);
             ITEM_COUNTER.tick(mc);
+            MUSIC.tick(mc);
+            STOPWATCH.tick();
         });
     }
 
