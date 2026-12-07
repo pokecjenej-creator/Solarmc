@@ -1138,6 +1138,11 @@ pub(crate) fn is_oneconfig(item: &PackageEntry) -> bool {
 }
 
 /// OneConfig's row shows Solar's name and logo, never OneConfig's (or OneClient's)
+/// A bundle's name as players see it: OneClient's bundles ("OneClient 1.21.11 Fabric [QoL]") are Solar's.
+pub(crate) fn solar_bundle_name(name: &str) -> String {
+    name.replace("OneClient", "Solar")
+}
+
 pub(crate) fn solar_branded(mut item: PackageEntry) -> PackageEntry {
     if is_oneconfig(&item) {
         item.name = "Solar Settings".to_string();
@@ -1317,6 +1322,11 @@ pub(crate) fn pill(icon: Option<Element>, text: String, accent: Color) -> Elemen
 #[cfg(test)]
 mod solar_brand_tests {
     use super::*;
+
+    #[test]
+    fn bundle_names_say_solar() {
+        assert_eq!(solar_bundle_name("OneClient 1.21.11 Fabric [QoL]"), "Solar 1.21.11 Fabric [QoL]");
+    }
 
     fn entry(package_id: &str, name: &str, file_name: &str) -> PackageEntry {
         PackageEntry {

@@ -46,7 +46,7 @@ mod notifications;
 mod optional_mods_popup;
 mod overlay_popup;
 mod package_delete_dialog;
-mod package_row;
+pub(crate) mod package_row;
 mod package_update_popup;
 mod pagination;
 mod pill_switch;

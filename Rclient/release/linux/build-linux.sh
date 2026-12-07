@@ -6,7 +6,9 @@
 # (release.ps1 passes them via WSLENV); a local test build without them is unsigned.
 set -euo pipefail
 SRC="$(realpath "$1")"
-OUT="$2"
+# absolute: the build below runs in another directory
+mkdir -p "$2"
+OUT="$(realpath "$2")"
 FORMATS="${3:-appimage,deb}"
 WORK="${SOLAR_BUILD_DIR:-$HOME/solar-build}"
 [ -f "$HOME/.cargo/env" ] && source "$HOME/.cargo/env"
