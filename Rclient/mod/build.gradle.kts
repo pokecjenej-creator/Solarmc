@@ -14,6 +14,9 @@ dependencies {
     loomx.applyMojangMappings()
     modImplementation("net.fabricmc:fabric-loader:${property("deps.fabric_loader")}")
     modImplementation("net.fabricmc.fabric-api:fabric-api:${property("deps.fabric_api")}")
+    // SolarConfig cards: OneConfig's config API, compile-only (OneConfig ships it at runtime). See libs/oneconfig-api.
+    compileOnly(fileTree(rootProject.file("libs/oneconfig-api")) { include("*.jar") })
+    compileOnly("org.jetbrains.kotlin:kotlin-stdlib:2.1.0")
 }
 
 loom {
@@ -133,6 +136,7 @@ stonecutter {
         replace("super.renderBackground(ctx", "super.extractBackground(ctx")
         replace("renderEntityInInventoryFollowsMouse(", "extractEntityInInventoryFollowsMouse(")
         replace("@Inject(method = \"render\"", "@Inject(method = \"extractRenderState\"")
+        replace("import net.minecraft.client.GuiMessage;", "import net.minecraft.client.multiplayer.chat.GuiMessage;")
     }
     replacements.string(current.parsed >= "26.2") {
         replace("mc.screen", "mc.gui.screen()")

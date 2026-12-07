@@ -76,7 +76,7 @@ public class RconfigGameTest implements FabricClientGameTest {
             List<String> pages = ctx.computeOnClient(mc -> pageIds());
             RClient.LOG.info("[gametest] OneConfig pages: {}", String.join(", ", pages));
 
-            // Right Shift opens the Solar Mods menu (OneConfig's own Right Shift screen is swapped for it).
+            // Right Shift is OneConfig's own key (SolarConfig); the test input may not reach it (OneConfig reads GLFW).
             ctx.getInput().holdKey(InputConstants.KEY_RSHIFT);
             ctx.waitTicks(3);
             ctx.getInput().releaseKey(InputConstants.KEY_RSHIFT);
@@ -109,6 +109,7 @@ public class RconfigGameTest implements FabricClientGameTest {
             // Pages with OneConfig's own option texts: nothing may say "OneConfig" (only SolarConfig).
             clickInMenu(ctx, 95, 219, "rconfig-preferences");
             clickInMenu(ctx, 95, 156, "rconfig-keybinds");
+            modMenuSolarConfig(ctx);
         }
     }
 
@@ -335,6 +336,26 @@ public class RconfigGameTest implements FabricClientGameTest {
             throw new AssertionError(e);
         }
         if (ids.isEmpty()) throw new AssertionError("no emotes found");
+        // the emote wheel: 10 emotes (two pages), pointer on the right-hand slice
+        java.util.List<dev.rclient.solar.Json.StoreItem> wheel = new java.util.ArrayList<>();
+        for (String id : ids.subList(0, Math.min(10, ids.size()))) {
+            String name = Character.toUpperCase(id.charAt(6)) + id.substring(7).replace('_', ' ');
+            wheel.add(new dev.rclient.solar.Json.StoreItem(id, "emote", name, 0, "", true));
+        }
+        ctx.setScreen(() -> new dev.rclient.emote.EmoteWheelScreen(wheel));
+        ctx.waitTicks(10);
+        ctx.getInput().setCursorPos(854 / 2 + 150, 480 / 2);
+        ctx.waitTicks(5);
+        ctx.takeScreenshot("emote-wheel");
+        ctx.getInput().pressMouse(0);
+        ctx.waitTicks(5);
+        ctx.runOnClient(mc -> {
+            if (mc.screen != null) throw new AssertionError("the emote wheel did not close after picking an emote");
+            if (!dev.rclient.emote.Emotes.PLAYER.isPlaying(mc.player.getUUID(), System.currentTimeMillis()))
+                throw new AssertionError("picking a slice in the emote wheel did not play the emote");
+            dev.rclient.emote.Emotes.PLAYER.cancel(mc.player.getUUID());
+        });
+        ctx.waitTicks(2);
         for (String id : ids) {
             ctx.runOnClient(mc -> dev.rclient.emote.Emotes.play(id));
             ctx.waitTicks(10);
@@ -397,6 +418,14 @@ public class RconfigGameTest implements FabricClientGameTest {
             }
         } catch (java.io.IOException ex) {
             throw new AssertionError(ex);
+        }
+        // special capes (HD, 16 frames): two frames each, to see the animation and the HD texture
+        for (String cape : new String[]{"cape_beta", "cape_admin", "cape_owner", "cape_myval"}) {
+            ctx.runOnClient(mc -> dev.rclient.cosmetic.CapeManager.preview("cape", cape));
+            ctx.waitTicks(6);
+            ctx.takeScreenshot("special-" + cape + "-a");
+            ctx.waitTicks(17); // about 850 ms later: another frame
+            ctx.takeScreenshot("special-" + cape + "-b");
         }
         ctx.runOnClient(mc -> dev.rclient.cosmetic.CapeManager.preview("cape", "royal"));
         for (String[] it : items) {
@@ -510,4 +539,24 @@ public class RconfigGameTest implements FabricClientGameTest {
         }
         return ids;
     }
+
+    /** Mod Menu (the pause menu's Mods button), searched for SolarConfig: it must show the Solar Client icon. */
+    private static void modMenuSolarConfig(ClientGameTestContext ctx) {
+        ctx.setScreen(() -> {
+            try {
+                return (net.minecraft.client.gui.screens.Screen) Class.forName("com.terraformersmc.modmenu.gui.ModsScreen")
+                        .getConstructor(net.minecraft.client.gui.screens.Screen.class).newInstance((Object) null);
+            } catch (ReflectiveOperationException e) {
+                RClient.LOG.info("[gametest] Mod Menu not installed: {}", e.toString());
+                return null;
+            }
+        });
+        ctx.waitTicks(20);
+        ctx.getInput().typeChars("SolarConfig");
+        ctx.waitTicks(40);
+        ctx.takeScreenshot("modmenu-solarconfig");
+        ctx.setScreen(() -> null);
+        ctx.waitTicks(10);
+    }
+
 }

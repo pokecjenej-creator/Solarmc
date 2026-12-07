@@ -1,5 +1,116 @@
 # Solar Client changelog
 
+## 1.0.41 (2026-12-07)
+
+### Fixed
+- Friends, Admin, Wardrobe, referrals and capes load again. Solar Client now runs on its own server at api.solarmc.fun (data, downloads and updates).
+
+### Improved
+- The launcher and the game check the server less often: friends' status every minute, announcements every five minutes, capes every two minutes. Friends still show as online the whole time they play.
+
+## 1.0.40 (2026-12-06)
+
+### New
+- Solar Settings now holds every mod: EvergreenHUD, PolyCrosshair and the general settings sit on the Mods tab next to the Solar mods, and their options open right in the Solar panel. Key binds and text fields are behind "More in OneConfig".
+- Wexro's own cape.
+
+### Improved
+- The More mods button is gone: everything is in Solar Settings.
+
+## 1.0.39 (2026-12-06)
+
+### New
+- Solar+: support Solar Client on Ko-fi with any amount once a month. 1 Kč = 10 coins. From 100 Kč you get the blue Solar badge, from 300 Kč also the animated Solar+ cape, from 500 Kč also Solar+ wings, a halo and the SOLAR+ tag. Each payment adds 30 days. Solar+ is only looks and coins, never an advantage in game. Find your code and the Ko-fi button on the new Solar+ page in the launcher.
+- The Solar badge next to names now shows your role: grey for players, magenta for content creators, blue for Solar+, red for beta testers and purple for staff.
+- Right Shift opens a new Solar screen: move every HUD widget right there, and press Solar Settings for the new settings panel with Mods, Settings, Cosmetics and Profiles.
+
+### Improved
+- SolarConfig is now called Solar Settings.
+
+## 1.0.38 (2026-12-06)
+
+### Improved
+- Join friend now starts the Minecraft version your friend is playing (and offers to install it if you don't have it), instead of the version picked on your home page.
+
+## 1.0.37 (2026-12-06)
+
+### New
+- Snowman Builders: an animated cape for the Solar team (Owner and Admin tags) where LilReaper6 and VETRIXX build a snowman, like on the launcher's home page.
+
+## 1.0.36 (2026-12-06)
+
+### New
+- A new home page background: a snowy winter evening with a cabin, a Christmas tree and LilReaper6 and VETRIXX building a snowman, all in pixel art and animated.
+- Snow falls over the whole launcher. Turn it off in Settings > Appearance > Snow.
+- Search in the Wardrobe: type a name to find cosmetics, skins, outfits, emotes and capes.
+
+### Improved
+- The home page shows the whole background: news and partners now start below it, scroll down to see them.
+
+## 1.0.35 (2026-12-06)
+
+### New
+- An advent calendar: open a door every day from 1 to 24 December for coins, and on days 6, 12, 18 and 24 a winter cosmetic. Missed a day? You can catch up until 6 January. Open it in Rewards > Advent, from the gift on the title screen, or from the new Christmas page in the launcher.
+- Winter cosmetics: a winter scarf, a snowflake beanie, reindeer antlers, a snowman pet and an animated Snowfall cape.
+- The Winter Holidays event (20 December - 6 January): play to reach coin milestones, and together with everyone unlock the snowman pet.
+- "Winter look": falling snow and a Santa hat on the Solar logo on the title and loading screens until 6 January. Turn it off in SolarConfig settings.
+- Join friend: a Join button on the launcher's Friends page starts the right Solar Client and connects you to your friend's server. Accepting a party invite starts the game on the leader's server.
+- Performance Presets: "Max FPS", "Balanced" and "Quality" set your video settings with one click, and you can still change any of them by hand.
+- Chat: timestamps on messages, repeated messages stacked into one line ("(x3)"), and click a message to copy it. Each one has its own switch.
+- Item Counter: your arrows, ender pearls, golden apples and more from your inventory on the HUD.
+- Combo Counter: how many hits you landed in a row.
+- Resource Pack Display: shows the resource pack you are using.
+
+### Improved
+- Crosshair: X and arrow shapes, a rainbow color or a color that changes when you aim at someone, outline thickness, and a gap that widens while you move.
+
+## 1.0.34 (2026-12-05)
+
+### New
+- A Friends page in the launcher, so you don't have to start the game: see which friends are online and where they play, add friends by name, accept or decline requests, and invite friends to your party.
+- Solar Chat in the launcher: message your friends, your party and your club, with unread counts and pop-ups for new messages.
+- A Club tab: see your club and who is online, create or join a club, invite players, and (as owner) manage members and settings.
+- Friends see you as "in the menu" while the launcher is open and no game is running.
+
+### Fixed
+- Settings -> Changelog shows Solar Client's changes instead of OneClient's.
+
+## 1.0.33 (2026-12-05)
+
+### New
+- A new emote wheel: a smooth ring with a gold slice for the emote you point at, and your own character doing that emote in the middle. Press 1-8 to play one straight away, scroll for more pages.
+- Star your favourite emotes with F or the middle mouse button. Favourites come first on the wheel, then the ones you played last.
+- Solar screens while joining, loading and leaving a server: an animated star background, the Solar logo and the server's name, and the reason when you get disconnected. Turn them off with "Solar loading screens".
+- Every server can have its own HUD layout: move your widgets on Hypixel and your PvP server keeps its own. Servers are grouped by domain, and the HUD editor shows which layout you are changing. Turn it off with "HUD layout per server".
+- Plain menu buttons (Done, Cancel, Back...) are drawn in the Solar style, with a gold edge when you point at them. Turn them off with "Solar buttons".
+
+## 1.0.32 (2026-12-05)
+
+### New
+- All Solar mods are now in SolarConfig (Right Shift): Coordinates, Crosshair, FPS, CPS, Ping, Clock, Direction, Memory, Keystrokes, Armor Status, Potion Effects, Zoom, Toggle Sprint and Waypoints are cards next to your other mods, with their switch and options. "HUD layout" on the cards moves and resizes the Solar HUD.
+- With EvergreenHUD installed, the Solar HUD widgets it also has start turned off, so you don't see them twice.
+
+### Changed
+- The separate Solar Mods menu is gone: Right Shift always opens SolarConfig.
+
+## 1.0.31 (2026-12-04)
+
+### New
+- The Owner cape is now animated: a mini player with the owner's skin climbs a big gold S and waves at the top.
+- Everything from 1.0.30 below, which was not released on its own.
+
+## 1.0.30 (2026-12-04)
+
+### New
+- Special animated capes you can't buy: Beta Tester, Admin and Owner capes for players with that tag, and a Raccoon cape for myval_peta.
+- A new version picker on Home: every version as a card, grouped into Solar Client, Classic PvP, Solar Lite and your own instances.
+
+### Fixed
+- Solar Chat, Clubs, outfits, gifts, the leaderboard and screenshot sharing now work on the server.
+- Share links (rclient://share/...) open the shared instance again.
+- SolarConfig shows the Solar Client icon in the Mods list.
+- The wardrobe scrolls properly, and the old Poly+ store tabs are gone.
+
 ## 1.0.29 (2026-12-01)
 
 ### New

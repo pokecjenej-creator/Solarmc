@@ -12,7 +12,7 @@ import net.minecraft.resources.ResourceLocation;
 public final class LoadingScreenRenderer {
     public static final ResourceLocation LOGO = Gfx.id("rclient", "textures/logo.png");
     private static final String[] TIPS = {
-            "Right Shift opens the Solar Mods menu",
+            "Right Shift opens SolarConfig: all your mods in one place",
             "Edit HUD Layout: drag Solar widgets anywhere on screen",
             "Equip your Solar Client cape in the launcher Wardrobe",
             "Play more to unlock new Solar Client capes",

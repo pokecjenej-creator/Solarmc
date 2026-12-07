@@ -32,13 +32,10 @@ pub fn chat_allowed(
     settings: &oneclient_core::settings::LauncherSettings,
     consent_declined: bool,
 ) -> bool {
-    // Rclient: chat/friends run on Poly+, which Rclient turns off
-    const RCLIENT_POLYPLUS: bool = false;
-    RCLIENT_POLYPLUS
-        && !consent_declined
-        && !settings.declined_tos
-        && settings.accepted_tos_version > 0
-        && settings.accepted_privacy_version > 0
+    // Solar: chat and friends run on Solar Chat (the rclient server), not on OneClient/Poly+ services, so
+    // OneClient's terms don't gate it; a signed-in Microsoft account is checked by `solar_social::client()`.
+    let _ = (settings, consent_declined);
+    true
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -1307,17 +1304,17 @@ mod tests {
     }
 
     #[test]
-    fn chat_needs_both_documents_accepted() {
+    fn solar_chat_is_on_without_poly_plus_consent() {
+        // Solar Chat runs on the Solar server, not Poly+, so the OneClient consent versions don't gate it
         assert!(chat_allowed(&settings(1, 1, false), false));
-        assert!(!chat_allowed(&settings(0, 0, false), false));
-        assert!(!chat_allowed(&settings(1, 0, false), false));
-        assert!(!chat_allowed(&settings(0, 1, false), false));
+        assert!(chat_allowed(&settings(0, 0, false), false));
     }
 
     #[test]
-    fn declining_turns_chat_off() {
-        assert!(!chat_allowed(&settings(0, 0, true), false));
-        assert!(!chat_allowed(&settings(1, 1, false), true));
+    fn declined_oneclient_terms_keep_solar_chat_on() {
+        // OneClient's terms cover OneClient/Poly+ services; Solar Chat runs on the Solar server
+        assert!(chat_allowed(&settings(0, 0, true), false));
+        assert!(chat_allowed(&settings(1, 1, false), true));
     }
 
     #[test]

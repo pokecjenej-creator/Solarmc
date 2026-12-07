@@ -23,8 +23,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class CapeService {
     private CapeService() {}
 
-    private static final String ENDPOINT = "https://ovuqtzkvkpfdubvoejvx.supabase.co/functions/v1/rclient";
-    private static final long REFRESH_MS = 30_000;
+    private static final String ENDPOINT = "https://api.solarmc.fun/";
+    private static final long REFRESH_MS = 120_000;
     private static final int MAX_PER_REQUEST = 200;
     private static HttpClient http;
 
@@ -66,7 +66,7 @@ public final class CapeService {
         lookup(new ArrayList<>(present));
     }
 
-    /** Ask again when a new player shows up, or every 30 seconds; never while a lookup is running. */
+    /** Ask again when a new player shows up, or every 2 minutes; never while a lookup is running. */
     static boolean shouldLookup(boolean running, boolean newcomer, long lastMs, long nowMs) {
         return !running && (newcomer || nowMs - lastMs >= REFRESH_MS);
     }

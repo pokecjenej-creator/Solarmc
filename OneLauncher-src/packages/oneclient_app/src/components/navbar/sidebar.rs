@@ -39,32 +39,47 @@ struct Item {
     label: &'static str,
     target: Route,
     active: bool,
+    dot: bool,
 }
 
-fn items(route: &Route, admin: bool) -> Vec<Item> {
+fn items(route: &Route, admin: bool, unread_chats: bool) -> Vec<Item> {
     let mut list = vec![
-        Item { icon: IconType::Play, label: "Home", target: Route::Home {}, active: *route == Route::Home {} },
+        Item { icon: IconType::Play, label: "Home", target: Route::Home {}, active: *route == Route::Home {}, dot: false },
         Item {
             icon: IconType::LayersThree01,
             label: "Versions",
             target: Route::Clusters {},
             active: matches!(route, Route::Clusters {})
                 || format!("{route:?}").starts_with("Cluster"),
+            dot: false,
         },
-        Item { icon: IconType::Brush01, label: "Wardrobe", target: Route::Wardrobe {}, active: *route == Route::Wardrobe {} },
-        Item { icon: IconType::Colors, label: "Cosmetics Store", target: Route::CosmeticsStore {}, active: *route == Route::CosmeticsStore {} },
-        Item { icon: IconType::Globe01, label: "Corrupted Universe", target: Route::CorruptedUniverse {}, active: *route == Route::CorruptedUniverse {} },
-        Item { icon: IconType::LineChartUp01, label: "Playtime", target: Route::Stats {}, active: *route == Route::Stats {} },
-        Item { icon: IconType::Users01, label: "Referral", target: Route::Referral {}, active: *route == Route::Referral {} },
+        Item { icon: IconType::Brush01, label: "Wardrobe", target: Route::Wardrobe {}, active: *route == Route::Wardrobe {}, dot: false },
+        Item { icon: IconType::Colors, label: "Cosmetics Store", target: Route::CosmeticsStore {}, active: *route == Route::CosmeticsStore {}, dot: false },
+        Item { icon: IconType::Globe01, label: "Corrupted Universe", target: Route::CorruptedUniverse {}, active: *route == Route::CorruptedUniverse {}, dot: false },
+        Item { icon: IconType::LineChartUp01, label: "Playtime", target: Route::Stats {}, active: *route == Route::Stats {}, dot: false },
+        Item { icon: IconType::Users01, label: "Referral", target: Route::Referral {}, active: *route == Route::Referral {}, dot: false },
+        Item { icon: IconType::Plus, label: "Solar+", target: Route::SolarPlus {}, active: *route == Route::SolarPlus {}, dot: false },
+        Item {
+            icon: IconType::MessageTextSquare01,
+            label: "Friends",
+            target: Route::FriendsPage {},
+            active: *route == Route::FriendsPage {},
+            dot: unread_chats,
+        },
     ];
+    // December to 6 January: the advent calendar and the Winter Holidays event, right after the Cosmetics Store
+    if crate::view::app::christmas_season() {
+        list.insert(4, Item { icon: IconType::Calendar, label: "Christmas", target: Route::Christmas {}, active: *route == Route::Christmas {}, dot: false });
+    }
     if admin {
-        list.push(Item { icon: IconType::Key01, label: "Admin", target: Route::Admin {}, active: *route == Route::Admin {} });
+        list.push(Item { icon: IconType::Key01, label: "Admin", target: Route::Admin {}, active: *route == Route::Admin {}, dot: false });
     }
     list.push(Item {
         icon: IconType::Settings01,
         label: "Settings",
         target: Route::SettingsLauncher {},
         active: format!("{route:?}").starts_with("Settings"),
+        dot: false,
     });
     list
 }
@@ -91,12 +106,14 @@ impl Component for Sidebar {
         let width = sidebar_width(narrow);
 
         let mut nav = rect().vertical().width(Size::fill()).spacing(4.);
-        for item in items(&route, *admin.read()) {
+        let unread_chats = crate::hooks::use_chat_unread();
+        for item in items(&route, *admin.read(), unread_chats) {
             nav = nav.child(SidebarButton {
                 icon: item.icon,
                 label: item.label,
                 target: item.target,
                 active: item.active,
+                dot: item.dot,
                 narrow,
             });
         }
@@ -155,6 +172,7 @@ struct SidebarButton {
     label: &'static str,
     target: Route,
     active: bool,
+    dot: bool,
     narrow: bool,
 }
 
@@ -186,7 +204,20 @@ impl Component for SidebarButton {
             .on_press(move |_| {
                 let _ = RouterContext::get().push(target.clone());
             })
-            .child(Icon::new(self.icon).size(18.).color(fg));
+            .child(
+                rect()
+                    .child(Icon::new(self.icon).size(18.).color(fg))
+                    // unread chats / friend requests
+                    .maybe_child(self.dot.then(|| {
+                        rect()
+                            .position(Position::new_absolute().top(-3.).right(-3.))
+                            .width(Size::px(8.))
+                            .height(Size::px(8.))
+                            .corner_radius(rounded(4.))
+                            .background(if self.active { colors::on_brand() } else { colors::brand() })
+                            .into_element()
+                    })),
+            );
         if !self.narrow {
             row = row.child(
                 label()

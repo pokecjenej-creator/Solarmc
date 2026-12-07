@@ -118,6 +118,15 @@ def tex(cid, swatches):
                     c = shade(hexc(a[0]), 1 + 0.15 * math.sin(x * 0.9 + y * 0.7))
                 elif kind == "check":
                     c = hexc(a[0]) if (x // 2 + y // 2) % 2 == 0 else hexc(a[1])
+                elif kind == "knit":
+                    # rows of little V stitches (knitted wool)
+                    v = (x + (y % 2)) % 4 in (0, 1)
+                    c = shade(hexc(a[0]) if v else hexc(a[1]), 1 + rng.uniform(-0.05, 0.05) - (0.1 if y % 2 else 0))
+                elif kind == "flakes":
+                    # small plus-shaped snowflakes on wool, every 8 px, staggered rows
+                    fx, fy = (x + (4 if (y // 8) % 2 else 0)) % 8, y % 8
+                    flake = (fx == 3 and 2 <= fy <= 4) or (fy == 3 and 2 <= fx <= 4)
+                    c = hexc(a[1]) if flake else shade(hexc(a[0]), 1 + rng.uniform(-0.06, 0.06))
                 elif kind == "clear":
                     base = hexc(a[0])
                     c = (base[0], base[1], base[2], a[1] if len(a) > 1 else 140)
@@ -1246,10 +1255,110 @@ for _id, _t in BOOTS_TEX.items():
 
 # ---------------------------------------------------------------- main
 
+# ---------------------------------------------------------------- 1.0.35 winter cosmetics (advent calendar + event)
+# Not sold, so not in catalog.json: the server lists them in Rclient/server/rclient/advent.ts (WINTER_ITEMS).
+
+WINTER = [{"id": "xmas_scarf", "slot": "face"}, {"id": "xmas_beanie", "slot": "hat"},
+          {"id": "xmas_antlers", "slot": "hat"}, {"id": "xmas_snowman", "slot": "pet"}]
+
+
+def _xmas_scarf():
+    """A thick knitted wrap with a knot at the front and two tasselled ends of different length."""
+    m = M("head")
+    m.box(-4.6, -1.6, -4.6, 9.2, 2.6, 9.2, sw=0)
+    m.box(1.0, -1.3, -5.5, 2.6, 2.4, 1.2, sw=2)
+    for name, x, length, rz, sway in (("end1", 2.3, 7, -6, (5, 0.09)), ("end2", 1.0, 5, 10, (7, 0.11))):
+        e = m.cube((-1.2, 0, -0.4), (2.4, length, 0.8), pivot=(x, 0.8, -5.2), rot=(-8, 0, rz), sw=0, name=name)
+        m.cube((-1.2, 0, -0.4), (2.4, 0.8, 0.8), pivot=(0, length - 1.6, 0), parent=e, sw=4, inflate=0.05)
+        m.cube((-1.1, 0, -0.3), (2.2, 1.4, 0.6), pivot=(0, length, 0), parent=e, sw=4)
+        m.anim("sway", list(sway), e)
+    return m
+
+
+def _xmas_beanie():
+    """Folded cuff, a white snowflake band, ear flaps with braided ties and a wobbling pom-pom."""
+    m = M("head")
+    m.box(-4.7, -8.6, -4.7, 9.4, 2.2, 9.4, sw=0)
+    m.box(-4.5, -10.6, -4.5, 9.0, 2.0, 9.0, sw=2)
+    m.box(-4.3, -12.3, -4.3, 8.6, 1.7, 8.6, sw=0)
+    m.box(-3.3, -13.2, -3.3, 6.6, 0.9, 6.6, sw=0)
+    pom = m.cube((-1.5, -3.0, -1.5), (3.0, 3.0, 3.0), pivot=(0, -13.2, 0), sw=4, name="pom")
+    m.anim("sway", [8, 0.1], pom)
+    for ex in (-1, 1):
+        flap = m.cube((-0.5, 0, -1.6), (1.0, 3.4, 3.2), pivot=(ex * 4.65, -6.6, 0.4), sw=6, name=f"flap{ex}")
+        tie = m.cube((-0.3, 0, -0.3), (0.6, 2.6, 0.6), pivot=(0, 3.4, 0), parent=flap, sw=4, name=f"tie{ex}")
+        m.cube((-0.6, 0, -0.6), (1.2, 1.2, 1.2), pivot=(0, 2.6, 0), parent=tie, sw=4)
+        m.anim("sway", [ex * 6, 0.08], tie)
+    return m
+
+
+def _xmas_antlers():
+    """Branching antlers (three tines and a fork each), fluffy ears, a red band and two jingle bells."""
+    m = M("head")
+    m.box(-4.4, -8.7, -1.0, 8.8, 0.9, 2.0, sw=4)
+    for ex in (-1, 1):
+        m.box(4.0 if ex > 0 else -4.8, -8.7, -1.0, 0.8, 3.6, 2.0, sw=4)
+        a = m.cube((-0.6, -6, -0.6), (1.2, 6, 1.2), pivot=(ex * 2.4, -8.6, 0), rot=(-6, 0, ex * 18), sw=0, name=f"a{ex}")
+        m.cube((-0.45, -3.2, -0.45), (0.9, 3.2, 0.9), pivot=(0, -2.0, 0), rot=(0, 0, -ex * 55), parent=a, sw=0)
+        m.cube((-0.45, -2.8, -0.45), (0.9, 2.8, 0.9), pivot=(0, -4.0, 0), rot=(0, 0, ex * 45), parent=a, sw=0)
+        m.cube((-0.45, -2.2, -0.45), (0.9, 2.2, 0.9), pivot=(0, -3.0, 0), rot=(-40, 0, 0), parent=a, sw=2)
+        m.cube((-0.45, -2.6, -0.45), (0.9, 2.6, 0.9), pivot=(0, -5.8, 0), rot=(0, 0, -ex * 28), parent=a, sw=2)
+        m.cube((-0.45, -2.2, -0.45), (0.9, 2.2, 0.9), pivot=(0, -5.8, 0), rot=(0, 0, ex * 32), parent=a, sw=2)
+        ear = m.cube((-1.5 if ex > 0 else -1.3, -0.7, -0.4), (2.8, 1.4, 0.8), pivot=(ex * 4.7, -7.3, 0.6),
+                     rot=(0, 0, ex * -22), sw=3, name=f"ear{ex}")
+        m.cube((-1.0 if ex > 0 else -0.8, -0.4, -0.15), (1.8, 0.8, 0.3), pivot=(0, 0, -0.45), parent=ear, sw=7)
+        m.anim("sway", [ex * 8, 0.07], ear)
+        bell = m.cube((-0.8, 0, -0.8), (1.6, 1.6, 1.6), pivot=(ex * 4.9, -5.1, 0), sw=6, name=f"bell{ex}")
+        m.cube((-0.3, 0, -0.3), (0.6, 0.4, 0.6), pivot=(0, 1.6, 0), parent=bell, sw=1)
+        m.anim("sway", [ex * 14, 0.16], bell)
+    return m
+
+
+def _xmas_snowman():
+    """Three snowballs, a black top hat with a red band, a red scarf, a carrot nose and waving stick arms."""
+    m = M("shoulder")
+    m.box(-2.5, 0.5, -2.5, 5, 4, 5, sw=0)
+    m.box(-2, -3, -2, 4, 3.5, 4, sw=0)
+    m.box(-2.2, -3.8, -2.2, 4.4, 1, 4.4, sw=4)
+    end = m.cube((-0.5, 0, -0.2), (1, 2.6, 0.4), pivot=(1.3, -3.2, -2.3), rot=(0, 0, -8), sw=4, name="scarf")
+    m.anim("sway", [8, 0.12], end)
+    for by in (-2.4, -1.0, 1.6):
+        m.box(-0.3, by, -2.1 if by < 0 else -2.6, 0.6, 0.6, 0.2, sw=6)
+    head = m.cube((-1.7, -3.4, -1.7), (3.4, 3.4, 3.4), pivot=(0, -3.8, 0), sw=0, name="head")
+    for ex in (-1, 1):
+        m.cube((-0.3, -0.3, -0.2), (0.6, 0.6, 0.2), pivot=(ex * 0.7, -2.3, -1.7), parent=head, sw=6)
+    m.cube((-0.3, -0.3, -2.2), (0.6, 0.6, 2.2), pivot=(0, -1.5, -1.7), parent=head, sw=2)
+    for k in range(4):
+        m.cube((-0.2, -0.2, -0.1), (0.4, 0.4, 0.2), pivot=(-0.9 + k * 0.6, -0.8 + (0.25 if k in (0, 3) else 0), -1.75), parent=head, sw=6)
+    m.cube((-2.4, -0.5, -2.4), (4.8, 0.5, 4.8), pivot=(0, -3.4, 0), parent=head, sw=6)
+    m.cube((-1.5, -2.9, -1.5), (3, 2.4, 3), pivot=(0, -3.4, 0), parent=head, sw=6)
+    m.cube((-1.55, -1.1, -1.55), (3.1, 0.6, 3.1), pivot=(0, -3.4, 0), parent=head, sw=4, inflate=0.05)
+    for ex, wave in ((-1, (28, 0.2)), (1, (6, 0.09))):
+        arm = m.cube((0 if ex > 0 else -3.6, -0.25, -0.25), (3.6, 0.5, 0.5), pivot=(ex * 1.9, -1.8, 0),
+                     rot=(0, 0, -ex * 28), sw=3, name=f"arm{ex}")
+        m.cube((-0.2, -1.3, -0.2), (0.4, 1.3, 0.4), pivot=(ex * 3.2, 0, 0), rot=(0, 0, ex * 35), parent=arm, sw=3)
+        m.cube((-0.2, -1.1, -0.2), (0.4, 1.1, 0.4), pivot=(ex * 3.4, 0, 0), rot=(0, 0, -ex * 25), parent=arm, sw=3)
+        m.anim("sway", [ex * wave[0], wave[1]], arm)
+    m.anim("bob", [1.0, 0.12])
+    m.anim("follow", [8])
+    return m
+
+
+item("xmas_scarf", _xmas_scarf, [("flakes", "2E8B4A", "F4F8FF"), ("flakes", "2E8B4A", "F4F8FF"),
+                                 ("knit", "22703A", "2E8B4A"), ("knit", "22703A", "2E8B4A"), ("noise", "F4F8FF")])
+item("xmas_beanie", _xmas_beanie, [("knit", "C8202A", "E0343E"), ("knit", "C8202A", "E0343E"),
+                                   ("flakes", "F4F4F4", "C8202A"), ("flakes", "F4F4F4", "C8202A"),
+                                   ("noise", "FAFAFA"), ("noise", "FAFAFA"), ("knit", "A81820", "C8202A")])
+item("xmas_antlers", _xmas_antlers, [("noise", "6A4428"), ("noise", "2A2A2A"), ("noise", "D8C49A"), ("noise", "8A5A34"),
+                                     ("noise", "C8202A"), ("noise", "C8202A"), ("sparkle", "E8B43A", "FFF4C2"), ("noise", "F0A8B8")])
+item("xmas_snowman", _xmas_snowman, [("noise", "F4F8FF"), ("noise", "F4F8FF"), ("noise", "FF8A2A"), ("noise", "6A4A2A"),
+                                     ("noise", "D8241A"), ("noise", "D8241A"), ("noise", "1A1A1E"), ("noise", "1A1A1E")])
+
+
 def main():
     with open(CATALOG, encoding="utf-8") as f:
         catalog = json.load(f)
-    wanted = [i for i in catalog if i["slot"] in ("hat", "aura", "boots", "back", "face", "pet")]
+    wanted = [i for i in catalog + WINTER if i["slot"] in ("hat", "aura", "boots", "back", "face", "pet")]
     missing = [i["id"] for i in wanted if i["id"] not in BUILD]
     if missing:
         raise SystemExit(f"no builder for: {missing}")

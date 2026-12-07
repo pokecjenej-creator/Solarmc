@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::launcher;
 
-const API: &str = "https://ovuqtzkvkpfdubvoejvx.supabase.co/functions/v1/rclient";
+const API: &str = "https://api.solarmc.fun/";
 const HEARTBEAT_EVERY: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -65,7 +65,7 @@ pub struct Leaderboard {
     pub by_invites: Vec<BoardRow>,
 }
 
-async fn call(action: &str, extra: Value) -> Result<Value, String> {
+pub(crate) async fn call(action: &str, extra: Value) -> Result<Value, String> {
     let state = launcher::state().map_err(|e| e.to_string())?;
     let account = state
         .auth
@@ -73,7 +73,7 @@ async fn call(action: &str, extra: Value) -> Result<Value, String> {
         .await
         .map_err(|e| e.to_string())?
         .filter(|a| a.is_microsoft() && !a.access_token.is_empty())
-        .ok_or_else(|| "Sign in with a Microsoft (Minecraft) account to use referrals.".to_string())?;
+        .ok_or_else(|| "Sign in with a Microsoft (Minecraft) account to use Solar features.".to_string())?;
 
     let mut body = json!({ "action": action });
     if let (Value::Object(b), Value::Object(e)) = (&mut body, extra) {
@@ -108,7 +108,7 @@ async fn call(action: &str, extra: Value) -> Result<Value, String> {
     }
 }
 
-fn parse<T: for<'de> Deserialize<'de>>(v: Value) -> Result<T, String> {
+pub(crate) fn parse<T: for<'de> Deserialize<'de>>(v: Value) -> Result<T, String> {
     serde_json::from_value(v).map_err(|e| format!("Unexpected server data: {e}"))
 }
 
@@ -443,13 +443,22 @@ pub struct AdminStats {
 
 /// Public: no sign-in needed to read news.
 async fn call_public(action: &str) -> Result<Value, String> {
+    call_public_with(action, json!({})).await
+}
+
+/// A public action with extra fields in the body (e.g. which event).
+async fn call_public_with(action: &str, extra: Value) -> Result<Value, String> {
     let state = launcher::state().map_err(|e| e.to_string())?;
+    let mut body = json!({ "action": action });
+    if let (Value::Object(b), Value::Object(e)) = (&mut body, extra) {
+        b.extend(e);
+    }
     let response = state
         .services
         .requester
         .http()
         .post(API)
-        .json(&json!({ "action": action }))
+        .json(&body)
         .timeout(Duration::from_secs(20))
         .send()
         .await
@@ -591,10 +600,10 @@ fn last_announcement_file() -> Option<std::path::PathBuf> {
     oneclient_common::paths::data_dir().ok().map(|d| d.join("solar-last-announcement"))
 }
 
-/// Shows new admin announcements as notifications (once each), checking every minute.
+/// Shows new admin announcements as notifications (once each), checking every five minutes.
 pub fn spawn_announcements() {
     tokio::spawn(async {
-        let mut tick = tokio::time::interval(Duration::from_secs(60));
+        let mut tick = tokio::time::interval(Duration::from_secs(300));
         loop {
             tick.tick().await;
             let Ok(state) = launcher::state() else { continue };
@@ -650,7 +659,7 @@ pub fn format_hours(hours: f64) -> String {
     }
 }
 
-// ---------------- community events (Corrupted Universe) ----------------
+// ---------------- community events (Corrupted Universe, Winter Holidays) ----------------
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct EventReward {
@@ -678,7 +687,11 @@ pub struct EventTop {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommunityEvent {
+    #[serde(default)]
+    pub id: String,
     pub name: String,
+    /// the event server, or "" for playtime events (every minute with Solar Client counts)
+    #[serde(default)]
     pub server: String,
     pub goal_hours: i64,
     pub hours: f64,
@@ -693,19 +706,103 @@ pub struct CommunityEvent {
     pub coin_rewards: Vec<EventCoinReward>,
     pub rewards: Vec<EventReward>,
     pub top: Vec<EventTop>,
+    /// playtime events run by date: ISO start and end (end = first moment after the last day)
+    #[serde(default)]
+    pub starts_at: Option<String>,
+    #[serde(default)]
+    pub ends_at: Option<String>,
 }
 
 /// The Corrupted Universe event: community hours, rewards and top players (with your own hours when signed in).
 pub async fn community_event() -> Result<CommunityEvent, String> {
-    launcher::off_ui(async {
-        let v = match call("event", json!({ "event": "cu" })).await {
+    community_event_by_id("cu").await
+}
+
+/// Any community event by id ("cu", "holiday").
+pub async fn community_event_by_id(id: &'static str) -> Result<CommunityEvent, String> {
+    launcher::off_ui(async move {
+        let v = match call("event", json!({ "event": id })).await {
             Ok(v) => v,
             // not signed in: the event is public, just without your own hours
-            Err(_) => call_public("event").await?,
+            Err(_) => call_public_with("event", json!({ "event": id })).await?,
         };
         parse::<CommunityEvent>(v)
     })
     .await
+}
+
+// ---------------- advent calendar (1-24 December, catch-up until 6 January) ----------------
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct AdventItem {
+    pub id: String,
+    pub slot: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct AdventDoor {
+    pub day: u32,
+    #[serde(default)]
+    pub coins: i64,
+    /// a winter cosmetic instead of coins (days 6, 12, 18, 24)
+    #[serde(default)]
+    pub item: Option<AdventItem>,
+    #[serde(default)]
+    pub claimed: bool,
+    /// the server lets you open it now
+    #[serde(default)]
+    pub openable: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct AdventOpened {
+    pub day: u32,
+    #[serde(default)]
+    pub coins: i64,
+    #[serde(default)]
+    pub item: Option<AdventItem>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdventState {
+    pub year: i32,
+    pub today: String,
+    /// doors that have come (catch-up included)
+    pub open: u32,
+    /// false before 1 December and after the last catch-up day
+    pub active: bool,
+    #[serde(default)]
+    pub last_day: String,
+    #[serde(default)]
+    pub reset_at: String,
+    /// playtime still needed today before doors open
+    #[serde(default)]
+    pub need_minutes: i64,
+    #[serde(default)]
+    pub coins: i64,
+    pub doors: Vec<AdventDoor>,
+    /// what advent_claim just opened
+    #[serde(default)]
+    pub claimed: Option<AdventOpened>,
+}
+
+impl AdventState {
+    pub fn ready(&self) -> usize {
+        self.doors.iter().filter(|d| d.openable).count()
+    }
+}
+
+pub async fn advent() -> Result<AdventState, String> {
+    launcher::off_ui(async { parse::<AdventState>(call("advent", json!({})).await?) }).await
+}
+
+/// Opens one door; the server refuses doors that haven't come yet or were opened already.
+pub async fn advent_claim(day: u32) -> Result<AdventState, String> {
+    launcher::off_ui(async move { parse::<AdventState>(call("advent_claim", json!({ "day": day })).await?) }).await
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -734,4 +831,93 @@ pub async fn admin_event_set(event: String, active: bool) -> Result<Vec<AdminEve
         parse::<AdminEventList>(call("admin_event_set", json!({ "event": event, "active": active })).await?).map(|l| l.events)
     })
     .await
+}
+
+// ---------------- Solar+ (pay what you want on Ko-fi; server: solar-plus.ts) ----------------
+
+/// Your Solar+: the code to put in the Ko-fi message, the tier that counts now (0 = none) and until when.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlusStatus {
+    pub code: String,
+    pub tier: u8,
+    #[serde(default)]
+    pub until: Option<String>,
+    #[serde(default)]
+    pub kofi_url: Option<String>,
+    #[serde(default)]
+    pub coins: i64,
+}
+
+pub async fn plus_status() -> Result<PlusStatus, String> {
+    launcher::off_ui(async { parse(call("plus_status", json!({})).await?) }).await
+}
+
+/// A Ko-fi payment that came without a valid Solar+ code (admins give it to a player).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct KofiPayment {
+    pub txn: String,
+    pub amount: f64,
+    pub currency: String,
+    pub czk: f64,
+    #[serde(default)]
+    pub code: Option<String>,
+    #[serde(default)]
+    pub from: String,
+    #[serde(default)]
+    pub at: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlusAdmin {
+    #[serde(default)]
+    pub kofi_url: Option<String>,
+    #[serde(default)]
+    pub unassigned: Vec<KofiPayment>,
+}
+
+/// Admin: the Ko-fi page and the unassigned payments; `kofi_url` also saves a new Ko-fi page.
+pub async fn admin_plus(kofi_url: Option<String>) -> Result<PlusAdmin, String> {
+    launcher::off_ui(async move {
+        let body = match kofi_url {
+            Some(u) => json!({ "kofiUrl": u }),
+            None => json!({}),
+        };
+        parse(call("admin_plus", body).await?)
+    })
+    .await
+}
+
+pub async fn admin_plus_assign(txn: String, name: String) -> Result<PlusAdmin, String> {
+    launcher::off_ui(async move { parse(call("admin_plus_assign", json!({ "txn": txn, "name": name })).await?) }).await
+}
+
+#[cfg(test)]
+mod plus_tests {
+    use super::*;
+
+    #[test]
+    fn plus_status_reads_the_server_reply() {
+        let s: PlusStatus = parse(json!({
+            "code": "SOLAR-AB12CD", "tier": 2, "until": "2027-01-05T12:00:00Z",
+            "kofiUrl": "https://ko-fi.com/solar", "coins": 3000
+        }))
+        .unwrap();
+        assert_eq!(s.code, "SOLAR-AB12CD");
+        assert_eq!(s.tier, 2);
+        assert_eq!(s.kofi_url.as_deref(), Some("https://ko-fi.com/solar"));
+        let none: PlusStatus = parse(json!({ "code": "SOLAR-AB12CD", "tier": 0, "until": null, "kofiUrl": null })).unwrap();
+        assert_eq!((none.tier, none.until, none.kofi_url), (0, None, None));
+    }
+
+    #[test]
+    fn admin_plus_reads_unassigned_payments() {
+        let a: PlusAdmin = parse(json!({ "kofiUrl": null, "unassigned": [
+            { "txn": "t1", "amount": 4.0, "currency": "EUR", "czk": 100.0, "code": null, "from": "Pepa", "at": "2026-12-06T10:00:00Z" }
+        ]}))
+        .unwrap();
+        assert_eq!(a.unassigned.len(), 1);
+        assert_eq!(a.unassigned[0].czk, 100.0);
+    }
 }

@@ -22,6 +22,11 @@ public final class SolarScreens {
         return new RewardsScreen(parent);
     }
 
+    /** The advent calendar (1 December - 6 January, see AdventScreen). */
+    public static Screen advent(Screen parent) {
+        return new AdventScreen(parent);
+    }
+
     public static Screen friends(Screen parent) {
         return new FriendsScreen(parent);
     }

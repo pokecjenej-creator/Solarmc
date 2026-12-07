@@ -1,6 +1,6 @@
 package dev.rclient.mixin;
 
-import dev.rclient.mods.MenuKey;
+import dev.rclient.gui.solar.RightShift;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
@@ -8,7 +8,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Right Shift opens the Solar Mods menu instead of OneConfig's (see MenuKey.swap). setScreen moved to Gui in 26.2. */
+/**
+ * Right Shift (OneConfig's key) from the game opens Solar's screen instead of OneConfig's menu, see {@link RightShift}.
+ * setScreen is on Minecraft until 26.1 and on Minecraft.gui (net.minecraft.client.gui.Gui) from 26.2.
+ */
 //? if >=26.2 {
 /*@Mixin(net.minecraft.client.gui.Gui.class)
 *///?} else {
@@ -16,7 +19,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 //?}
 public abstract class ScreenSwapMixin {
     @Inject(method = "setScreen", at = @At("HEAD"), cancellable = true)
-    private void rclient$solarMenu(Screen next, CallbackInfo ci) {
-        if (MenuKey.swap(Minecraft.getInstance(), next)) ci.cancel();
+    private void rclient$solarRightShift(Screen next, CallbackInfo ci) {
+        Screen solar = RightShift.swap(next);
+        if (solar == null) return;
+        ci.cancel();
+        Minecraft mc = Minecraft.getInstance();
+        mc.setScreen(solar);
     }
 }

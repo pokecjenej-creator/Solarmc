@@ -16,7 +16,7 @@ import java.lang.reflect.Proxy;
 public final class Rconfig {
     private Rconfig() {}
 
-    public static final String NAME = "SolarConfig";
+    public static final String NAME = "Solar Settings";
 
     // Solar Client palette (yellow/black)
     private static final int BLACK = 0xFF0A0907, SIDEBAR = 0xFF110F0A, PANEL = 0xFF18150C, PANEL2 = 0xFF1E1A0E;
@@ -37,6 +37,16 @@ public final class Rconfig {
         if (!(title instanceof String text)) return title;
         if ("oneconfig".equals(modId)) return NAME;
         return text.contains("OneConfig") ? text.replace("OneConfig", NAME) : text;
+    }
+
+    /** Solar Client's icon (in the rclient jar), shown for SolarConfig in Mod Menu instead of OneConfig's. */
+    public static final String MOD_ICON = "assets/rclient/icon.png";
+    /** Icon of the Solar mods' cards in SolarConfig (OneConfig loads it from the classpath). */
+    public static final String CARD_ICON = "/" + MOD_ICON;
+
+    /** Mods whose Mod Menu icon is replaced with Solar Client's: OneConfig, which players see as SolarConfig. */
+    public static boolean usesSolarIcon(String modId) {
+        return "oneconfig".equals(modId);
     }
 
     public static boolean present() { return FabricLoader.getInstance().isModLoaded("oneconfig"); }

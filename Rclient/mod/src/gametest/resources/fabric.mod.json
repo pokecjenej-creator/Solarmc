@@ -9,7 +9,9 @@
       "dev.rclient.gametest.SolarModsGameTest",
       "dev.rclient.gametest.RconfigGameTest",
       "dev.rclient.gametest.FeaturedServersGameTest",
-      "dev.rclient.gametest.ClipsGameTest"
+      "dev.rclient.gametest.ClipsGameTest",
+      "dev.rclient.gametest.ConnectionScreensGameTest",
+      "dev.rclient.gametest.GameplayGameTest"
     ]
   },
   "depends": {

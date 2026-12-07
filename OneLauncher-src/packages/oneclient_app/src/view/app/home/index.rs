@@ -6,12 +6,12 @@ use freya::prelude::*;
 use oneclient_core::clusters::Cluster;
 use oneclient_events::LaunchStage;
 
-use crate::components::{Button, Dropdown, Markdown, MarkdownStyle, ScrollArea, use_microsoft_login};
+use crate::components::{Button, Markdown, MarkdownStyle, ScrollArea, use_microsoft_login};
 use crate::hooks::{
     settled_or_loading, try_default_account, use_active_cluster_id, use_clusters, use_current_account,
     use_dispatch, use_game_snapshot, use_launcher,
 };
-use crate::rclient::Mode;
+use super::versions::VersionPicker;
 use crate::rclient_net::{self, Featured, NewsItem};
 use crate::routes::Route;
 use freya::router::RouterContext;
@@ -22,16 +22,6 @@ use crate::view::app::{launch_button_state, launch_syncing, shared_dir_taken};
 
 #[derive(PartialEq)]
 pub struct Home;
-
-fn version_label(c: &Cluster) -> String {
-    if let Some(mode) = Mode::of(c) {
-        return format!("{} {}", mode.name(), c.mc_version);
-    }
-    if crate::rclient::is_solar_version_instance(c) {
-        return format!("{} {}", Mode::Rclient.name(), c.mc_version);
-    }
-    format!("{} {}", c.mc_loader, c.mc_version)
-}
 
 impl Component for Home {
     fn render(&self) -> impl IntoElement {
@@ -44,6 +34,9 @@ impl Component for Home {
         let mut news = use_state(|| None::<Result<Vec<NewsItem>, String>>);
         let msa = use_microsoft_login();
         let mut partners = use_state(Vec::<Featured>::new);
+        // Solar: the hero fills the first screen so the winter scene behind it is fully visible;
+        // partners and news start below the fold
+        let mut view_h = use_state(|| 0f32);
 
         use_hook(move || {
             spawn(async move { news.set(Some(rclient_net::news().await)) });
@@ -117,8 +110,6 @@ impl Component for Home {
                     ("SIGN IN TO PLAY", true)
                 };
 
-                let labels: Vec<String> = sorted.iter().map(version_label).collect();
-                let ids: Vec<i64> = sorted.iter().map(|c| c.id).collect();
 
                 hero = hero
                     .child(
@@ -145,32 +136,32 @@ impl Component for Home {
                     .maybe_child(msa.error.clone().map(|e| {
                         label().text(e).font_size(text_size(13.)).color(colors::danger()).into_element()
                     }))
-                    .child(
-                        Dropdown::new(version_label(&cluster), labels)
-                            .width(Size::px(280.))
-                            .on_select(move |i: usize| {
-                                if let Some(id) = ids.get(i) {
-                                    *active_id.write() = Some(*id);
-                                }
-                            }),
-                    )
+                    .child(VersionPicker {
+                        clusters: sorted.clone(),
+                        active: cluster.clone(),
+                        on_select: EventHandler::new(move |id: i64| *active_id.write() = Some(id)),
+                    })
                     .maybe_child(launch_progress(game.stage(cluster_id), game.is_launch_pending(cluster_id)));
             }
         }
+
+        let top_pad = theme::HOME_PADDING_PX * 1.5;
+        let first_screen = (*view_h.read() - top_pad - 56. - 48.).max(0.);
 
         rect()
             .vertical()
             .width(Size::fill())
             .height(Size::fill())
             .overflow(Overflow::Clip)
+            .on_sized(move |e: Event<SizedEventData>| view_h.set_if_modified(e.area.height()))
             .child(
                 ScrollArea::new().width(Size::fill()).height(Size::fill()).child(
                     rect()
                         .vertical()
                         .width(Size::fill())
-                        .padding(Gaps::new(theme::HOME_PADDING_PX * 1.5, theme::HOME_PADDING_PX, theme::HOME_PADDING_PX, theme::HOME_PADDING_PX))
+                        .padding(Gaps::new(top_pad, theme::HOME_PADDING_PX, theme::HOME_PADDING_PX, theme::HOME_PADDING_PX))
                         .spacing(56.)
-                        .child(hero)
+                        .child(rect().width(Size::fill()).height(Size::px(first_screen)).child(hero))
                         .maybe_child(partners_el)
                         .child(news_section(news.read().clone())),
                 ),

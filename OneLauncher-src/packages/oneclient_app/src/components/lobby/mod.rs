@@ -20,7 +20,7 @@ use uuid::Uuid;
 use crate::components::IconType;
 use crate::chat::short_player_id;
 use crate::hooks::{
-    Actions, player_name, settled_or_loading, try_default_account, use_chat_allowed,
+    Actions, player_name, settled_or_loading, try_default_account,
     use_current_account, use_dispatch, use_player_profile, wardrobe::plus_message,
 };
 use crate::i18n::{t, tf};
@@ -211,7 +211,8 @@ pub fn use_provide_lobby() {
     let dispatch = use_dispatch();
     let mut chat_key = use_state(|| None::<(Uuid, Option<i32>)>);
     let owner = use_my_uuid();
-    let chat_allowed = use_chat_allowed();
+    // Solar: chat_allowed now means Solar Chat; the Poly+ lobby/party and its websocket stay off
+    let chat_allowed = false;
     oneclient_polyplus::set_social_allowed(chat_allowed);
     let mut synced_for = use_state(|| (owner, chat_allowed));
 

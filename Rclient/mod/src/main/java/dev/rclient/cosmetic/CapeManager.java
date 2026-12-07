@@ -23,8 +23,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class CapeManager {
     private CapeManager() {}
 
-    private static final String ENDPOINT = "https://ovuqtzkvkpfdubvoejvx.supabase.co/functions/v1/rclient";
-    private static final long REFRESH_MS = 30_000;
+    private static final String ENDPOINT = "https://api.solarmc.fun/";
+    private static final long REFRESH_MS = 120_000;
     private static final int MAX_PER_REQUEST = 200;
 
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
@@ -45,6 +45,8 @@ public final class CapeManager {
     private static final Map<UUID, dev.rclient.solar.ClubsJson.Tag> CLUBS = new ConcurrentHashMap<>();
     /** Players the server reports as Solar Client users (lookup reply "solar": [uuid without dashes, ...]). */
     private static final Set<UUID> SOLAR = ConcurrentHashMap.newKeySet();
+    /** Role per player for the badge colour (lookup reply "badges": staff / creator / beta / plus; missing = grey). */
+    private static final Map<UUID, String> BADGES = new ConcurrentHashMap<>();
     private static final Set<UUID> asked = ConcurrentHashMap.newKeySet();
     private static volatile boolean inFlight;
     private static long lastRefresh;
@@ -104,6 +106,9 @@ public final class CapeManager {
         if (self == null) return;
         if (tag == null) CLUBS.remove(self); else CLUBS.put(self, tag);
     }
+
+    /** Badge role of this player, or null (grey). Dev/testing only: -Drclient.testBadge=plus for your own player. */
+    public static String badgeFor(UUID uuid) { return testOr(uuid, "badge", "rclient.testBadge", BADGES); }
 
     public static String auraFor(UUID uuid) { return testOr(uuid, "aura", "rclient.testAura", AURAS); }
     public static String bootsFor(UUID uuid) { return testOr(uuid, "boots", "rclient.testBoots", BOOTS); }
@@ -201,6 +206,7 @@ public final class CapeManager {
         FACES.clear();
         PETS.clear();
         SOLAR.clear();
+        BADGES.clear();
         TAGS.clear();
         CLUBS.clear();
         asked.clear();
@@ -247,6 +253,7 @@ public final class CapeManager {
                 Map<UUID, String> faces = readMap(root, "faces");
                 Map<UUID, String> pets = readMap(root, "pets");
                 Map<UUID, List<Tag>> tags = readTags(root);
+                Map<UUID, String> badges = readMap(root, "badges");
                 Map<UUID, dev.rclient.solar.ClubsJson.Tag> clubs = new HashMap<>();
                 dev.rclient.solar.ClubsJson.lookupTags(root).forEach((k, v) -> {
                     UUID u = parse(k);
@@ -271,6 +278,7 @@ public final class CapeManager {
                     put(BACKS, u, backs.get(u));
                     put(FACES, u, faces.get(u));
                     put(PETS, u, pets.get(u));
+                    put(BADGES, u, badges.get(u));
                     List<Tag> t = tags.get(u);
                     if (t == null || t.isEmpty()) TAGS.remove(u); else TAGS.put(u, t);
                     var club = clubs.get(u);

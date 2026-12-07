@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** A built-in Solar Client mod: a card in the Solar Mods menu with an on/off toggle and options. */
+/** A built-in Solar Client mod: a card in SolarConfig with an on/off switch and options. */
 public abstract class SolarMod {
     public final String id, name;
     public final Category category;
@@ -13,6 +13,10 @@ public abstract class SolarMod {
     private final boolean defaultEnabled;
     private boolean enabled;
     private final List<Setting<?>> settings = new ArrayList<>();
+    private final List<Action> actions = new ArrayList<>();
+
+    /** A button on the mod's SolarConfig page (e.g. "Apply" for a performance preset). Never saved. */
+    public record Action(String id, String title, String button, String description, Runnable run) {}
 
     protected SolarMod(String id, String name, Category category, boolean isNew, boolean defaultEnabled) {
         this.id = id;
@@ -27,6 +31,16 @@ public abstract class SolarMod {
     public void setEnabled(boolean on) { enabled = on; }
     public boolean defaultEnabled() { return defaultEnabled; }
     public List<Setting<?>> settings() { return Collections.unmodifiableList(settings); }
+
+    public List<Action> actions() { return Collections.unmodifiableList(actions); }
+
+    protected Action addAction(Action a) {
+        actions.add(a);
+        return a;
+    }
+
+    /** False for cards that only hold buttons (no on/off switch on the card). */
+    public boolean hasSwitch() { return true; }
 
     protected <S extends Setting<?>> S add(S s) {
         settings.add(s);

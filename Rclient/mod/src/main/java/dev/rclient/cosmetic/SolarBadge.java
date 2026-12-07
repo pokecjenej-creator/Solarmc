@@ -19,28 +19,28 @@ public final class SolarBadge {
     private SolarBadge() {}
 
     private static final String GLYPH = "";
-    private static Component badge;
+    /** One badge component per colour (the glyph is white; the text colour tints it, see {@link BadgeColors}). */
+    private static final java.util.Map<Integer, Component> BADGES = new java.util.concurrent.ConcurrentHashMap<>();
     /** Characters the small tag font (rclient:small, tools/gen_small_font.py) has; others use the normal font. */
     private static final String SMALL_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?.,-_':/+&#()[]*\u2605\u2665 ";
     private static final int MAX_TAGS = 3;
 
-    private static Component badge() {
-        if (badge == null) {
-            Style style = Style.EMPTY.withColor(0xFFFFFF)
+    private static Component badge(int rgb) {
+        return BADGES.computeIfAbsent(rgb, c -> {
+            Style style = Style.EMPTY.withColor(c)
                     //? if >=1.21.9 {
                     /*.withFont(new net.minecraft.network.chat.FontDescription.Resource(Gfx.id("rclient", "badge")));
                     *///?} else {
                     .withFont(Gfx.id("rclient", "badge"));
                     //?}
-            badge = Component.literal(GLYPH).setStyle(style);
-        }
-        return badge;
+            return Component.literal(GLYPH).setStyle(style);
+        });
     }
 
     /** name with the badge in front if this player uses Solar Client (returns name unchanged otherwise). */
     public static Component decorate(UUID uuid, Component name) {
         if (name == null || !CapeManager.isSolar(uuid) || has(name)) return name;
-        MutableComponent out = Component.empty().append(badge()).append(" ");
+        MutableComponent out = Component.empty().append(badge(BadgeColors.rgb(CapeManager.badgeFor(uuid)))).append(" ");
         return out.append(name);
     }
 

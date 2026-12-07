@@ -36,4 +36,30 @@ public final class HudFormat {
     }
 
     public static String clock(LocalTime t, boolean twelveHour) { return (twelveHour ? H12 : H24).format(t); }
+
+    /** Stopwatch time: "0:42.3", "12:05.0", "1:02:03.4". */
+    public static String stopwatch(long ms) {
+        long t = Math.max(0, ms);
+        long h = t / 3_600_000, m = t / 60_000 % 60, s = t / 1000 % 60, tenth = t / 100 % 10;
+        return h > 0 ? String.format(Locale.ROOT, "%d:%02d:%02d.%d", h, m, s, tenth)
+                : String.format(Locale.ROOT, "%d:%02d.%d", m, s, tenth);
+    }
+
+    /** Elapsed time without tenths: "4:07", "1:02:03". */
+    public static String duration(long ms) {
+        long s = Math.max(0, ms) / 1000;
+        long h = s / 3600, m = s / 60 % 60, sec = s % 60;
+        return h > 0 ? String.format(Locale.ROOT, "%d:%02d:%02d", h, m, sec) : String.format(Locale.ROOT, "%d:%02d", m, sec);
+    }
+
+    /** Horizontal speed from movement per tick: "4.32 m/s" or "15.6 km/h". */
+    public static String speed(double dx, double dz, boolean kmh) {
+        double bps = Math.sqrt(dx * dx + dz * dz) * 20.0;
+        return kmh ? String.format(Locale.ROOT, "%.1f km/h", bps * 3.6) : String.format(Locale.ROOT, "%.2f m/s", bps);
+    }
+
+    /** "Day 12" from the world's day time (24000 ticks a day, day 1 at the start). */
+    public static String day(long dayTime) {
+        return "Day " + (Math.floorDiv(dayTime, 24000L) + 1);
+    }
 }

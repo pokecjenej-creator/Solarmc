@@ -8,6 +8,7 @@
     "TitleScreenSwapMixin",
     "PauseScreenButtonsMixin",
     "MinecraftClientMixin",
+    "ScreenSwapMixin",
     "FrameEndMixin",
     "PlayerSkinMixin",
     "EmotePoseMixin",
@@ -23,11 +24,21 @@
     "JoinMultiplayerScreenMixin",
     "CrosshairMixin",
     "MouseClickMixin",
-    "ScreenSwapMixin",
-    "KeyPressMixin",
     "ZoomFovMixin",
     "ZoomMouseMixin",
-    "ToggleKeyMappingMixin"
+    "ToggleKeyMappingMixin",
+    "oneconfig.ModMenuIconMixin",
+    "ConnectionScreenMixin",
+    "ConnectionScreenRenderMixin",
+    "ConnectScreenAccessor",
+    "ConnectScreenServerMixin",
+    "ProgressScreenAccessor",
+    "DisconnectedScreenAccessor",
+    "VanillaButtonMixin",
+    "ChatComponentMixin",
+    "ChatScreenMixin",
+    "ComboMixin",
+    "ComboAttackMixin"
   ],
   "injectors": {
     "defaultRequire": 1

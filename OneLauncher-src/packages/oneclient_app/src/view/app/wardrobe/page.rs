@@ -20,7 +20,7 @@ use super::parts::{
 };
 use super::preview::RightColumn;
 use crate::components::{
-    Button, Icon, IconType, ScrollArea, ScrollAreaCtx, centered_spinner,
+    Button, Icon, IconType, ScrollArea, TextInput, ScrollAreaCtx, centered_spinner,
 };
 use crate::hooks::wardrobe::{
     MojangLookQuery, OutfitsQuery, PlusCosmeticsQuery, SkinsQuery, StoreData, StoreQuery,
@@ -1019,6 +1019,7 @@ impl Component for WardrobeBody {
         });
 
         let header = Header {
+            query,
             section,
             current: current_section,
             shared,
@@ -1188,6 +1189,7 @@ impl Component for AnchorRow {
 }
 
 struct Header {
+    query: State<String>,
     section: State<Section>,
     current: Section,
     shared: Shared,
@@ -1201,6 +1203,7 @@ struct Header {
 impl Header {
     fn render(self) -> Element {
         let Header {
+            query,
             mut section,
             current,
             shared,
@@ -1234,7 +1237,15 @@ impl Header {
             .content(Content::Flex)
             .cross_align(Alignment::Center)
             .spacing(8.)
-            .child(chips);
+            .child(chips)
+            .child(
+                rect().width(Size::px(220.)).child(
+                    TextInput::new(query)
+                        .compact()
+                        .placeholder("Search the wardrobe...")
+                        .leading(Icon::new(IconType::SearchMd).size(14.).into_element()),
+                ),
+            );
 
         let bottom = rect()
             .horizontal()

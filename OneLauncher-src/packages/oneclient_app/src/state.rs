@@ -83,6 +83,8 @@ pub struct AppState {
     pub control_center_open: bool,
     pub social_open: bool,
     pub social_popped_notice: bool,
+    /// The Solar Friends page is mounted (drives the Solar Social poll).
+    pub friends_page_open: bool,
     pub social_tab: SocialTab,
     pub invite_join: Option<InviteJoinPrompt>,
     pub microsoft_login: Option<LoginProgress>,

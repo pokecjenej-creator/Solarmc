@@ -27,7 +27,7 @@ pub struct Build {
     pub url: &'static str,
 }
 
-const MIRROR_PREFIX: &str = "https://ovuqtzkvkpfdubvoejvx.supabase.co/storage/v1/object/public/rclient-updates/ffmpeg/";
+const MIRROR_PREFIX: &str = "https://api.solarmc.fun/storage/v1/object/public/rclient-updates/ffmpeg/";
 
 /// FFmpeg 8.1 release branch (n8.1.3-1004), LGPL, static, from autobuild-2026-11-28-13-45.
 #[cfg(windows)]

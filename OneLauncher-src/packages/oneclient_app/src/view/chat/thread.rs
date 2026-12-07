@@ -1,7 +1,12 @@
 use freya::prelude::*;
 use uuid::Uuid;
 
-use oneclient_polyplus::{GroupKind, MAX_MESSAGE_LENGTH};
+use oneclient_polyplus::GroupKind;
+
+use crate::solar_social::MAX_MESSAGE_LENGTH;
+
+/// Solar Chat has no editing, deleting, renaming or member management (Poly+ had them).
+const SOLAR_HAS_EDITS: bool = false;
 
 use crate::chat::{ChatConversation, ChatMessage, MessageInvite, PendingMessage, ThreadStatus};
 use crate::components::{
@@ -41,7 +46,7 @@ const EDIT_PAD_X_PX: f32 = 6.;
 const EDIT_PAD_Y_PX: f32 = 2.;
 
 #[derive(PartialEq)]
-pub(super) struct ThreadView {
+pub(crate) struct ThreadView {
     pub conversation: ChatConversation,
     pub own_id: Uuid,
     pub expanded: bool,
@@ -356,7 +361,7 @@ struct ThreadHeader {
 impl Component for ThreadHeader {
     fn render(&self) -> impl IntoElement {
         let mut menu = use_state(|| None::<(f32, f32)>);
-        let is_group = self.conversation.kind == GroupKind::Group;
+        let is_group = SOLAR_HAS_EDITS && self.conversation.kind == GroupKind::Group;
         let special = self.conversation.special;
 
         let context = (*menu.read()).map(|(x, y)| {
@@ -535,7 +540,7 @@ impl Component for MessageRow {
         let dispatch = use_dispatch();
         let name = use_player_name(self.message.sender);
         let mut menu = use_state(|| None::<(f32, f32)>);
-        let editable = self.own && self.message.invite.is_none();
+        let editable = SOLAR_HAS_EDITS && self.own && self.message.invite.is_none();
         let being_edited = self
             .editing
             .read()
@@ -916,7 +921,7 @@ fn submit_draft(
     on_sent: &EventHandler<()>,
 ) {
     let content = draft.read().clone();
-    if content.trim().is_empty() || content.len() > MAX_MESSAGE_LENGTH {
+    if content.trim().is_empty() || content.chars().count() > MAX_MESSAGE_LENGTH {
         return;
     }
 
@@ -996,7 +1001,7 @@ impl Component for Composer {
         let title = conversation_title(&self.placeholder, counterpart.map(|_| name));
 
         let text = draft.read().clone();
-        let too_long = text.len() > MAX_MESSAGE_LENGTH;
+        let too_long = text.chars().count() > MAX_MESSAGE_LENGTH;
 
         let on_key = dispatch.clone();
         let sent_by_key = self.on_sent.clone();

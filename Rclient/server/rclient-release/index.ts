@@ -4,10 +4,10 @@
 //   { register: { version, notes, platforms } } -> records an uploaded build as a *staged* release;
 //                                                an admin releases it from the launcher's Admin page.
 import postgres from "npm:postgres@3.4.5";
-import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { fileStorage } from "../shared/file-storage.ts";
 
-const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, prepare: false });
-const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
+const sql = postgres(Deno.env.get("DATABASE_URL")!, { max: 2 });
+const storage = fileStorage();
 const BUCKET = "rclient-updates";
 // latest.json, the Windows installers (SolarClient-* and old Rclient-* names), the Linux AppImages
 // the macOS builds (dmg for people, .app.tar.gz for the updater), the cape textures (capes/<id>.png) and
