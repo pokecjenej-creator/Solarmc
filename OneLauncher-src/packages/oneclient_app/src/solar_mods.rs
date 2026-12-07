@@ -20,9 +20,9 @@ use sha2::{Digest, Sha256};
 use crate::constants::UPDATER_PUBKEY;
 
 pub const MANIFEST_URL: &str =
-    "https://ovuqtzkvkpfdubvoejvx.supabase.co/storage/v1/object/public/rclient-updates/mods/mods.json";
+    "https://api.solarmc.fun/storage/v1/object/public/rclient-updates/mods/mods.json";
 /// Only jars from this bucket folder are accepted, whatever the (signed) manifest says.
-const JAR_URL_PREFIX: &str = "https://ovuqtzkvkpfdubvoejvx.supabase.co/storage/v1/object/public/rclient-updates/mods/";
+const JAR_URL_PREFIX: &str = "https://api.solarmc.fun/storage/v1/object/public/rclient-updates/mods/";
 /// When the bundled jars were last changed (unix seconds), set by build.rs.
 pub const BUNDLE_TIME: u64 = match u64::from_str_radix(env!("SOLAR_BUNDLE_TIME"), 10) {
     Ok(t) => t,

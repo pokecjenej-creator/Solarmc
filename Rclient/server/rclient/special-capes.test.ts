@@ -33,7 +33,7 @@ test("Wexro's cape is only for Wexro, even for the owner", () => {
   assert.ok(!mayWear("cape_wexro", OWNER));
   assert.ok(!mayWear("cape_wexro", MYVAL));
 });
-("losing the tag takes the cape away", () => {
+test("losing the tag takes the cape away", () => {
   assert.ok(!mayWear("cape_beta", { ...BETA, tags: [] }));
 });
 

@@ -20,7 +20,7 @@
        Windows code signing runs automatically when %USERPROFILE%\.rclient-release\signing.json exists
        (Rclient\release\signing\README.md); SolarClient.exe, the installer and its uninstaller are signed.
        Check the setup with: Rclient\release\signing\sign-file.ps1 -Check
-    3. Uploads (staged, see the end of the script) to the public Supabase bucket "rclient-updates" (project ovuqtzkvkpfdubvoejvx):
+    3. Uploads (staged, see the end of the script) to the public "rclient-updates" files on the Solar VPS (api.solarmc.fun):
          Rclient-<version>-setup.exe   (what the updater downloads)
          Rclient-Setup.exe             (stable download link for new users)
          latest.json                   (uploaded last; every running launcher checks it)
@@ -50,9 +50,8 @@ $Secrets  = Join-Path $env:USERPROFILE '.rclient-release'
 $KeyFile  = Join-Path $Secrets 'updater.key'
 $TokenFile = Join-Path $Secrets 'release.token'
 $PassFile = Join-Path $Secrets 'updater.password'
-$Project  = 'ovuqtzkvkpfdubvoejvx'
 $Bucket   = 'rclient-updates'
-$Public   = "https://$Project.supabase.co/storage/v1/object/public/$Bucket"
+$Public   = "https://api.solarmc.fun/storage/v1/object/public/$Bucket"
 $Release  = "https://release.solarmc.fun/"
 $Out      = Join-Path $Root 'packages\oneclient_app\target\rclient\installer'
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"

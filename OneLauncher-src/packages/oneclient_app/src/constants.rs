@@ -8,4 +8,4 @@ pub const UPDATER_PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYy
 pub const UPDATER_ENDPOINT: &str = "https://api.solarmc.fun/?action=update&target={{target}}&arch={{arch}}&current_version={{current_version}}";
 /// Where the current installer lives (shown when an install can't update itself).
 pub const RELEASES_URL: &str =
-    "https://ovuqtzkvkpfdubvoejvx.supabase.co/storage/v1/object/public/rclient-updates/SolarClient-Setup.exe";
+    "https://api.solarmc.fun/storage/v1/object/public/rclient-updates/SolarClient-Setup.exe";

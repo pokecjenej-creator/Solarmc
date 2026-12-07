@@ -11,7 +11,7 @@
 // and admin_crashes / admin_crash (see crashes.ts).
 // Admin actions (admin_*): only for accounts in rclient.admins.
 import postgres from "npm:postgres@3.4.5";
-import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { fileStorage } from "../shared/file-storage.ts";
 import { NEW_ITEMS } from "./catalog.ts";
 import {
   currentStreak, type DayStats, LOGIN_MIN_SECONDS, nextResetIso, partnerHost, QUESTS, questProgress, rewardForStreak,
@@ -35,8 +35,8 @@ import {
   doorReward, doorsOpen, HOLIDAY_EVENT_ID, holidayActive, holidayWindow, WINTER_ITEMS,
 } from "./advent.ts";
 
-const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
-const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
+const sql = postgres(Deno.env.get("DATABASE_URL")!, { max: 5 });
+const storage = fileStorage();
 const BUCKET = "rclient-updates";
 const IMAGE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 const HEARTBEAT_MAX_GAP = 150;
@@ -382,7 +382,7 @@ async function clipUpload(uuid: string, body: any) {
   const { data, error } = await storage.from(CLIP_BUCKET).createSignedUploadUrl(path);
   if (error || !data) throw new Error(`clip upload url: ${error?.message}`);
   await sql`insert into rclient.clips (id, uuid, path, name, size) values (${id}, ${uuid}, ${path}, ${name}, ${size})`;
-  return { id, uploadUrl: data.signedUrl, url: `${Deno.env.get("RCLIENT_PUBLIC_URL") ?? `${Deno.env.get("SUPABASE_URL")}/functions/v1/rclient`}?clip=${id}` };
+  return { id, uploadUrl: data.signedUrl, url: `${(Deno.env.get("RCLIENT_PUBLIC_URL") ?? "https://api.solarmc.fun").replace(/\/+$/, "")}/?clip=${id}` };
 }
 
 async function clipDelete(uuid: string, id: string) {
@@ -1168,7 +1168,7 @@ async function admin(action: string, body: any, me: Profile) {
       const path = `news/${crypto.randomUUID()}.${ext}`;
       const { data, error } = await storage.from(BUCKET).createSignedUploadUrl(path);
       if (error || !data) throw new Error(`sign failed: ${error?.message}`);
-      const publicUrl = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/${BUCKET}/${path}`;
+      const publicUrl = storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
       return { uploadUrl: data.signedUrl, publicUrl, contentType: type };
     }
     case "admin_featured":

@@ -13,7 +13,7 @@ pub struct RclientCapes;
 
 /// Public URL of a Solar Client cape texture (uploaded by Rclient/release/upload-capes.ps1).
 pub const SOLAR_CAPES_URL: &str =
-    "https://ovuqtzkvkpfdubvoejvx.supabase.co/storage/v1/object/public/rclient-updates/capes";
+    "https://api.solarmc.fun/storage/v1/object/public/rclient-updates/capes";
 
 #[derive(Clone, Copy)]
 struct SolarCape(State<Option<String>>);

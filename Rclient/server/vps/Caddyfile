@@ -1,11 +1,32 @@
+(files) {
+	# Public buckets straight from disk (same paths Supabase Storage used).
+	@public path /storage/v1/object/public/rclient-updates/* /storage/v1/object/public/screenshots/*
+	handle @public {
+		uri strip_prefix /storage/v1/object/public
+		root * /srv/solar/storage
+		@fresh path *.json
+		header @fresh Cache-Control "no-cache"
+		file_server
+	}
+}
+
 api.solarmc.fun {
 	encode gzip
-	reverse_proxy 127.0.0.1:8001
+	request_body {
+		max_size 300MB
+	}
+	import files
+	handle {
+		reverse_proxy 127.0.0.1:8001
+	}
 }
 
 release.solarmc.fun {
 	request_body {
-		max_size 50MB
+		max_size 300MB
 	}
-	reverse_proxy 127.0.0.1:8002
+	import files
+	handle {
+		reverse_proxy 127.0.0.1:8002
+	}
 }
