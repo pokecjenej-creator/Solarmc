@@ -29,7 +29,7 @@ pub fn declined() -> bool {
 }
 
 #[must_use]
-pub fn blocks_url(url: &str) -> bool {
+pub fn blocks_url(_url: &str) -> bool {
     false
 }
 

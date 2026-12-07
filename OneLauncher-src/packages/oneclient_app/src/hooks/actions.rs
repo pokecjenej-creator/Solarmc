@@ -2901,7 +2901,6 @@ async fn launch(actions: &Actions, cluster_id: ClusterId, extra_jvm_arg: Option<
             expires: chrono::Utc::now() + chrono::Duration::days(365),
             kind: oneclient_auth::AccountKind::Offline,
             signed_out: false,
-            demo: false,
         }
     });
 
