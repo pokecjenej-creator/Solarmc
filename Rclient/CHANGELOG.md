@@ -1,5 +1,10 @@
 # Solar Client changelog
 
+## Unreleased
+
+### New
+- The launcher checks every mod for cheat code before the game starts, by what is inside the file, not its name. A cheat mod stops the launch and the launcher says which file it is. Mods it has already checked are remembered, so launching stays fast.
+
 ## 1.0.41 (2026-12-07)
 
 ### Fixed

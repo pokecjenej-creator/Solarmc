@@ -6,6 +6,7 @@ mod game_options;
 pub mod gpu;
 mod heal;
 mod launch;
+pub mod mod_guard;
 mod log_replay;
 pub(crate) mod natives;
 mod process;

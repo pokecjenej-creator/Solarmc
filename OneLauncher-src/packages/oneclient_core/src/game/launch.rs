@@ -405,6 +405,21 @@ async fn start(
         }
     }
 
+    // Every mod the game will load, checked by content right before it starts
+    let mut guard_dirs = vec![cwd.join("mods")];
+    if let Ok(dir) = paths::cluster_mods_dir(&cluster.folder_name) {
+        guard_dirs.push(dir);
+    }
+    let guard_args = jvm_args_with(profile.launch_args.as_deref(), extra_jvm_arg);
+    if let Some(flagged) = crate::game::mod_guard::check_launch(&guard_dirs, &guard_args).await {
+        tracing::warn!(cluster_id, file = %flagged.file.display(), found = ?flagged.found, "blocked a cheat mod");
+        let file = flagged.file.file_name().map_or_else(
+            || flagged.file.display().to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        return Err(GameError::CheatMod { file, found: flagged.found.join(", ") }.into());
+    }
+
     if !dedicated {
         crate::game::link_cluster_logs(&cluster, &cwd).await;
     }
