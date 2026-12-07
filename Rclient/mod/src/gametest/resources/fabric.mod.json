@@ -11,7 +11,8 @@
       "dev.rclient.gametest.FeaturedServersGameTest",
       "dev.rclient.gametest.ClipsGameTest",
       "dev.rclient.gametest.ConnectionScreensGameTest",
-      "dev.rclient.gametest.GameplayGameTest"
+      "dev.rclient.gametest.GameplayGameTest",
+      "dev.rclient.gametest.BrandLogoGameTest"
     ]
   },
   "depends": {

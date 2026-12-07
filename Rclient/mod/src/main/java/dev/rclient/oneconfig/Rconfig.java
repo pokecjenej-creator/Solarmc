@@ -44,6 +44,26 @@ public final class Rconfig {
     /** Icon of the Solar mods' cards in SolarConfig (OneConfig loads it from the classpath). */
     public static final String CARD_ICON = "/" + MOD_ICON;
 
+    private static final String BRAND = "assets/oneconfig/brand/";
+    /** Solar sun as a plain vector: notifications draw an icon as a mask from its paths, so no embedded picture. */
+    public static final String SOLAR_ICON_SVG = "assets/rclient/brand/solar-icon.svg";
+
+    /**
+     * Where OneConfig should read one of its own brand images (logos of OneConfig/OneClient and Polyfrost) from:
+     * the square icon becomes the Solar sun, wordmarks become the Solar Settings wordmark, the Polyfrost picture the
+     * Solar icon. Every other path comes back unchanged. Keeps a leading "/" when the path had one.
+     */
+    public static String brandPath(String path) {
+        if (path == null) return null;
+        int at = path.indexOf(BRAND);
+        if (at < 0) return path;
+        String file = path.substring(at + BRAND.length());
+        String lead = path.startsWith("/") ? "/" : "";
+        if (file.endsWith(".png")) return lead + MOD_ICON;
+        if (file.startsWith("oneconfig-icon")) return lead + SOLAR_ICON_SVG;
+        return lead + LOGO.substring(1);
+    }
+
     /** Mods whose Mod Menu icon is replaced with Solar Client's: OneConfig, which players see as SolarConfig. */
     public static boolean usesSolarIcon(String modId) {
         return "oneconfig".equals(modId);
