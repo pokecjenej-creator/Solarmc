@@ -36,6 +36,11 @@ public class SolarButton extends AbstractButton {
         return b;
     }
 
+    /** Runs the button's action (game tests press buttons through this; the press API differs per version). */
+    public void press() {
+        onPress.run();
+    }
+
     //? if >=1.21.9 {
     /*@Override
     public void onPress(net.minecraft.client.input.InputWithModifiers input) {

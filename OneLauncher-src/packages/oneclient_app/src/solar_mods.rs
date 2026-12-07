@@ -20,9 +20,9 @@ use sha2::{Digest, Sha256};
 use crate::constants::UPDATER_PUBKEY;
 
 pub const MANIFEST_URL: &str =
-    "https://ovuqtzkvkpfdubvoejvx.supabase.co/storage/v1/object/public/rclient-updates/mods/mods.json";
+    "https://api.solarmc.fun/storage/v1/object/public/rclient-updates/mods/mods.json";
 /// Only jars from this bucket folder are accepted, whatever the (signed) manifest says.
-const JAR_URL_PREFIX: &str = "https://ovuqtzkvkpfdubvoejvx.supabase.co/storage/v1/object/public/rclient-updates/mods/";
+const JAR_URL_PREFIX: &str = "https://api.solarmc.fun/storage/v1/object/public/rclient-updates/mods/";
 /// When the bundled jars were last changed (unix seconds), set by build.rs.
 pub const BUNDLE_TIME: u64 = match u64::from_str_radix(env!("SOLAR_BUNDLE_TIME"), 10) {
     Ok(t) => t,
@@ -267,7 +267,8 @@ mod tests {
         let mut m = Manifest::default();
         m.mods.insert("1.21.11".into(), entry(b"PKa", 200));
         m.mods.insert("26.3".into(), entry(b"PKb", 100));
-        m.mods.insert("1.16.5".into(), entry(b"PKc", 300));
+        // a version the launcher has no Solar jar for (1.18.2 has none yet)
+        m.mods.insert("1.18.2".into(), entry(b"PKc", 300));
         let w = wanted(&m, 150);
         assert_eq!(w.keys().collect::<Vec<_>>(), vec!["1.21.11"]);
     }

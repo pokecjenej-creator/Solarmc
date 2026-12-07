@@ -25,6 +25,9 @@ public final class Emotes {
 
     private static final Map<String, Optional<EmoteDef>> DEFS = new ConcurrentHashMap<>();
     public static final EmotePlayer PLAYER = new EmotePlayer(Emotes::def);
+    /** The emote shown on your character in the middle of the emote wheel (only drawn on your own screen). */
+    public static final EmotePlayer PREVIEW = new EmotePlayer(Emotes::def);
+    private static EmotePrefs prefs;
     private static CameraType cameraBefore;
     private static final float DEG = (float) Math.PI / 180f;
 
@@ -44,6 +47,22 @@ public final class Emotes {
         }
     }
 
+    /** Your favourite and recently played emotes (config/solar-emotes.json). */
+    public static EmotePrefs prefs() {
+        if (prefs == null) prefs = EmotePrefs.load(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("solar-emotes.json"));
+        return prefs;
+    }
+
+    /** Shows this emote on your character in the wheel's preview (null stops it); it starts over when it ends. */
+    public static void preview(String id) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        UUID self = mc.player.getUUID();
+        long now = System.currentTimeMillis();
+        if (id == null) { PREVIEW.cancel(self); return; }
+        if (!id.equals(PREVIEW.current(self, now))) PREVIEW.start(self, id, now);
+    }
+
     /** Plays one of your own emotes (from the emote wheel). */
     public static void play(String id) {
         Minecraft mc = Minecraft.getInstance();
@@ -52,8 +71,10 @@ public final class Emotes {
         PLAYER.setSelf(self, Emotes::restoreCamera);
         if (cameraBefore == null) cameraBefore = mc.options.getCameraType();
         mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        PREVIEW.cancel(self);
         PLAYER.start(self, id, System.currentTimeMillis());
         EmoteSync.send(id);
+        prefs().played(id);
     }
 
     /** Your own emote ended (finished, or you moved): camera back, and others stop seeing it. */
@@ -84,13 +105,14 @@ public final class Emotes {
 
     public static void pose(HumanoidModel<?> model, UUID uuid) {
         long now = System.currentTimeMillis();
-        if (!PLAYER.isPlaying(uuid, now)) return;
-        apply(model.head, PLAYER.sample(uuid, "head", now));
-        apply(model.body, PLAYER.sample(uuid, "body", now));
-        apply(model.rightArm, PLAYER.sample(uuid, "rightArm", now));
-        apply(model.leftArm, PLAYER.sample(uuid, "leftArm", now));
-        apply(model.rightLeg, PLAYER.sample(uuid, "rightLeg", now));
-        apply(model.leftLeg, PLAYER.sample(uuid, "leftLeg", now));
+        EmotePlayer p = PREVIEW.isPlaying(uuid, now) ? PREVIEW : PLAYER;
+        if (!p.isPlaying(uuid, now)) return;
+        apply(model.head, p.sample(uuid, "head", now));
+        apply(model.body, p.sample(uuid, "body", now));
+        apply(model.rightArm, p.sample(uuid, "rightArm", now));
+        apply(model.leftArm, p.sample(uuid, "leftArm", now));
+        apply(model.rightLeg, p.sample(uuid, "rightLeg", now));
+        apply(model.leftLeg, p.sample(uuid, "leftLeg", now));
         //? if <1.21.2 {
         /*// the hat layer is not a child of the head before 1.21.2
         model.hat.copyFrom(model.head);

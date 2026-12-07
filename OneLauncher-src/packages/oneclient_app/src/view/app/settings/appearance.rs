@@ -40,11 +40,17 @@ impl Component for SettingsAppearance {
             move || v
         });
 
+        let snow_on = use_state({
+            let v = settings.snow_enabled;
+            move || v
+        });
+
         let mut first = use_state(|| true);
         let persist = dispatch.clone();
         use_side_effect(move || {
             let parallax = *dynamic_bg.read();
             let animations = *animations_on.read();
+            let snow = *snow_on.read();
             if *first.peek() {
                 first.set(false);
                 return;
@@ -52,6 +58,7 @@ impl Component for SettingsAppearance {
             persist.edit_settings(|settings| {
                 settings.dynamic_background_enabled = parallax;
                 settings.animations_enabled = animations;
+                settings.snow_enabled = snow;
             });
         });
 
@@ -85,7 +92,8 @@ impl Component for SettingsAppearance {
                         dynamic_bg,
                         defaults.dynamic_background_enabled,
                     ))
-                    .child(animations_row(animations_on, defaults.animations_enabled)),
+                    .child(animations_row(animations_on, defaults.animations_enabled))
+                    .child(snow_row(snow_on, defaults.snow_enabled)),
             )
             .child(
                 rect().padding(Gaps::new(8., 0., 0., 0.)).child(
@@ -447,6 +455,15 @@ fn dynamic_background_row(enabled: State<bool>, default: bool) -> impl IntoEleme
         t("oneclient.settings.appearance.parallax_background.title"),
         t("oneclient.settings.appearance.parallax_background.description"),
         resettable(toggle(enabled), enabled, default),
+    )
+}
+
+fn snow_row(snow_on: State<bool>, default: bool) -> impl IntoElement {
+    settings_row(
+        IconType::Moon01,
+        "Snow",
+        "Pixel snowflakes falling over the whole launcher.",
+        resettable(toggle(snow_on), snow_on, default),
     )
 }
 

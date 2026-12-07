@@ -108,6 +108,38 @@ public final class Json {
         return new Daily(str(o, "day"), str(o, "resetAt"), num(o, "playMinutes"), coins, login, quests, num(o, "claimed"));
     }
 
+    // ---- advent calendar ("advent" / "advent_claim") ----
+
+    /** One door: coins, or a winter cosmetic (itemId non-empty). openable = the server lets you open it now. */
+    public record AdventDoor(int day, int coins, String itemId, String itemName, String itemSlot, boolean claimed, boolean openable) {
+        public boolean hasItem() { return !itemId.isEmpty(); }
+    }
+
+    /**
+     * today: UTC date; open: doors that have come (catch-up included); active: doors can be opened at all;
+     * needMinutes: playtime still needed today before any door opens; claimed: the door advent_claim just opened, or null.
+     */
+    public record Advent(int year, String today, int open, boolean active, String lastDay, String resetAt, int needMinutes,
+                         long coins, List<AdventDoor> doors, AdventDoor claimed) {}
+
+    public static Advent parseAdvent(String body) {
+        JsonObject o = JsonParser.parseString(body).getAsJsonObject();
+        List<AdventDoor> doors = new ArrayList<>();
+        for (JsonElement e : array(o, "doors")) {
+            if (e.isJsonObject()) doors.add(door(e.getAsJsonObject(), false));
+        }
+        AdventDoor claimed = o.has("claimed") && o.get("claimed").isJsonObject() ? door(o.getAsJsonObject("claimed"), true) : null;
+        long coins = o.has("coins") && o.get("coins").isJsonPrimitive() ? o.get("coins").getAsLong() : 0;
+        return new Advent(num(o, "year"), str(o, "today"), num(o, "open"), bool(o, "active"), str(o, "lastDay"),
+                str(o, "resetAt"), num(o, "needMinutes"), coins, doors, claimed);
+    }
+
+    private static AdventDoor door(JsonObject d, boolean claimed) {
+        JsonObject item = d.has("item") && d.get("item").isJsonObject() ? d.getAsJsonObject("item") : new JsonObject();
+        return new AdventDoor(num(d, "day"), num(d, "coins"), str(item, "id"), str(item, "name"), str(item, "slot"),
+                claimed || bool(d, "claimed"), !claimed && bool(d, "openable"));
+    }
+
     /** Addresses of the pinned partner servers from the public "featured" reply (daily "join a partner server" quest). */
     public static List<String> parsePartnerAddresses(String body) {
         List<String> out = new ArrayList<>();

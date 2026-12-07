@@ -19,7 +19,7 @@ import java.util.concurrent.CompletionException;
 public final class SolarApi {
     private SolarApi() {}
 
-    static final String ENDPOINT = "https://ovuqtzkvkpfdubvoejvx.supabase.co/functions/v1/rclient";
+    static final String ENDPOINT = "https://api.solarmc.fun/";
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
     /** A failed call; the message is meant for the player. */
@@ -68,6 +68,21 @@ public final class SolarApi {
     public static CompletableFuture<Json.Daily> claimDaily(String mcToken) {
         if (System.getProperty("rclient.testDaily") != null) return daily(mcToken);
         return call("daily_claim", mcToken, null).thenApply(Json::parseDaily);
+    }
+
+    /** The advent calendar's 24 doors. Dev/game test: -Drclient.testAdvent=&lt;json reply&gt; answers without the network. */
+    public static CompletableFuture<Json.Advent> advent(String mcToken) {
+        String test = System.getProperty("rclient.testAdvent");
+        if (test != null) return CompletableFuture.supplyAsync(() -> Json.parseAdvent(test));
+        return call("advent", mcToken, null).thenApply(Json::parseAdvent);
+    }
+
+    /** Opens door {@code day}; the reply's claimed is what it held (the server refuses doors that aren't open yet). */
+    public static CompletableFuture<Json.Advent> openAdventDoor(String mcToken, int day) {
+        if (System.getProperty("rclient.testAdvent") != null) return advent(mcToken);
+        JsonObject extra = new JsonObject();
+        extra.addProperty("day", day);
+        return call("advent_claim", mcToken, extra).thenApply(Json::parseAdvent);
     }
 
     /** Pinned partner server addresses (public, the same list as the launcher's Home). */

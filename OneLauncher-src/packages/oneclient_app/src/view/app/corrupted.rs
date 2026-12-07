@@ -1,6 +1,8 @@
 //! Corrupted Universe: community event with the partner server corruptedmc.lol. The whole community plays
 //! 1000 hours there; every 200 hours unlock a free purple-and-black cosmetic for everyone. Playtime is
 //! counted by the mod while you are on corruptedmc.lol (see EventPing in the mod).
+//! The event cards are shared with the Winter Holidays event on the Christmas page (`event_body` with another
+//! `EventLook`).
 
 use freya::prelude::*;
 
@@ -20,6 +22,66 @@ const COLUMN_H: f32 = 460.;
 
 fn purple() -> Color {
     Color::from_rgb(160, 48, 255)
+}
+
+/// Colours and words of one community event page (Corrupted Universe here, Winter Holidays on the Christmas page).
+pub(crate) struct EventLook {
+    pub accent: Color,
+    pub light: Color,
+    pub panel: Color,
+    /// empty part of the progress column, and the dark end of its fill
+    pub track: Color,
+    pub deep: Color,
+    pub live: &'static str,
+    pub soon: &'static str,
+    pub coin_title: &'static str,
+    pub top_title: &'static str,
+    pub top_empty: &'static str,
+    pub top_note: &'static str,
+}
+
+fn cu_look() -> EventLook {
+    EventLook {
+        accent: purple(),
+        light: violet(),
+        panel: panel(),
+        track: Color::from_rgb(26, 10, 40),
+        deep: Color::from_rgb(70, 10, 130),
+        live: "The event is running: every minute you play on corruptedmc.lol with Solar Client counts.",
+        soon: "The event hasn't started yet. You can look around already; hours start counting when it launches (you'll see it in News).",
+        coin_title: "YOUR SOLAR COINS (your own hours on corruptedmc.lol, paid automatically)",
+        top_title: "TOP PLAYERS ON CORRUPTEDMC.LOL",
+        top_empty: "Nobody has played yet. Be the first: join corruptedmc.lol with Solar Client.",
+        top_note: "Only time played with Solar Client counts. The game tells Solar Client the server address only while you're on corruptedmc.lol.",
+    }
+}
+
+/// Banner, progress column and the cards (stats, free rewards, your coins, top players) of a community event.
+pub(crate) fn event_body(ev: &CommunityEvent, look: &EventLook) -> Element {
+    rect()
+        .vertical()
+        .width(Size::fill())
+        .spacing(24.)
+        .child(status_banner(ev, look))
+        .child(
+            rect()
+                .horizontal()
+                .width(Size::fill())
+                .spacing(36.)
+                .child(progress_column(ev, look))
+                .child(
+                    rect()
+                        .vertical()
+                        .width(Size::flex(1.))
+                        .spacing(18.)
+                        .child(stats_card(ev, look))
+                        .child(rewards(&ev.rewards, look))
+                        .child(coin_rewards(&ev.coin_rewards, ev.my_hours, look))
+                        .child(top_card(ev, look)),
+                )
+                .content(Content::Flex),
+        )
+        .into_element()
 }
 fn violet() -> Color {
     Color::from_rgb(231, 182, 255)
@@ -101,31 +163,11 @@ impl Component for CorruptedUniverse {
                     .child(rect().padding(Gaps::new(8., 0., 0., 0.)).child(play)),
             );
 
+        let look = cu_look();
         let body: Element = match data.read().clone() {
-            None => note("Loading the event..."),
-            Some(Err(e)) => note(&e),
-            Some(Ok(ev)) => rect()
-                .vertical()
-                .width(Size::fill())
-                .spacing(24.)
-                .child(status_banner(&ev))
-                .child(rect()
-                .horizontal()
-                .width(Size::fill())
-                .spacing(36.)
-                .child(progress_column(&ev))
-                .child(
-                    rect()
-                        .vertical()
-                        .width(Size::flex(1.))
-                        .spacing(18.)
-                        .child(stats_card(&ev))
-                        .child(rewards(&ev.rewards))
-                        .child(coin_rewards(&ev.coin_rewards, ev.my_hours))
-                        .child(top_card(&ev)),
-                )
-                .content(Content::Flex))
-                .into_element(),
+            None => note("Loading the event...", &look),
+            Some(Err(e)) => note(&e, &look),
+            Some(Ok(ev)) => event_body(&ev, &look),
         };
 
         rect()
@@ -211,16 +253,16 @@ fn big_cu() -> Element {
         .into_element()
 }
 
-/// The column: community hours filling up from the bottom, with the five reward marks.
-fn progress_column(ev: &CommunityEvent) -> Element {
+/// The column: community hours filling up from the bottom, with the reward marks.
+pub(crate) fn progress_column(ev: &CommunityEvent, look: &EventLook) -> Element {
     let goal = ev.goal_hours.max(1) as f32;
     let pct = (ev.hours as f32 / goal).clamp(0., 1.);
     let track = rect()
         .width(Size::px(34.))
         .height(Size::px(COLUMN_H))
         .corner_radius(rounded(17.))
-        .background(Color::from_rgb(26, 10, 40))
-        .border(border_all_color(2., colors::with_alpha(purple(), 160)))
+        .background(look.track)
+        .border(border_all_color(2., colors::with_alpha(look.accent, 160)))
         .overflow(Overflow::Clip)
         .main_align(Alignment::End)
         .child(
@@ -230,9 +272,9 @@ fn progress_column(ev: &CommunityEvent) -> Element {
                 .background(
                     LinearGradient::new()
                         .angle(0.)
-                        .stop((violet(), 0.))
-                        .stop((purple(), 35.))
-                        .stop((Color::from_rgb(70, 10, 130), 100.)),
+                        .stop((look.light, 0.))
+                        .stop((look.accent, 35.))
+                        .stop((look.deep, 100.)),
                 ),
         );
 
@@ -249,14 +291,14 @@ fn progress_column(ev: &CommunityEvent) -> Element {
                     rect()
                         .width(Size::px(14.))
                         .height(Size::px(3.))
-                        .background(if r.unlocked { violet() } else { colors::with_alpha(violet(), 90) }),
+                        .background(if r.unlocked { look.light } else { colors::with_alpha(look.light, 90) }),
                 )
                 .child(
                     label()
                         .text(format!("{} h", r.hours))
                         .font_size(text_size(15.))
                         .font_weight(FontWeight::BOLD)
-                        .color(if r.unlocked { violet() } else { colors::with_alpha(violet(), 140) }),
+                        .color(if r.unlocked { look.light } else { colors::with_alpha(look.light, 140) }),
                 ),
         );
     }
@@ -278,21 +320,17 @@ fn progress_column(ev: &CommunityEvent) -> Element {
                 .text("COMMUNITY")
                 .font_size(text_size(12.))
                 .font_weight(FontWeight::BOLD)
-                .color(colors::with_alpha(violet(), 170)),
+                .color(colors::with_alpha(look.light, 170)),
         )
         .into_element()
 }
 
-/** LIVE, or "hasn't started yet" until an admin launches the event. */
-fn status_banner(ev: &CommunityEvent) -> Element {
+/** LIVE, or "hasn't started yet" (server events: until an admin launches them; playtime events: until their date). */
+pub(crate) fn status_banner(ev: &CommunityEvent, look: &EventLook) -> Element {
     let (headline, text, color) = if ev.active {
-        ("LIVE NOW", "The event is running: every minute you play on corruptedmc.lol with Solar Client counts.", violet())
+        ("LIVE NOW", look.live, look.light)
     } else {
-        (
-            "COMING SOON",
-            "The event hasn't started yet. You can look around already; hours start counting when it launches (you'll see it in News).",
-            Color::from_rgb(255, 196, 0),
-        )
+        ("COMING SOON", look.soon, Color::from_rgb(255, 196, 0))
     };
     rect()
         .horizontal()
@@ -300,7 +338,7 @@ fn status_banner(ev: &CommunityEvent) -> Element {
         .padding(Gaps::new(12., 18., 12., 18.))
         .spacing(16.)
         .cross_align(Alignment::Center)
-        .background(panel())
+        .background(look.panel)
         .corner_radius(rounded(10.))
         .border(border_all_color(2., color))
         .child(
@@ -315,12 +353,12 @@ fn status_banner(ev: &CommunityEvent) -> Element {
         .into_element()
 }
 
-/** Your own hours on the event server earn coins, paid automatically once per milestone. */
-fn coin_rewards(list: &[EventCoinReward], my_hours: f64) -> Element {
+/** Your own hours earn coins, paid automatically once per milestone. */
+pub(crate) fn coin_rewards(list: &[EventCoinReward], my_hours: f64, look: &EventLook) -> Element {
     let mut row = rect().horizontal().width(Size::fill()).spacing(12.);
     for m in list {
         let done = m.claimed;
-        let accent = if done { Color::from_rgb(255, 196, 0) } else { colors::with_alpha(purple(), 150) };
+        let accent = if done { Color::from_rgb(255, 196, 0) } else { colors::with_alpha(look.accent, 150) };
         row = row.child(
             rect()
                 .vertical()
@@ -328,7 +366,7 @@ fn coin_rewards(list: &[EventCoinReward], my_hours: f64) -> Element {
                 .padding(Gaps::new_all(12.))
                 .spacing(4.)
                 .cross_align(Alignment::Center)
-                .background(panel())
+                .background(look.panel)
                 .corner_radius(rounded(10.))
                 .border(border_all_color(if done { 2. } else { 1. }, accent))
                 .child(
@@ -336,7 +374,7 @@ fn coin_rewards(list: &[EventCoinReward], my_hours: f64) -> Element {
                         .text(format!("{} HOURS", m.hours))
                         .font_size(text_size(12.))
                         .font_weight(FontWeight::BOLD)
-                        .color(violet()),
+                        .color(look.light),
                 )
                 .child(
                     label()
@@ -353,7 +391,7 @@ fn coin_rewards(list: &[EventCoinReward], my_hours: f64) -> Element {
                             format!("{:.1} / {} h", my_hours.min(m.hours as f64), m.hours)
                         })
                         .font_size(text_size(12.))
-                        .color(colors::with_alpha(violet(), 200)),
+                        .color(colors::with_alpha(look.light, 200)),
                 ),
         );
     }
@@ -361,18 +399,18 @@ fn coin_rewards(list: &[EventCoinReward], my_hours: f64) -> Element {
         .vertical()
         .width(Size::fill())
         .spacing(12.)
-        .child(section_title("YOUR SOLAR COINS (your own hours on corruptedmc.lol, paid automatically)"))
+        .child(section_title(look.coin_title, look))
         .child(row.content(Content::Flex))
         .into_element()
 }
 
-fn stats_card(ev: &CommunityEvent) -> Element {
+pub(crate) fn stats_card(ev: &CommunityEvent, look: &EventLook) -> Element {
     let stat = |value: String, what: &str| {
         rect()
             .vertical()
             .spacing(2.)
             .child(label().text(value).font_size(text_size(24.)).font_weight(FontWeight::BOLD).color(Color::WHITE))
-            .child(label().text(what.to_string()).font_size(text_size(13.)).color(violet()))
+            .child(label().text(what.to_string()).font_size(text_size(13.)).color(look.light))
             .into_element()
     };
     let next = ev.rewards.iter().find(|r| !r.unlocked);
@@ -384,7 +422,7 @@ fn stats_card(ev: &CommunityEvent) -> Element {
         ),
         None => "The community unlocked every reward. Thank you for playing!".to_string(),
     };
-    card()
+    card(look)
         .child(
             rect()
                 .horizontal()
@@ -394,14 +432,14 @@ fn stats_card(ev: &CommunityEvent) -> Element {
                 .child(stat(ev.online.to_string(), "playing right now"))
                 .child(stat(format!("{:.1} h", ev.my_hours), "your hours")),
         )
-        .child(label().text(next_text).font_size(text_size(14.)).color(violet()))
+        .child(label().text(next_text).font_size(text_size(14.)).color(look.light))
         .into_element()
 }
 
-fn rewards(list: &[EventReward]) -> Element {
+pub(crate) fn rewards(list: &[EventReward], look: &EventLook) -> Element {
     let mut row = rect().horizontal().width(Size::fill()).spacing(14.);
     for r in list {
-        let accent = if r.unlocked { violet() } else { colors::with_alpha(purple(), 120) };
+        let accent = if r.unlocked { look.light } else { colors::with_alpha(look.accent, 120) };
         row = row.child(
             rect()
                 .vertical()
@@ -409,7 +447,7 @@ fn rewards(list: &[EventReward]) -> Element {
                 .padding(Gaps::new_all(14.))
                 .spacing(8.)
                 .cross_align(Alignment::Center)
-                .background(panel())
+                .background(look.panel)
                 .corner_radius(rounded(12.))
                 .border(border_all_color(if r.unlocked { 2. } else { 1. }, accent))
                 .child(
@@ -419,7 +457,7 @@ fn rewards(list: &[EventReward]) -> Element {
                         .font_weight(FontWeight::BOLD)
                         .color(accent),
                 )
-                .child(reward_preview(r))
+                .child(reward_preview(r, look))
                 .child(
                     label()
                         .text(r.name.clone())
@@ -433,14 +471,14 @@ fn rewards(list: &[EventReward]) -> Element {
                         .width(Size::fill())
                         .text_align(TextAlign::Center)
                         .font_size(text_size(12.))
-                        .color(colors::with_alpha(violet(), 200)),
+                        .color(colors::with_alpha(look.light, 200)),
                 )
                 .child(
                     label()
                         .text(if r.unlocked { "UNLOCKED - equip it in Wardrobe" } else { "Locked" })
                         .font_size(text_size(12.))
                         .font_weight(FontWeight::BOLD)
-                        .color(if r.unlocked { violet() } else { colors::with_alpha(violet(), 120) }),
+                        .color(if r.unlocked { look.light } else { colors::with_alpha(look.light, 120) }),
                 ),
         );
     }
@@ -448,20 +486,23 @@ fn rewards(list: &[EventReward]) -> Element {
         .vertical()
         .width(Size::fill())
         .spacing(12.)
-        .child(section_title("FREE REWARDS FOR EVERYONE"))
+        .child(section_title("FREE REWARDS FOR EVERYONE", look))
         .child(row.content(Content::Flex))
         .into_element()
 }
 
-fn reward_preview(r: &EventReward) -> Element {
-    if r.slot == "cape" {
-        let img = if r.id == "cu_core" { "rclient_capes/cu_core.png" } else { "rclient_capes/cu_rift.png" };
-        let el = AssetImage::new(img, 84.);
+fn reward_preview(r: &EventReward, look: &EventLook) -> Element {
+    // cape previews (assets/rclient_capes) and 3D icons (assets/rclient_cosmetics) when the launcher has them
+    let image = if r.slot == "cape" { format!("rclient_capes/{}.png", r.id) } else { format!("rclient_cosmetics/{}.png", r.id) };
+    if AssetImage::exists(&image) {
+        let el = AssetImage::new(image, 84.);
         return if r.unlocked { el.into_element() } else { rect().opacity(0.45).child(el).into_element() };
     }
     let glyph = match r.slot.as_str() {
         "hat" => "CROWN",
         "aura" => "AURA",
+        "pet" => "PET",
+        "cape" => "CAPE",
         _ => "BOOTS",
     };
     rect()
@@ -470,22 +511,22 @@ fn reward_preview(r: &EventReward) -> Element {
         .corner_radius(rounded(42.))
         .main_align(Alignment::Center)
         .cross_align(Alignment::Center)
-        .background(colors::with_alpha(purple(), if r.unlocked { 90 } else { 40 }))
-        .border(border_all_color(3., if r.unlocked { violet() } else { colors::with_alpha(purple(), 140) }))
+        .background(colors::with_alpha(look.accent, if r.unlocked { 90 } else { 40 }))
+        .border(border_all_color(3., if r.unlocked { look.light } else { colors::with_alpha(look.accent, 140) }))
         .child(
             label()
                 .text(glyph)
                 .font_size(text_size(14.))
                 .font_weight(FontWeight::BOLD)
-                .color(violet()),
+                .color(look.light),
         )
         .into_element()
 }
 
-fn top_card(ev: &CommunityEvent) -> Element {
-    let mut c = card().child(section_title("TOP PLAYERS ON CORRUPTEDMC.LOL"));
+pub(crate) fn top_card(ev: &CommunityEvent, look: &EventLook) -> Element {
+    let mut c = card(look).child(section_title(look.top_title, look));
     if ev.top.is_empty() {
-        c = c.child(note("Nobody has played yet. Be the first: join corruptedmc.lol with Solar Client."));
+        c = c.child(note(look.top_empty, look));
     }
     for (i, p) in ev.top.iter().enumerate() {
         c = c.child(
@@ -500,37 +541,36 @@ fn top_card(ev: &CommunityEvent) -> Element {
                         .font_size(text_size(14.))
                         .color(Color::WHITE),
                 )
-                .child(label().text(format!("{:.1} h", p.hours)).font_size(text_size(14.)).color(violet())),
+                .child(label().text(format!("{:.1} h", p.hours)).font_size(text_size(14.)).color(look.light)),
         );
     }
-    c.child(note("Only time played with Solar Client counts. The game tells Solar Client the server address only while you're on corruptedmc.lol."))
-        .into_element()
+    c.child(note(look.top_note, look)).into_element()
 }
 
-fn card() -> Rect {
+fn card(look: &EventLook) -> Rect {
     rect()
         .vertical()
         .width(Size::fill())
         .padding(Gaps::new_all(18.))
         .spacing(10.)
-        .background(panel())
+        .background(look.panel)
         .corner_radius(rounded(12.))
-        .border(border_all_color(1., colors::with_alpha(purple(), 150)))
+        .border(border_all_color(1., colors::with_alpha(look.accent, 150)))
 }
 
-fn section_title(text: &str) -> Element {
+fn section_title(text: &str, look: &EventLook) -> Element {
     label()
         .text(text.to_string())
         .font_size(text_size(14.))
         .font_weight(FontWeight::BOLD)
-        .color(violet())
+        .color(look.light)
         .into_element()
 }
 
-fn note(text: &str) -> Element {
+pub(crate) fn note(text: &str, look: &EventLook) -> Element {
     label()
         .text(text.to_string())
         .font_size(text_size(13.))
-        .color(colors::with_alpha(violet(), 190))
+        .color(colors::with_alpha(look.light, 190))
         .into_element()
 }

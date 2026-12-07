@@ -6,16 +6,18 @@ mod overlay_claims;
 mod queries;
 mod selection;
 mod shortcut_actions;
+mod solar_join;
 mod sync_actions;
 mod view_state;
 
 pub use chat::{
     ChatJob, chat_draft, load_conversations, load_invite_games, load_roster, load_self_status,
-    mark_read as mark_chat_read, notify_chat, player_name, resync_chat, save_chat_draft,
+    mark_read as mark_chat_read, notify_chat, player_name, refresh_conversation, resync_chat, save_chat_draft,
     start_invite_join,
 };
 
 pub use debounce::use_debounced;
+pub use solar_join::JoinOutcome;
 pub use overlay_claims::{
     OverlayClaims, use_overlay_claim, use_overlay_claim_when, use_overlay_claims,
     use_provide_overlay_claims,

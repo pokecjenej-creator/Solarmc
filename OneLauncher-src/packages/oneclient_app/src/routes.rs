@@ -11,7 +11,7 @@ use crate::layout::SettingsShell;
 use crate::view::{
     NotFound, Relocating, Startup,
     app::{
-        Admin, Clusters, CorruptedUniverse, CosmeticsStore, Debug, Home, Referral, Stats, Wardrobe,
+        Admin, Christmas, Clusters, CorruptedUniverse, CosmeticsStore, Debug, FriendsPage, Home, Referral, SolarPlus, Stats, Wardrobe,
         browser::{Browser, BrowserPackage},
         cluster::{
             ClusterDataPacks, ClusterLogs, ClusterMods, ClusterOverview, ClusterScreenshots,
@@ -104,12 +104,18 @@ pub enum Route {
             Stats {},
             #[route("/app/referral")]
             Referral {},
+            #[route("/app/solar-plus")]
+            SolarPlus {},
+            #[route("/app/friends")]
+            FriendsPage {},
             #[route("/app/admin")]
             Admin {},
             #[route("/app/store")]
             CosmeticsStore {},
             #[route("/app/corrupted")]
             CorruptedUniverse {},
+            #[route("/app/christmas")]
+            Christmas {},
             #[route("/app/debug")]
             Debug {},
 
@@ -176,9 +182,12 @@ impl Route {
             Route::Wardrobe { .. } => t("oneclient.routes.wardrobe"),
             Route::Stats { .. } => t("oneclient.routes.stats"),
             Route::Referral { .. } => "Referral",
+            Route::SolarPlus { .. } => "Solar+",
+            Route::FriendsPage { .. } => "Friends",
             Route::Admin { .. } => "Admin",
             Route::CosmeticsStore { .. } => "Cosmetics Store",
             Route::CorruptedUniverse { .. } => "Corrupted Universe",
+            Route::Christmas { .. } => "Christmas",
             Route::Debug { .. } => t("oneclient.routes.debug"),
             Route::SettingsAppearance { .. } => t("oneclient.routes.settings_appearance"),
             Route::SettingsThemeEditor { .. } => t("oneclient.routes.settings_theme_editor"),

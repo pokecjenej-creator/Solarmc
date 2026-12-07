@@ -12,7 +12,7 @@ import java.util.function.DoubleFunction;
 
 /** Solar themed slider: dark track, yellow fill and knob, value text centred. Maps 0..1 to min..max. */
 public class SolarSlider extends AbstractSliderButton {
-    private final double min, max, step;
+    protected final double min, max, step;
     private final DoubleConsumer onChange;
     private final DoubleFunction<String> label;
 
@@ -54,7 +54,7 @@ public class SolarSlider extends AbstractSliderButton {
     }
     //?}
 
-    private void drawSlider(GuiGraphics ctx) {
+    protected void drawSlider(GuiGraphics ctx) {
         int x = getX(), y = getY(), w = getWidth(), h = getHeight();
         boolean hot = isHoveredOrFocused();
         ctx.fill(x, y, x + w, y + h, 0xCC101014);

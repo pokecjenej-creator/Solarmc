@@ -2086,6 +2086,13 @@ impl Actions {
     }
 
     pub fn sync_bundles(&self) {
+        let actions = self.clone();
+        spawn_in_window(async move { actions.sync_bundles_now().await });
+    }
+
+    /// The bundle catalog sync and instance provisioning (OneClient's per-version instances, the Solar modes and
+    /// Solar instances) of `sync_bundles`, finished when this returns (Join friend installs a missing version with it).
+    pub async fn sync_bundles_now(&self) {
         let state = match launcher::state() {
             Ok(state) => state,
             Err(err) => {
@@ -2094,38 +2101,34 @@ impl Actions {
             }
         };
 
-        let actions = self.clone();
         self.station
             .clone()
             .write_channel(AppChannel::Launcher)
             .launcher
             .syncing_bundles = true;
 
-        spawn_in_window(async move {
-            off_ui(async move {
-                if let Err(err) = state.bundles.sync(&state.services.content()).await {
-                    tracing::error!("bundle catalog sync failed: {err:#}");
-                }
-                if let Err(err) = oneclient_core::clusters::apply_remote_migrations(&state).await {
-                    tracing::error!("cluster migrations failed: {err:#}");
-                }
-                if let Err(err) = oneclient_core::clusters::ensure_from_bundles(&state).await {
-                    tracing::error!("bundle cluster provisioning failed: {err:#}");
-                }
-                if let Err(err) = crate::rclient::ensure_modes(&state).await {
-                    tracing::error!("Rclient mode provisioning failed: {err:#}");
-                }
-            })
-            .await;
+        off_ui(async move {
+            if let Err(err) = state.bundles.sync(&state.services.content()).await {
+                tracing::error!("bundle catalog sync failed: {err:#}");
+            }
+            if let Err(err) = oneclient_core::clusters::apply_remote_migrations(&state).await {
+                tracing::error!("cluster migrations failed: {err:#}");
+            }
+            if let Err(err) = oneclient_core::clusters::ensure_from_bundles(&state).await {
+                tracing::error!("bundle cluster provisioning failed: {err:#}");
+            }
+            if let Err(err) = crate::rclient::ensure_modes(&state).await {
+                tracing::error!("Rclient mode provisioning failed: {err:#}");
+            }
+        })
+        .await;
 
-            actions
-                .station
-                .clone()
-                .write_channel(AppChannel::Launcher)
-                .launcher
-                .syncing_bundles = false;
-            super::invalidate_cluster_queries().await;
-        });
+        self.station
+            .clone()
+            .write_channel(AppChannel::Launcher)
+            .launcher
+            .syncing_bundles = false;
+        super::invalidate_cluster_queries().await;
     }
 
     async fn resolve_bundle_updates_before_launch(

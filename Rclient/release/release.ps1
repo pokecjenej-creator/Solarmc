@@ -20,7 +20,7 @@
        Windows code signing runs automatically when %USERPROFILE%\.rclient-release\signing.json exists
        (Rclient\release\signing\README.md); SolarClient.exe, the installer and its uninstaller are signed.
        Check the setup with: Rclient\release\signing\sign-file.ps1 -Check
-    3. Uploads (staged, see the end of the script) to the public Supabase bucket "rclient-updates" (project ovuqtzkvkpfdubvoejvx):
+    3. Uploads (staged, see the end of the script) to the public "rclient-updates" files on the Solar VPS (api.solarmc.fun):
          Rclient-<version>-setup.exe   (what the updater downloads)
          Rclient-Setup.exe             (stable download link for new users)
          latest.json                   (uploaded last; every running launcher checks it)
@@ -50,10 +50,9 @@ $Secrets  = Join-Path $env:USERPROFILE '.rclient-release'
 $KeyFile  = Join-Path $Secrets 'updater.key'
 $TokenFile = Join-Path $Secrets 'release.token'
 $PassFile = Join-Path $Secrets 'updater.password'
-$Project  = 'ovuqtzkvkpfdubvoejvx'
 $Bucket   = 'rclient-updates'
-$Public   = "https://$Project.supabase.co/storage/v1/object/public/$Bucket"
-$Release  = "https://$Project.supabase.co/functions/v1/rclient-release"
+$Public   = "https://api.solarmc.fun/storage/v1/object/public/$Bucket"
+$Release  = "https://release.solarmc.fun/"
 $Out      = Join-Path $Root 'packages\oneclient_app\target\rclient\installer'
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 
@@ -81,6 +80,8 @@ Write-Host "Version set to $Version"
 #     rebuilt so the in-game "What's new" screen shows it.
 $generatedNotes = & "$PSScriptRoot\changelog.ps1" -Version $Version
 if (-not $Notes) { $Notes = $generatedNotes }
+# the launcher's Settings -> Changelog is compiled from this copy
+Copy-Item "$PSScriptRoot\..\CHANGELOG.md" "$Root\packages\oneclient_core\CHANGELOG.md" -Force
 if (-not $SkipBuild) {
     # every Solar mod jar, copied into the launcher (version list lives in build-mods.ps1)
     & "$PSScriptRoot\build-mods.ps1" -Bundle
@@ -235,7 +236,8 @@ $signed = Invoke-RestMethod -Method Post -Uri $Release -Headers @{ 'X-Release-To
 function Send-File([string]$Path, [string]$Name, [string]$Type) {
     $url = $signed.urls.$Name
     if (-not $url) { throw "No upload URL for $Name" }
-    Invoke-RestMethod -Method Put -Uri $url -ContentType $Type -InFile $Path `
+    # read the bytes first: -InFile opens the file in a way the antivirus sometimes refuses for fresh .png files
+    Invoke-RestMethod -Method Put -Uri $url -ContentType $Type -Body ([IO.File]::ReadAllBytes($Path)) `
         -Headers @{ 'x-upsert' = 'true'; 'cache-control' = 'no-cache' } | Out-Null
     Write-Host "Uploaded $Name"
 }

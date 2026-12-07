@@ -18,9 +18,10 @@ ART = [
     ".hh...hh.",
 ]
 COLORS = {
-    "r": (255, 236, 140, 255),  # rays (light)
-    "s": (255, 214, 40, 255),   # sun
-    "h": (255, 190, 30, 255),   # horizon / water
+    # white shades: the text colour tints the glyph by role (BadgeColors.java)
+    "r": (255, 255, 255, 255),  # rays (light)
+    "s": (238, 238, 238, 255),  # sun
+    "h": (212, 212, 212, 255),  # horizon / water
 }
 
 img = Image.new("RGBA", (9, 8), (0, 0, 0, 0))

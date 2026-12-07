@@ -83,7 +83,8 @@ impl Component for Toasts {
             return rect().into_element();
         }
 
-        let right = if social_open && chat_allowed {
+        // Solar: social_open means the Friends page, which docks no panel on the right
+        let right = if false && social_open && chat_allowed {
             crate::view::chat::DOCKED_INSET_PX + DOCKED_GAP_PX
         } else {
             RIGHT_PX

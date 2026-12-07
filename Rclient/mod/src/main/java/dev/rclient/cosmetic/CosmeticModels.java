@@ -45,7 +45,7 @@ public final class CosmeticModels {
     /** Every model this class draws, per slot (store icons are rendered from these, see the client game test). */
     public static final List<String> HATS = List.of("halo_sun", "halo_frost", "crown_flame", "crown_star", "cat_ears",
             "horns_devil", "wizard_hat", "headphones", "cu_crown", "bunny_ears", "top_hat", "propeller_cap",
-            "viking_helmet", "flower_crown");
+            "viking_helmet", "flower_crown", "halo_solar_plus");
     public static final List<String> AURAS = List.of("aura_sparks", "aura_enchant", "aura_cherry", "aura_orbit",
             "aura_hearts", "aura_bubbles", "cu_aura", "aura_fireflies", "aura_snow", "aura_notes", "aura_butterflies",
             "aura_galaxy");
@@ -187,7 +187,8 @@ public final class CosmeticModels {
         Parts p = parts;
         ResourceLocation tex = tex(id);
         switch (id) {
-            case "halo_sun" -> {
+            // the Solar+ halo: the sun halo in cyan (its own texture)
+            case "halo_sun", "halo_solar_plus" -> {
                 ps.translate(0, (-11.5f + (float) Math.sin(t * 0.08f) * 0.5f) * PX, 0);
                 ps.mulPose(Axis.XP.rotationDegrees(8));
                 ps.mulPose(Axis.YP.rotationDegrees(t * 2.5f));

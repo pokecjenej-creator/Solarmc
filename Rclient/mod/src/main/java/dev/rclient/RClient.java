@@ -12,8 +12,8 @@ import org.slf4j.LoggerFactory;
 /**
  * Solar Client (internal id "rclient"): branding (loading screen, title screen, window title), capes, and the
  * "SolarConfig" skin for
- * OneConfig. Right Shift opens the Solar Mods menu (built-in HUD mods, custom crosshair, HUD editor; SolarConfig is
- * one click away in it); more HUD and mods come from the
+ * OneConfig. Right Shift opens SolarConfig, where the built-in Solar mods (HUD widgets, custom crosshair, zoom, ...)
+ * are cards next to the other mods; more HUD and mods come from the
  * launcher's OneClient bundles (VanillaHUD, EvergreenHUD, PolyCrosshair, PolySprint, ...).
  */
 public class RClient implements ClientModInitializer {
@@ -29,7 +29,6 @@ public class RClient implements ClientModInitializer {
         dev.rclient.emote.EmoteKey.register(); // emote wheel (B)
         dev.rclient.clips.Clips.init(); // instant-replay clips (F8), off until turned on in Solar > Clips
         dev.rclient.mods.SolarMods.init(); // built-in Solar mods (Coordinates, Crosshair, ...) and their HUD
-        dev.rclient.mods.MenuKey.register(); // Right Shift: Solar Mods menu
         dev.rclient.crash.CrashWatcher.init(); // opt-in crash reports: asks once after a crash, sends nothing by default
         LOG.info("{} {} loaded (by {})", NAME, VERSION, OWNER);
     }
@@ -45,7 +44,6 @@ public class RClient implements ClientModInitializer {
         dev.rclient.emote.EmoteKey.tick(mc);
         dev.rclient.emote.Emotes.tick(mc);
         dev.rclient.clips.Clips.tick(mc);
-        dev.rclient.mods.MenuKey.tick(mc);
         dev.rclient.crash.CrashWatcher.tick(mc);
     }
 }

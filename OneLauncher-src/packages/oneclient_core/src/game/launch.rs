@@ -493,7 +493,7 @@ async fn start(
     // Solar Client partner servers: "-Dsolar.quickPlayMultiplayer=host[:port]" joins that server on start
     if let Some(server) = extra_jvm_arg
         .and_then(|a| a.split_whitespace().find_map(|t| t.strip_prefix("-Dsolar.quickPlayMultiplayer=")))
-        .filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':')))
+        .filter(|s| quick_play_address(s))
     {
         mc_args.push("--quickPlayMultiplayer".to_string());
         mc_args.push(server.to_string());
@@ -1248,6 +1248,15 @@ fn stderr_detail(bytes: &[u8]) -> Option<String> {
     Some(clipped)
 }
 
+/// A server address Solar Client can hand to Minecraft's `--quickPlayMultiplayer`: `host[:port]` made of letters,
+/// digits, dots and dashes (no spaces, so it stays one launch argument).
+#[must_use]
+pub fn quick_play_address(address: &str) -> bool {
+    !address.is_empty()
+        && address.len() <= 255
+        && address.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':'))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1258,6 +1267,16 @@ mod tests {
             success: true,
             display: "exit code: 0".to_string(),
         }
+    }
+
+    #[test]
+    fn quick_play_takes_plain_host_and_port_only() {
+        assert!(quick_play_address("mc.hypixel.net"));
+        assert!(quick_play_address("play.example.org:25570"));
+        assert!(!quick_play_address(""));
+        assert!(!quick_play_address("[2001:db8::1]:25565"));
+        assert!(!quick_play_address("evil.net --demo"));
+        assert!(!quick_play_address(&"a".repeat(256)));
     }
 
     #[test]

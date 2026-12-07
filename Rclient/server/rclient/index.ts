@@ -3,6 +3,7 @@
 // Mojang's profile endpoint, so a player can only ever act as their own Minecraft account.
 // Playtime is counted here from heartbeats (max 150 s per beat), never trusted from the client.
 // Daily rewards ("daily", "daily_claim"): a login streak and daily quests, paid from counters this function keeps.
+// Advent calendar ("advent", "advent_claim") and the Winter Holidays community event: rules in advent.ts.
 // Friends/parties: friend_*, friends_* and party_* (see friends.ts). Clubs: club_* (see clubs.ts). Solar Chat: chat_* (see chat.ts).
 // Outfits (outfit*, outfits.ts), gifts for friends (gift*, gifts.ts), leaderboards (leaderboard.ts).
 // Public actions: "lookup" (which cape/tags a list of players has), "news" and "announcements_active".
@@ -10,7 +11,7 @@
 // and admin_crashes / admin_crash (see crashes.ts).
 // Admin actions (admin_*): only for accounts in rclient.admins.
 import postgres from "npm:postgres@3.4.5";
-import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { fileStorage } from "../shared/file-storage.ts";
 import { NEW_ITEMS } from "./catalog.ts";
 import {
   currentStreak, type DayStats, LOGIN_MIN_SECONDS, nextResetIso, partnerHost, QUESTS, questProgress, rewardForStreak,
@@ -24,9 +25,18 @@ import { type OutfitSlot, outfitsAction, PlayerError } from "./outfits.ts";
 import { screenshotDelete, ScreenshotError, screenshotUpload } from "./screenshots.ts";
 import { adminCrash, adminCrashes, clientIp, CrashError, crashReport } from "./crashes.ts";
 import { ChatError, chatAction, chatSummary } from "./chat.ts";
+import { isSpecialCape, mayWear, SPECIAL_CAPES } from "./special-capes.ts";
+import {
+  activeTier, assignPayment, badgeFor, cleanKofiUrl, getSetting, parseKofi, PLUS_TAG, PLUS_TAG_COLOR, plusCode,
+  receivePayment, setSetting, unassignedPayments,
+} from "./solar-plus.ts";
+import {
+  ADVENT_DOORS, ADVENT_ITEM_DAYS, ADVENT_LAST_CLAIM_DAY, ADVENT_MIN_SECONDS, ADVENT_YEAR, claimProblem, claimWindowOpen,
+  doorReward, doorsOpen, HOLIDAY_EVENT_ID, holidayActive, holidayWindow, WINTER_ITEMS,
+} from "./advent.ts";
 
-const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 3, prepare: false });
-const storage = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!).storage;
+const sql = postgres(Deno.env.get("DATABASE_URL")!, { max: 5 });
+const storage = fileStorage();
 const BUCKET = "rclient-updates";
 const IMAGE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 const HEARTBEAT_MAX_GAP = 150;
@@ -54,7 +64,7 @@ const COINS_PER_INVITE = 100;
 const SLOTS = ["cape", "hat", "aura", "boots", "back", "face", "pet", "emote"] as const;
 const EQUIP_SLOTS = ["cape", "hat", "aura", "boots", "back", "face", "pet"];
 export type Slot = (typeof SLOTS)[number];
-export type Item = { id: string; slot: Slot; name: string; price: number; description: string; event?: string; only?: string };
+export type Item = { id: string; slot: Slot; name: string; price: number; description: string; event?: string; only?: string; plus?: number };
 const STORE: Item[] = [
   { id: "aurora", slot: "cape", name: "Aurora", price: 500, description: "Northern lights in green and violet." },
   { id: "ember", slot: "cape", name: "Ember", price: 400, description: "Glowing coals on black." },
@@ -143,13 +153,14 @@ async function tagColors(tags: string[]): Promise<Record<string, string>> {
 }
 
 // ---------------- community events ----------------
-// The mod pings "server_ping" once a minute while you play on an event server; time between pings (max 150 s)
-// counts. Every reward unlocks for everyone, for free, when the whole community reaches its hours.
+// Server events: the mod pings "server_ping" once a minute while you play on the event server; time between pings
+// (max 150 s) counts. Playtime events (server null, like Winter Holidays) count every heartbeat instead and run by
+// date. Every reward unlocks for everyone, for free, when the whole community reaches its hours.
 const EVENTS = [
   {
     id: "cu",
     name: "Corrupted Universe",
-    server: "corruptedmc.lol",
+    server: "corruptedmc.lol" as string | null,
     goalHours: 1000,
     // your own hours on the event server: coins, paid once
     coinRewards: [
@@ -167,13 +178,61 @@ const EVENTS = [
       { hours: 1000, item: { id: "cu_core", slot: "cape" as Slot, name: "Corrupted Core", description: "The core of the Corrupted Universe." } },
     ],
   },
+  {
+    id: HOLIDAY_EVENT_ID,
+    name: "Winter Holidays",
+    server: null,
+    goalHours: 500,
+    // your own Solar Client hours during the event
+    coinRewards: [
+      { hours: 1, coins: 25 },
+      { hours: 3, coins: 50 },
+      { hours: 6, coins: 100 },
+      { hours: 12, coins: 200 },
+      { hours: 24, coins: 400 },
+    ],
+    rewards: [
+      { hours: 500, item: { ...WINTER_ITEMS.xmas_snowman, slot: "pet" as Slot } },
+    ],
+  },
 ];
+type CommunityEvent = (typeof EVENTS)[number];
 const EVENT_ITEMS: Item[] = EVENTS.flatMap((e) => e.rewards.map((r) => ({ ...r.item, price: 0, event: e.id })));
+// winter cosmetics behind the advent calendar doors: owned once the door is opened (rclient.owned_items, price 0)
+const ADVENT_ITEMS: Item[] = Object.values(ADVENT_ITEM_DAYS).map((id) => ({ ...WINTER_ITEMS[id], price: 0, event: "advent" }));
 // personal cosmetics: made for one player (Minecraft uuid without dashes), free for them, hidden for everyone else
 const PERSONAL_ITEMS: Item[] = [
   { id: "tail_raccoon", slot: "back", name: "Raccoon Tail", price: 0, description: "A fluffy striped raccoon tail that swings as you move. Made for myval_peta.", only: "205e2ebd465045dda224e030803b7eb4" },
 ];
-const ALL_ITEMS: Item[] = [...STORE, ...EVENT_ITEMS, ...PERSONAL_ITEMS];
+// Solar+ cosmetics (solar-plus.ts): worn while the player's Solar+ is tier 3 (500 Kč+) and active, hidden for others
+const PLUS_ITEMS: Item[] = [
+  { id: "wings_solar_plus", slot: "back", name: "Solar+ Wings", price: 0, description: "Glowing cyan sun wings. For Solar+ supporters.", plus: 3 },
+  { id: "halo_solar_plus", slot: "hat", name: "Solar+ Halo", price: 0, description: "A cyan sun ring over your head. For Solar+ supporters.", plus: 3 },
+];
+const ALL_ITEMS: Item[] = [...STORE, ...EVENT_ITEMS, ...ADVENT_ITEMS, ...PERSONAL_ITEMS, ...PLUS_ITEMS];
+
+/** The player's Solar+ tier that counts now (0 = none or expired). */
+async function plusTierOf(uuid: string): Promise<number> {
+  const [p] = await sql`select plus_tier, plus_until from rclient.players where uuid = ${uuid}`;
+  return p ? activeTier(Number(p.plus_tier), p.plus_until ? new Date(p.plus_until) : null, new Date()) : 0;
+}
+
+async function plusStatus(uuid: string) {
+  const [p] = await sql`select plus_tier, plus_until from rclient.players where uuid = ${uuid}`;
+  const tier = activeTier(Number(p.plus_tier), p.plus_until ? new Date(p.plus_until) : null, new Date());
+  return {
+    code: await plusCode(sql, uuid),
+    tier,
+    until: tier > 0 ? p.plus_until : null,
+    kofiUrl: await getSetting(sql, "kofi_url"),
+    coins: (await balance(uuid)).coins,
+  };
+}
+
+/** Whether an event counts hours now: playtime events by date (advent.ts), server events while an admin runs them. */
+function eventRunning(ev: CommunityEvent, dbActive: boolean): boolean {
+  return ev.server === null ? holidayActive(utcDay(new Date())) : dbActive;
+}
 
 let unlockCache: { ids: Set<string>; hours: Record<string, number>; active: Record<string, boolean>; until: number } | null = null;
 
@@ -216,10 +275,15 @@ async function serverPing(uuid: string, server: unknown) {
         then greatest(0, extract(epoch from now() - rclient.event_play.last_ping))::bigint else 0 end,
       last_ping = now()
     returning seconds`;
-  // personal milestones: coins once per milestone (the primary key makes a second claim a no-op)
+  const paid = await payEventMilestones(ev, uuid, Number(row.seconds));
+  return { ok: true, counted: true, coins: paid, partner: !!partner, questsCompleted: quests };
+}
+
+/** Personal milestones: coins once per milestone (the primary key makes a second claim a no-op). Returns coins paid now. */
+async function payEventMilestones(ev: CommunityEvent, uuid: string, seconds: number): Promise<number> {
   let paid = 0;
   for (const m of ev.coinRewards) {
-    if (Number(row.seconds) < m.hours * 3600) continue;
+    if (seconds < m.hours * 3600) continue;
     await sql.begin(async (tx) => {
       const [claim] = await tx`
         insert into rclient.event_claims (event, uuid, hours, coins) values (${ev.id}, ${uuid}, ${m.hours}, ${m.coins})
@@ -230,12 +294,27 @@ async function serverPing(uuid: string, server: unknown) {
       paid += m.coins;
     });
   }
-  return { ok: true, counted: true, coins: paid, partner: !!partner, questsCompleted: quests };
+  return paid;
+}
+
+/** Playtime events: a heartbeat's seconds also count towards every playtime event that runs today. */
+async function countPlaytimeEvents(uuid: string, delta: number): Promise<number> {
+  let paid = 0;
+  for (const ev of EVENTS) {
+    if (ev.server !== null || !eventRunning(ev, false) || delta <= 0) continue;
+    const [row] = await sql`
+      insert into rclient.event_play (event, uuid, seconds, last_ping) values (${ev.id}, ${uuid}, ${delta}, now())
+      on conflict (event, uuid) do update set seconds = rclient.event_play.seconds + excluded.seconds, last_ping = now()
+      returning seconds`;
+    paid += await payEventMilestones(ev, uuid, Number(row.seconds));
+  }
+  return paid;
 }
 
 /** Public: the event's community progress, rewards and top players (and your own hours when signed in). */
 async function eventInfo(id: unknown, uuid: string | null) {
   const ev = EVENTS.find((e) => e.id === String(id ?? "cu")) ?? EVENTS[0];
+  const window = ev.server === null ? holidayWindow() : null;
   const [t] = await sql`
     select coalesce(sum(seconds), 0) as s, count(*) filter (where seconds > 0) as players,
            count(*) filter (where last_ping > now() - interval '3 minutes') as online
@@ -252,14 +331,18 @@ async function eventInfo(id: unknown, uuid: string | null) {
   return {
     id: ev.id,
     name: ev.name,
-    server: ev.server,
+    // "" for playtime events: launchers before 1.0.35 read this as a string
+    server: ev.server ?? "",
     goalHours: ev.goalHours,
     hours: Math.round(total * 10) / 10,
     players: Number(t.players),
     online: Number(t.online),
     myHours: mine ? hours(mine.seconds) : 0,
-    active: !!state?.active,
-    startedAt: state?.started_at ?? null,
+    active: eventRunning(ev, !!state?.active),
+    startedAt: window ? window.startsAt : state?.started_at ?? null,
+    // playtime events: every minute with Solar Client counts, between these times (null for server events)
+    startsAt: window?.startsAt ?? null,
+    endsAt: window?.endsAt ?? null,
     coinRewards: ev.coinRewards.map((m) => ({ ...m, claimed: claimed.has(m.hours) })),
     rewards: ev.rewards.map((r) => ({ hours: r.hours, ...r.item, unlocked: total >= r.hours })),
     top: top.map((r) => ({ name: r.name, hours: hours(r.seconds) })),
@@ -299,7 +382,7 @@ async function clipUpload(uuid: string, body: any) {
   const { data, error } = await storage.from(CLIP_BUCKET).createSignedUploadUrl(path);
   if (error || !data) throw new Error(`clip upload url: ${error?.message}`);
   await sql`insert into rclient.clips (id, uuid, path, name, size) values (${id}, ${uuid}, ${path}, ${name}, ${size})`;
-  return { id, uploadUrl: data.signedUrl, url: `${Deno.env.get("SUPABASE_URL")}/functions/v1/rclient?clip=${id}` };
+  return { id, uploadUrl: data.signedUrl, url: `${(Deno.env.get("RCLIENT_PUBLIC_URL") ?? "https://api.solarmc.fun").replace(/\/+$/, "")}/?clip=${id}` };
 }
 
 async function clipDelete(uuid: string, id: string) {
@@ -425,7 +508,8 @@ async function heartbeat(uuid: string) {
     insert into rclient.daily_play (uuid, day, play_seconds) values (${uuid}, ${day}, ${Number(r.delta)})
     on conflict (uuid, day) do update set play_seconds = rclient.daily_play.play_seconds + excluded.play_seconds`;
   const paid = await payQuests(uuid, day);
-  return { hours: hours(r.total_seconds), questsCompleted: paid };
+  const eventCoins = await countPlaytimeEvents(uuid, Number(r.delta));
+  return { hours: hours(r.total_seconds), questsCompleted: paid, eventCoins };
 }
 
 // ---------------- daily login streak and quests (rules in daily.ts) ----------------
@@ -508,6 +592,63 @@ async function dailyClaim(uuid: string) {
   return { ...(await dailyState(uuid)), claimed };
 }
 
+// ---------------- advent calendar (rules in advent.ts) ----------------
+
+async function adventState(uuid: string) {
+  const now = new Date();
+  const day = utcDay(now);
+  const claimed = new Map<number, { coins: number; item: string | null }>();
+  for (const r of await sql`select day, coins, item_id from rclient.advent_claims where uuid = ${uuid} and year = ${ADVENT_YEAR}`) {
+    claimed.set(Number(r.day), { coins: Number(r.coins), item: r.item_id ?? null });
+  }
+  const stats = await dayStats(uuid, day);
+  const open = claimWindowOpen(day) ? doorsOpen(day) : 0;
+  const doors = [];
+  for (let d = 1; d <= ADVENT_DOORS; d++) {
+    const r = doorReward(d);
+    doors.push({ day: d, coins: r.coins, item: r.item, claimed: claimed.has(d), openable: d <= open && !claimed.has(d) });
+  }
+  return {
+    year: ADVENT_YEAR,
+    today: day,
+    open,
+    active: claimWindowOpen(day),
+    lastDay: ADVENT_LAST_CLAIM_DAY,
+    resetAt: nextResetIso(now),
+    needMinutes: Math.ceil(Math.max(0, ADVENT_MIN_SECONDS - stats.playSeconds) / 60),
+    coins: (await balance(uuid)).coins,
+    doors,
+  };
+}
+
+async function adventClaim(uuid: string, door: number) {
+  const day = utcDay(new Date());
+  const reward = doorReward(door);
+  await sql.begin(async (tx) => {
+    // one claim at a time per player
+    await tx`select uuid from rclient.players where uuid = ${uuid} for update`;
+    const claimed = new Set<number>(
+      (await tx`select day from rclient.advent_claims where uuid = ${uuid} and year = ${ADVENT_YEAR}`).map((r) => Number(r.day)),
+    );
+    const [d] = await tx`select play_seconds from rclient.daily_play where uuid = ${uuid} and day = ${day}`;
+    const problem = claimProblem(door, day, claimed, Number(d?.play_seconds ?? 0));
+    if (problem) throw new UserError(problem);
+    const [claim] = await tx`
+      insert into rclient.advent_claims (uuid, year, day, coins, item_id)
+      values (${uuid}, ${ADVENT_YEAR}, ${door}, ${reward.coins}, ${reward.item?.id ?? null})
+      on conflict do nothing returning day`;
+    if (!claim) throw new UserError(`You already opened door ${door}.`);
+    if (reward.item) {
+      const [have] = await tx`select 1 as ok from rclient.owned_items where uuid = ${uuid} and item_id = ${reward.item.id}`;
+      if (!have) await tx`insert into rclient.owned_items (uuid, item_id, price) values (${uuid}, ${reward.item.id}, 0)`;
+    } else {
+      await tx`update rclient.players set coin_bonus = coin_bonus + ${reward.coins} where uuid = ${uuid}`;
+      await tx`insert into rclient.coin_log (uuid, amount, reason) values (${uuid}, ${reward.coins}, ${`advent ${ADVENT_YEAR} door ${door}`})`;
+    }
+  });
+  return { ...(await adventState(uuid)), claimed: { day: door, coins: reward.coins, item: reward.item } };
+}
+
 let partnerCache: { hosts: string[]; until: number } | null = null;
 
 /** Pinned partner servers (the ones on the launcher's Home), cached for a minute. */
@@ -519,13 +660,15 @@ async function partnerHosts(): Promise<string[]> {
 }
 
 async function progress(uuid: string) {
-  const [p] = await sql`select total_seconds, equipped_cape, granted_capes from rclient.players where uuid = ${uuid}`;
+  const [p] = await sql`select total_seconds, equipped_cape, granted_capes, tags, plus_tier, plus_until from rclient.players where uuid = ${uuid}`;
   const [t] = await sql`select invites from rclient.team_stats where uuid = ${uuid}`;
   return {
     hours: Number(p.total_seconds) / 3600,
     invites: Number(t.invites),
     equipped: p.equipped_cape as string,
     granted: (p.granted_capes ?? []) as string[],
+    // for the special capes (special-capes.ts): a tag, Solar+ or the player's own uuid unlocks them
+    who: { uuid, tags: (p.tags ?? []) as string[], plus: activeTier(Number(p.plus_tier), p.plus_until ? new Date(p.plus_until) : null, new Date()) },
   };
 }
 
@@ -546,15 +689,20 @@ async function cosmetics(uuid: string) {
         ? "Gift"
         : c.invites > 0 ? `${c.invites} invites` : c.hours > 0 ? `${c.hours} h played` : "Everyone",
       unlocked: unlocked(c, p),
-    })),
+    })).concat(
+      // special capes are listed only for the players who may wear them (nobody else sees they exist)
+      SPECIAL_CAPES.filter((c) => mayWear(c.id, p.who)).map((c) => ({ id: c.id, name: c.name, requirement: c.requirement, unlocked: true })),
+    ),
   };
 }
 
 async function equip(uuid: string, id: string) {
   const cape = CAPES.find((c) => c.id === id);
   const storeCape = ALL_ITEMS.find((i) => i.id === id && i.slot === "cape");
-  if (id !== "none" && !cape && !storeCape) return { error: "Unknown cape." };
+  const special = isSpecialCape(id);
+  if (id !== "none" && !cape && !storeCape && !special) return { error: "Unknown cape." };
   const p = await progress(uuid);
+  if (special && !mayWear(id, p.who)) return { error: "Unknown cape." };
   if (cape && !unlocked(cape, p)) return { error: "You haven't unlocked that cape yet." };
   if (storeCape && !(await owns(uuid, id))) return { error: "Buy that cape in the Cosmetics Store first." };
   await sql`update rclient.players set equipped_cape = ${id} where uuid = ${uuid}`;
@@ -562,21 +710,36 @@ async function equip(uuid: string, id: string) {
 }
 
 async function lookup(raw: unknown) {
-  const empty = { capes: {}, tags: {}, tagColors: {}, hats: {}, auras: {}, boots: {}, backs: {}, faces: {}, pets: {}, clubs: {}, solar: [] as string[] };
+  const empty = { capes: {}, tags: {}, tagColors: {}, hats: {}, auras: {}, boots: {}, backs: {}, faces: {}, pets: {}, clubs: {}, solar: [] as string[], badges: {} };
   if (!Array.isArray(raw)) return empty;
   const uuids = [...new Set(raw.slice(0, 200).map((u) => String(u).replace(/-/g, "").toLowerCase()))]
     .filter((u) => /^[0-9a-f]{32}$/.test(u));
   if (uuids.length === 0) return empty;
   const rows = await sql`
-    select uuid, equipped_cape, equipped_hat, equipped_aura, equipped_boots, equipped_back, equipped_face, equipped_pet, tags
+    select uuid, equipped_cape, equipped_hat, equipped_aura, equipped_boots, equipped_back, equipped_face, equipped_pet, tags,
+           plus_tier, plus_until
     from rclient.players where uuid = any(${uuids})`;
+  const now = new Date();
+  const plus = new Map(rows.map((r) => [r.uuid as string, activeTier(Number(r.plus_tier), r.plus_until ? new Date(r.plus_until) : null, now)]));
+  // the tags shown after the name: the admin's tags, plus SOLAR+ for active tier 3
+  const shownTags = new Map(rows.map((r) => [r.uuid as string,
+    [...((r.tags ?? []) as string[]), ...((plus.get(r.uuid) ?? 0) >= 3 ? [PLUS_TAG] : [])]]));
+  // Solar+ items show only while their wearer's Solar+ is still tier 3
   const pick = (col: string) =>
-    Object.fromEntries(rows.filter((r) => r[col] && r[col] !== "none").map((r) => [r.uuid, r[col]]));
+    Object.fromEntries(rows.filter((r) => r[col] && r[col] !== "none")
+      .filter((r) => !PLUS_ITEMS.some((i) => i.id === r[col]) || (plus.get(r.uuid) ?? 0) >= 3)
+      .map((r) => [r.uuid, r[col]]));
+  const colors = await tagColors(rows.flatMap((r) => (r.tags ?? []) as string[]));
+  if ([...plus.values()].some((t) => t >= 3)) colors[PLUS_TAG.toLowerCase()] = PLUS_TAG_COLOR;
   return {
-    capes: pick("equipped_cape"),
-    tags: Object.fromEntries(rows.filter((r) => (r.tags ?? []).length > 0).map((r) => [r.uuid, r.tags])),
+    // a special cape shows only while its wearer still has the tag / Solar+ (or is its one player)
+    capes: Object.fromEntries(Object.entries(pick("equipped_cape") as Record<string, string>).filter(([u, cape]) =>
+      !isSpecialCape(cape) || mayWear(cape, { uuid: u, tags: (rows.find((r) => r.uuid === u)?.tags ?? []) as string[], plus: plus.get(u) ?? 0 }))),
+    tags: Object.fromEntries([...shownTags].filter(([, t]) => t.length > 0)),
     // lower-case tag -> "#RRGGBB" (mods from 1.0.20 show tags in this colour after the name in the tab list)
-    tagColors: await tagColors(rows.flatMap((r) => (r.tags ?? []) as string[])),
+    tagColors: colors,
+    // uuid -> staff / creator / beta / plus: the colour of the Solar badge (mods from 1.0.39; missing = grey)
+    badges: Object.fromEntries(rows.map((r) => [r.uuid, badgeFor((r.tags ?? []) as string[], plus.get(r.uuid) ?? 0)]).filter(([, b]) => b)),
     hats: pick("equipped_hat"),
     auras: pick("equipped_aura"),
     boots: pick("equipped_boots"),
@@ -593,6 +756,8 @@ async function lookup(raw: unknown) {
 async function owns(uuid: string, item: string) {
   const personal = PERSONAL_ITEMS.find((i) => i.id === item);
   if (personal) return personal.only === uuid;
+  const plusItem = PLUS_ITEMS.find((i) => i.id === item);
+  if (plusItem) return (await plusTierOf(uuid)) >= (plusItem.plus ?? 3);
   if (EVENT_ITEMS.some((i) => i.id === item)) return (await eventState()).ids.has(item);
   const [r] = await sql`select 1 as ok from rclient.owned_items where uuid = ${uuid} and item_id = ${item}`;
   return !!r;
@@ -613,6 +778,7 @@ async function store(uuid: string) {
   const owned = new Set((await sql`select item_id from rclient.owned_items where uuid = ${uuid}`).map((r) => r.item_id as string));
   const b = await balance(uuid);
   const unlocked = (await eventState()).ids;
+  const plusTier = await plusTierOf(uuid);
   return {
     coins: b.coins,
     coinsPerHour: COINS_PER_HOUR,
@@ -624,14 +790,24 @@ async function store(uuid: string) {
     // event items appear once the community unlocked them, free for everyone
     items: [...STORE.map((i) => ({ ...i, owned: owned.has(i.id) })),
       ...EVENT_ITEMS.filter((i) => unlocked.has(i.id)).map((i) => ({ ...i, owned: true })),
-      ...PERSONAL_ITEMS.filter((i) => i.only === uuid).map(({ only: _only, ...i }) => ({ ...i, owned: true }))],
+      // winter cosmetics from the advent calendar: listed once their door was opened
+      ...ADVENT_ITEMS.filter((i) => owned.has(i.id)).map((i) => ({ ...i, owned: true })),
+      ...PERSONAL_ITEMS.filter((i) => i.only === uuid).map(({ only: _only, ...i }) => ({ ...i, owned: true })),
+      // Solar+ cosmetics: listed only while the player's Solar+ is tier 3
+      ...PLUS_ITEMS.filter((i) => plusTier >= (i.plus ?? 3)).map(({ plus: _plus, ...i }) => ({ ...i, owned: true }))],
   };
 }
 
 async function buy(uuid: string, id: string) {
   const item = STORE.find((i) => i.id === id);
-  if (!item && EVENT_ITEMS.some((i) => i.id === id)) throw new UserError("This one unlocks for free in the Corrupted Universe community event.");
+  const eventItem = item ? undefined : EVENT_ITEMS.find((i) => i.id === id);
+  if (eventItem) {
+    const name = EVENTS.find((e) => e.id === eventItem.event)?.name ?? "a";
+    throw new UserError(`This one unlocks for free in the ${name} community event.`);
+  }
+  if (!item && ADVENT_ITEMS.some((i) => i.id === id)) throw new UserError("This one is behind a door of the Solar advent calendar.");
   if (!item && PERSONAL_ITEMS.some((i) => i.id === id)) throw new UserError("This one was made for one player only.");
+  if (!item && PLUS_ITEMS.some((i) => i.id === id)) throw new UserError("This one comes with Solar+ (500 Kč a month).");
   if (!item) throw new UserError("Unknown item.");
   // one purchase at a time per player: lock the player row, then check balance and ownership
   await sql.begin(async (tx) => {
@@ -681,13 +857,15 @@ const WARDROBE = {
     if (id === "none") return true;
     const cape = slot === "cape" ? CAPES.find((c) => c.id === id) : undefined;
     if (cape) return unlocked(cape, await progress(uuid));
+    if (slot === "cape" && isSpecialCape(id)) return mayWear(id, (await progress(uuid)).who);
     return ALL_ITEMS.some((i) => i.id === id && i.slot === slot) && await owns(uuid, id);
   },
-  nameOf: (id: string) => ALL_ITEMS.find((i) => i.id === id)?.name ?? CAPES.find((c) => c.id === id)?.name ?? id,
+  nameOf: (id: string) =>
+    ALL_ITEMS.find((i) => i.id === id)?.name ?? CAPES.find((c) => c.id === id)?.name ?? SPECIAL_CAPES.find((c) => c.id === id)?.name ?? id,
 };
 const GIFT_SHOP = {
   item: (id: string) => STORE.find((i) => i.id === id),
-  isEventItem: (id: string) => EVENT_ITEMS.some((i) => i.id === id),
+  isEventItem: (id: string) => EVENT_ITEMS.some((i) => i.id === id) || ADVENT_ITEMS.some((i) => i.id === id),
   nameOf: WARDROBE.nameOf,
   async coins(tx: any, uuid: string) {
     const [r] = await tx`
@@ -905,7 +1083,8 @@ async function adminEvents() {
     events: EVENTS.map((e) => {
       const r = rows.find((x) => x.id === e.id);
       return {
-        id: e.id, name: e.name, server: e.server, active: !!r?.active, startedAt: r?.started_at ?? null,
+        id: e.id, name: e.name, server: e.server ?? "", active: eventRunning(e, !!r?.active), startedAt: r?.started_at ?? null,
+        byDate: e.server === null,
         hours: Math.round((st.hours[e.id] ?? 0) * 10) / 10, goalHours: e.goalHours,
       };
     }),
@@ -989,7 +1168,7 @@ async function admin(action: string, body: any, me: Profile) {
       const path = `news/${crypto.randomUUID()}.${ext}`;
       const { data, error } = await storage.from(BUCKET).createSignedUploadUrl(path);
       if (error || !data) throw new Error(`sign failed: ${error?.message}`);
-      const publicUrl = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/${BUCKET}/${path}`;
+      const publicUrl = storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
       return { uploadUrl: data.signedUrl, publicUrl, contentType: type };
     }
     case "admin_featured":
@@ -1024,6 +1203,7 @@ async function admin(action: string, body: any, me: Profile) {
     case "admin_event_set": {
       const ev = EVENTS.find((e) => e.id === String(body.event ?? ""));
       if (!ev) throw new UserError("Unknown event.");
+      if (ev.server === null) throw new UserError(`${ev.name} starts and ends by date on its own.`);
       const on = !!body.active;
       const [cur] = await sql`select active from rclient.events where id = ${ev.id}`;
       await sql`insert into rclient.events (id, active) values (${ev.id}, false) on conflict (id) do nothing`;
@@ -1103,6 +1283,20 @@ async function admin(action: string, body: any, me: Profile) {
         on conflict (tag) do update set color = excluded.color, updated_by = excluded.updated_by, updated_at = now()`;
       return adminStats();
     }
+    // Solar+ (solar-plus.ts): the Ko-fi page players are sent to, and payments that came without a valid code
+    case "admin_plus": {
+      if (body.kofiUrl !== undefined) {
+        const url = cleanKofiUrl(body.kofiUrl);
+        if (!url) throw new UserError("Enter your Ko-fi page, like https://ko-fi.com/yourname");
+        await setSetting(sql, "kofi_url", url, me.name);
+      }
+      return { kofiUrl: await getSetting(sql, "kofi_url"), unassigned: await unassignedPayments(sql) };
+    }
+    case "admin_plus_assign": {
+      const r = await assignPayment(sql, String(body.txn ?? ""), String(body.name ?? ""));
+      if (r.error) throw new UserError(r.error);
+      return { kofiUrl: await getSetting(sql, "kofi_url"), unassigned: await unassignedPayments(sql) };
+    }
     case "admin_crashes":
       return adminCrashes(sql);
     case "admin_crash":
@@ -1142,6 +1336,19 @@ Deno.serve(async (req) => {
     }
   }
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
+  // Ko-fi webhook (Ko-fi → Settings → API → Webhook URL = this function's URL + "?kofi=1"): a Solar+ payment
+  if (new URL(req.url).searchParams.get("kofi") === "1") {
+    const payment = parseKofi(await req.text(), Deno.env.get("KOFI_VERIFICATION_TOKEN") ?? "");
+    if (!payment) return json({ error: "Not from Ko-fi." }, 401);
+    try {
+      const result = await receivePayment(sql, payment);
+      console.log(`kofi ${payment.txn}: ${result}`);
+      return json({ ok: true });
+    } catch (e) {
+      console.error(e);
+      return json({ error: "failed" }, 500); // Ko-fi retries; the transaction id keeps it counted once
+    }
+  }
   let body: any = {};
   try { body = await req.json(); } catch { /* empty body */ }
   try {
@@ -1207,10 +1414,13 @@ Deno.serve(async (req) => {
       case "server_ping": return json(await serverPing(profile.uuid, body.server));
       case "daily": return json(await dailyState(profile.uuid));
       case "daily_claim": return json(await dailyClaim(profile.uuid));
+      case "advent": return json(await adventState(profile.uuid));
+      case "advent_claim": return json(await adventClaim(profile.uuid, Number(body.day)));
       case "emote": return json(await emote(profile.uuid, body));
       case "emotes": return json(await emotes(body));
       case "cosmetics": return json(await cosmetics(profile.uuid));
       case "store": return json(await store(profile.uuid));
+      case "plus_status": return json(await plusStatus(profile.uuid));
       case "buy": return json(await buy(profile.uuid, String(body.item ?? "")));
       case "equip_item": return json(await equipItem(profile.uuid, body.slot, body.item));
       case "clip_upload": return json(await clipUpload(profile.uuid, body));

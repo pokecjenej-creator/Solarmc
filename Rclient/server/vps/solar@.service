@@ -1,0 +1,20 @@
+# One Solar server: solar@rclient (api.solarmc.fun) or solar@rclient-release (release.solarmc.fun).
+# Settings and secrets: /etc/solar/<name>.env (PORT, DATABASE_URL, STORAGE_SECRET, FILES_PUBLIC_URL, FILES_SIGN_URL, ...).
+[Unit]
+Description=Solar Client server %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/solar/%i.env
+WorkingDirectory=/opt/solar/vps
+ExecStart=/usr/local/bin/deno run --allow-net --allow-env --allow-read=/opt/solar,/srv/solar/storage --allow-write=/srv/solar/storage main.ts ../%i/index.ts
+Restart=always
+RestartSec=5
+User=solar
+Environment=DENO_DIR=/opt/solar/.deno
+NoNewPrivileges=yes
+MemoryMax=600M
+
+[Install]
+WantedBy=multi-user.target

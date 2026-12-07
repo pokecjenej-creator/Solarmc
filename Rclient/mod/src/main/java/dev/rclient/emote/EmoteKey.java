@@ -25,6 +25,17 @@ public final class EmoteKey {
         //?}
     }
 
+    /** True when this key press is the emote wheel key (pressing it again in the wheel plays the emote). */
+    //? if >=1.21.9 {
+    /*static boolean matches(net.minecraft.client.input.KeyEvent e) {
+        return key != null && key.matches(e);
+    }
+    *///?} else {
+    static boolean matches(int keyCode, int scanCode) {
+        return key != null && key.matches(keyCode, scanCode);
+    }
+    //?}
+
     /** Opens the wheel when the key was pressed in game. */
     public static void tick(Minecraft mc) {
         if (key == null) return;
