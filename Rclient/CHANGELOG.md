@@ -3,7 +3,7 @@
 ## 1.0.41 (2026-12-07)
 
 ### Fixed
-- Friends, Admin, Wardrobe, referrals and capes load again. Solar Client now talks to its new server at api.solarmc.fun.
+- Friends, Admin, Wardrobe, referrals and capes load again. Solar Client now runs on its own server at api.solarmc.fun (data, downloads and updates).
 
 ### Improved
 - The launcher and the game check the server less often: friends' status every minute, announcements every five minutes, capes every two minutes. Friends still show as online the whole time they play.
