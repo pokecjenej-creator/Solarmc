@@ -39,11 +39,17 @@ jobs:
         env:
           SOLAR_BUILD_DIR: ${{ github.workspace }}/OneLauncher-src
         run: |
-          if ! bash Rclient/release/linux/build-linux.sh OneLauncher-src dist-linux; then
-            echo "First attempt failed; fixing AppRun permissions and retrying"
-            chmod a+x "$HOME/.cache/.cargo-packager/AppImage/AppRun-x86_64"
-            bash Rclient/release/linux/build-linux.sh OneLauncher-src dist-linux
-          fi
+          (
+            while true; do
+              find "$HOME/.cache/.cargo-packager" "$GITHUB_WORKSPACE/OneLauncher-src/out" \
+                -name AppRun -exec chmod a+rx {} + 2>/dev/null || true
+              sleep 0.3
+            done
+          ) &
+          WATCHER=$!
+          trap 'kill $WATCHER 2>/dev/null || true' EXIT
+
+          bash Rclient/release/linux/build-linux.sh OneLauncher-src dist-linux
 
       - name: Smoke check
         run: |
