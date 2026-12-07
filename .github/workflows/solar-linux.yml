@@ -38,8 +38,25 @@ jobs:
       - name: Build and package
         env:
           SOLAR_BUILD_DIR: ${{ github.workspace }}/OneLauncher-src
-        run: bash Rclient/release/linux/build-linux.sh OneLauncher-src dist-linux
+        run: |
+          (
+            while true; do
+              find "$HOME/.cache/.cargo-packager" "$GITHUB_WORKSPACE/OneLauncher-src/out" \
+                -name AppRun -exec chmod a+rx {} + 2>/dev/null || true
+              sleep 0.3
+            done
+          ) &
+          WATCHER=$!
+          trap 'kill $WATCHER 2>/dev/null || true' EXIT
 
+          bash Rclient/release/linux/build-linux.sh OneLauncher-src dist-linux
+      
+      - name: List outputs
+        if: always()
+        run: |
+          echo "--- dist-linux ---"; ls -la dist-linux || true
+          echo "--- out ---"; find OneLauncher-src/out -maxdepth 2 \( -name '*.deb' -o -name '*.AppImage' \) -ls || true
+      
       - name: Smoke check
         run: |
           file OneLauncher-src/target/rclient/SolarClient
@@ -49,7 +66,12 @@ jobs:
           dist-linux/*.AppImage --appimage-extract >/dev/null && ls squashfs-root
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: solar-client-linux
-          path: dist-linux/*
+          path: |
+            dist-linux/*
+            OneLauncher-src/out/*.AppImage
+            OneLauncher-src/out/*.deb
           retention-days: 14
+          if-no-files-found: warn
