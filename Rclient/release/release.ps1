@@ -53,7 +53,7 @@ $PassFile = Join-Path $Secrets 'updater.password'
 $Project  = 'ovuqtzkvkpfdubvoejvx'
 $Bucket   = 'rclient-updates'
 $Public   = "https://$Project.supabase.co/storage/v1/object/public/$Bucket"
-$Release  = "https://$Project.supabase.co/functions/v1/rclient-release"
+$Release  = "https://release.solarmc.fun/"
 $Out      = Join-Path $Root 'packages\oneclient_app\target\rclient\installer'
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 

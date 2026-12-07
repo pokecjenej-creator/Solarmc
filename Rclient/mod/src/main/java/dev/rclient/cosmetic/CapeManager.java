@@ -23,8 +23,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class CapeManager {
     private CapeManager() {}
 
-    private static final String ENDPOINT = "https://ovuqtzkvkpfdubvoejvx.supabase.co/functions/v1/rclient";
-    private static final long REFRESH_MS = 30_000;
+    private static final String ENDPOINT = "https://api.solarmc.fun/";
+    private static final long REFRESH_MS = 120_000;
     private static final int MAX_PER_REQUEST = 200;
 
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();

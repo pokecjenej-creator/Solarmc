@@ -42,8 +42,8 @@ class CapeServiceTest {
     @Test
     void refreshesOnlyForNewcomersOrAfter30Seconds() {
         assertTrue(CapeService.shouldLookup(false, true, 0, 1_000));
-        assertFalse(CapeService.shouldLookup(false, false, 1_000, 20_000));
-        assertTrue(CapeService.shouldLookup(false, false, 1_000, 31_001));
+        assertFalse(CapeService.shouldLookup(false, false, 1_000, 120_000));
+        assertTrue(CapeService.shouldLookup(false, false, 1_000, 121_001));
         assertFalse(CapeService.shouldLookup(true, true, 0, 99_000)); // a lookup is already running
     }
 

@@ -5,7 +5,7 @@
 
 export class FriendsError extends Error {}
 
-const ONLINE_SECONDS = 60;
+const ONLINE_SECONDS = 150; // launcher and mod report every 60 s
 const MAX_FRIENDS = 200;
 const MAX_OUTGOING = 50;
 const MAX_PARTY = 8;

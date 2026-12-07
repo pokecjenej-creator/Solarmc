@@ -18,7 +18,7 @@ import net.minecraft.network.chat.Component;
 import java.util.function.Consumer;
 
 /**
- * Solar friends and parties on the client: tells the Solar server where you play (see {@link Presence}) every 20 s
+ * Solar friends and parties on the client: tells the Solar server where you play (see {@link Presence}) every 60 s
  * (5 s while the Friends screen is open), keeps the friends state it answers with, and shows toasts for new
  * requests, accepted requests, party invites and "the party leader joined a server". Everything network-related is
  * asynchronous; results are applied on the client thread.
@@ -26,7 +26,7 @@ import java.util.function.Consumer;
 public final class Friends {
     private Friends() {}
 
-    private static final long SLOW_MS = 20_000, FAST_MS = 5_000, ERROR_MS = 60_000;
+    private static final long SLOW_MS = 60_000, FAST_MS = 10_000, ERROR_MS = 120_000;
     private static final SystemToast.SystemToastId TOAST = new SystemToast.SystemToastId(6000L);
 
     private static FriendsJson.State state;

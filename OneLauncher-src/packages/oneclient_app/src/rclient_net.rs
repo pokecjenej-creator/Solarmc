@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::launcher;
 
-const API: &str = "https://ovuqtzkvkpfdubvoejvx.supabase.co/functions/v1/rclient";
+const API: &str = "https://api.solarmc.fun/";
 const HEARTBEAT_EVERY: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -600,10 +600,10 @@ fn last_announcement_file() -> Option<std::path::PathBuf> {
     oneclient_common::paths::data_dir().ok().map(|d| d.join("solar-last-announcement"))
 }
 
-/// Shows new admin announcements as notifications (once each), checking every minute.
+/// Shows new admin announcements as notifications (once each), checking every five minutes.
 pub fn spawn_announcements() {
     tokio::spawn(async {
-        let mut tick = tokio::time::interval(Duration::from_secs(60));
+        let mut tick = tokio::time::interval(Duration::from_secs(300));
         loop {
             tick.tick().await;
             let Ok(state) = launcher::state() else { continue };

@@ -19,7 +19,7 @@ import java.util.concurrent.CompletionException;
 public final class SolarApi {
     private SolarApi() {}
 
-    static final String ENDPOINT = "https://ovuqtzkvkpfdubvoejvx.supabase.co/functions/v1/rclient";
+    static final String ENDPOINT = "https://api.solarmc.fun/";
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
     /** A failed call; the message is meant for the player. */

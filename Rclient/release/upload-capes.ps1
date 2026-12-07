@@ -8,7 +8,7 @@ $files = @(Get-ChildItem "$PSScriptRoot\..\cosmetics\capes" -Filter *.png | Wher
 for ($i = 0; $i -lt $files.Count; $i += 12) {
     $batch = @($files[$i..([Math]::Min($i + 11, $files.Count - 1))])
     $names = @($batch | ForEach-Object { "capes/$($_.Name)" })
-    $signed = Invoke-RestMethod -Method Post -Uri 'https://ovuqtzkvkpfdubvoejvx.supabase.co/functions/v1/rclient-release' `
+    $signed = Invoke-RestMethod -Method Post -Uri 'https://release.solarmc.fun/' `
         -Headers @{ 'X-Release-Token' = $token } -ContentType 'application/json' -Body (@{ files = $names } | ConvertTo-Json)
     foreach ($f in $batch) {
         $url = $signed.urls."capes/$($f.Name)"

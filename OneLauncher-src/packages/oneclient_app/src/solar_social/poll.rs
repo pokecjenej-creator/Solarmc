@@ -32,9 +32,9 @@ impl PollKind {
         Duration::from_secs(match self {
             Self::History => 4,
             Self::Lists => 15,
-            Self::Unread => 60,
+            Self::Unread => 120,
             Self::Club => 30,
-            Self::Presence => 20,
+            Self::Presence => 60,
         })
     }
 }
@@ -449,8 +449,8 @@ mod tests {
         let t0 = Instant::now();
         let mut clock = PollClock::default();
         ran(&mut clock, &[PollKind::Presence], t0);
-        assert!(!poll_plan(t0 + Duration::from_secs(19), &clock, false, false, true, false).contains(&PollKind::Presence));
-        assert!(poll_plan(t0 + Duration::from_secs(20), &clock, false, false, true, false).contains(&PollKind::Presence));
+        assert!(!poll_plan(t0 + Duration::from_secs(59), &clock, false, false, true, false).contains(&PollKind::Presence));
+        assert!(poll_plan(t0 + Duration::from_secs(60), &clock, false, false, true, false).contains(&PollKind::Presence));
     }
 
     #[test]

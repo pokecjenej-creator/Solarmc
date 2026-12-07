@@ -8,7 +8,7 @@ export const MAX_MEMBERS = 50;
 const MAX_PENDING_INVITES = 30;
 const INVITE_DAYS = 7;
 const CREATE_COOLDOWN_MINUTES = 10;
-const ONLINE_SECONDS = 60;
+const ONLINE_SECONDS = 150; // launcher and mod report every 60 s
 export const MAX_DESCRIPTION = 120;
 export const DEFAULT_COLOR = "#FFC400";
 // tags and names that would look like staff or the client itself

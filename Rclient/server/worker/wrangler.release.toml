@@ -1,0 +1,19 @@
+# Release uploads (../rclient-release) on Cloudflare Workers, used by Rclient/release/*.ps1 with the release token.
+# Deploy: npx wrangler deploy -c wrangler.release.toml
+# Secrets (dashboard > Workers > rclient-release > Settings > Variables and Secrets): SUPABASE_DB_URL, SUPABASE_SERVICE_ROLE_KEY
+name = "rclient-release"
+main = "src/release-worker.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+routes = [{ pattern = "release.solarmc.fun", custom_domain = true }]
+
+[vars]
+SUPABASE_URL = "https://ovuqtzkvkpfdubvoejvx.supabase.co"
+
+[alias]
+"npm:postgres@3.4.5" = "./src/pg-per-request.ts"
+"npm:@supabase/supabase-js@2.45.4" = "./src/supabase-lazy.ts"
+
+[observability]
+enabled = true

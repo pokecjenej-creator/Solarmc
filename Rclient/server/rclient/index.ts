@@ -382,7 +382,7 @@ async function clipUpload(uuid: string, body: any) {
   const { data, error } = await storage.from(CLIP_BUCKET).createSignedUploadUrl(path);
   if (error || !data) throw new Error(`clip upload url: ${error?.message}`);
   await sql`insert into rclient.clips (id, uuid, path, name, size) values (${id}, ${uuid}, ${path}, ${name}, ${size})`;
-  return { id, uploadUrl: data.signedUrl, url: `${Deno.env.get("SUPABASE_URL")}/functions/v1/rclient?clip=${id}` };
+  return { id, uploadUrl: data.signedUrl, url: `${Deno.env.get("RCLIENT_PUBLIC_URL") ?? `${Deno.env.get("SUPABASE_URL")}/functions/v1/rclient`}?clip=${id}` };
 }
 
 async function clipDelete(uuid: string, id: string) {
