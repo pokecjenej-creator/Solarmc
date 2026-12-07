@@ -4,9 +4,29 @@
 use freya::prelude::*;
 
 use crate::components::{AssetImage, Button, ScrollArea, TextInput};
-use crate::rclient_net::{self, Store, StoreItem};
+use crate::rclient_net::{self, Equipped, Store, StoreItem};
 use crate::theme::{colors, rounded, text_size};
 use crate::ui::border_all_color;
+
+#[derive(Clone, Copy)]
+struct SolarEquipped(State<Option<Equipped>>);
+
+/// The Solar store items the signed-in player wears, once known. The wardrobe preview draws them; the store pages
+/// keep it current when they load or equip something.
+pub fn use_solar_equipped() -> State<Option<Equipped>> {
+    GlobalContexts::get()
+        .get_context_or_insert(|| SolarEquipped(State::create_global(None)))
+        .0
+}
+
+fn publish_equipped(data: State<Option<Result<Store, String>>>) {
+    if let Some(Ok(store)) = &*data.read() {
+        let mut shared = use_solar_equipped();
+        if shared.peek().as_ref() != Some(&store.equipped) {
+            shared.set(Some(store.equipped.clone()));
+        }
+    }
+}
 
 #[derive(PartialEq)]
 pub struct CosmeticsStore;
@@ -43,6 +63,7 @@ impl Component for OwnedCosmetics {
             });
         };
 
+        publish_equipped(data);
         let body: Element = match data.read().clone() {
             None => note("Loading your store items..."),
             Some(Err(e)) => note(&e),
@@ -149,6 +170,7 @@ impl Component for CosmeticsStore {
             });
         };
 
+        publish_equipped(data);
         let body: Element = match data.read().clone() {
             None => note("Loading the store..."),
             Some(Err(e)) => note(&e),

@@ -966,6 +966,8 @@ pub(super) struct LookThumb {
     pub skin: Option<(String, bool)>,
     pub cape: Option<CapeSource>,
     pub cosmetics: Vec<(BodySlot, String)>,
+    /// Solar store items (ids) drawn over the Poly+ cosmetics in the slots they cover, as in game.
+    pub solar: Vec<String>,
     pub emote: Option<String>,
     pub particle_color: Option<i32>,
     pub yaw: f32,
@@ -1025,11 +1027,22 @@ impl Component for LookThumb {
             }
             (None, None) => None,
         };
+        let solar: Vec<(BodySlot, crate::hooks::wardrobe::CosmeticBundle)> = self
+            .solar
+            .iter()
+            .filter_map(|id| super::solar_models::bundle(id))
+            .collect();
+        let covered: Vec<BodySlot> = self
+            .solar
+            .iter()
+            .flat_map(|id| super::solar_models::covered(id).iter().copied())
+            .collect();
         let cosmetics = COSMETIC_SLOTS
             .iter()
             .zip(&cosmetic_queries)
-            .filter(|(slot, _)| url_for(**slot).is_some())
+            .filter(|(slot, _)| url_for(**slot).is_some() && !covered.contains(slot))
             .filter_map(|(slot, query)| Some((*slot, settled_or_loading(query)?)))
+            .chain(solar)
             .collect();
         let emote = self
             .emote

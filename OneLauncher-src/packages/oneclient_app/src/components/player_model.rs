@@ -550,3 +550,43 @@ fn draw(
         canvas.draw_vertices(&vertices, BlendMode::Modulate, &paint);
     }
 }
+
+/// Test helper: the player with `cosmetics` drawn from each yaw (degrees) side by side, `seconds` into their
+/// animations, as PNG bytes. Lets tests look at cosmetics without the app.
+#[cfg(test)]
+pub(crate) fn render_png(
+    cosmetics: Vec<(api::BodySlot, CosmeticBundle)>,
+    yaws: &[f32],
+    seconds: f32,
+) -> Vec<u8> {
+    let skin = crate::assets::AppAssets::get_bytes("steve.png").expect("steve skin");
+    let (w, h) = (300f32, 420f32);
+    let mut surface = surfaces::raster_n32_premul(((w * yaws.len() as f32) as i32, h as i32)).unwrap();
+    for (i, yaw) in yaws.iter().enumerate() {
+        let mut player = Player::default();
+        player.load(Look { skin: skin.clone(), slim: false, cape: None, cosmetics: cosmetics.clone(), emote: None });
+        let canvas = surface.canvas();
+        canvas.save();
+        canvas.translate((w * i as f32, 0.));
+        player.paint(
+            canvas,
+            Frame {
+                yaw: yaw.to_radians(),
+                pitch: -0.1,
+                distance: CAM_DIST * 1.35, // room for tall hats
+                target_y: MODEL_CENTER_Y + 4.,
+                seconds,
+                size: (w, h),
+                scale: 1.,
+                tint: None,
+            },
+        );
+        canvas.restore();
+    }
+    let image = surface.image_snapshot();
+    image
+        .encode(None, skia_safe::EncodedImageFormat::PNG, None)
+        .expect("png")
+        .as_bytes()
+        .to_vec()
+}
