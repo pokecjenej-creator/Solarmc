@@ -103,6 +103,18 @@ class ExternalModTest {
     }
 
     @Test
+    void onlyFreelookCarriesTheDisputedWarning() {
+        assertNotNull(ExternalMod.warning("Freelook"));
+        assertNotNull(ExternalMod.warning("Free Look"));
+        assertTrue(ExternalMod.warning("Freelook").contains("Hypixel"));
+        assertTrue(ExternalMod.warning("Freelook").contains("own risk"));
+        assertNull(ExternalMod.warning("BehindYou (SnapLook)"));
+        assertNull(ExternalMod.warning("PolyHitbox"));
+        assertNull(ExternalMod.warning("Zoomify"));
+        assertNull(ExternalMod.warning(null));
+    }
+
+    @Test
     void cyclingWrapsAround() {
         List<String> names = List.of("Off", "Low", "High");
         assertEquals(1, ExternalMod.nextIndex(0, names.size()));

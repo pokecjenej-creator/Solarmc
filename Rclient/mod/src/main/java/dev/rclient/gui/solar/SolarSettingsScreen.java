@@ -84,6 +84,8 @@ public class SolarSettingsScreen extends Screen {
     private int contentHeight;
     private final List<Card> cards = new ArrayList<>();
     private final List<int[]> rows = new ArrayList<>();
+    /** Orange warning banners {x, y, w, h}. */
+    private final List<int[]> warnings = new ArrayList<>();
     private final List<Label> labels = new ArrayList<>();
     private String title = "", subtitle = "";
     /** Text, number and list fields on the page: their rounded boxes are drawn by renderBackground. */
@@ -150,6 +152,7 @@ public class SolarSettingsScreen extends Screen {
         }
         cards.clear();
         rows.clear();
+        warnings.clear();
         labels.clear();
         inputs.clear();
         searchShown = false;
@@ -448,6 +451,8 @@ public class SolarSettingsScreen extends Screen {
         if (m.options().size() > 25) searchBox("Search options", optionQuery, v -> optionQuery = v);
         String q = optionQuery.trim().toLowerCase(Locale.ROOT);
         int y = cy() - scroll;
+        String warn = ExternalMod.warning(m.name());
+        if (warn != null) y = warningRow(y, warn);
         String section = "";
         for (ExternalMod.Option o : m.options()) {
             if (!o.shown().getAsBoolean()) continue;
@@ -518,6 +523,26 @@ public class SolarSettingsScreen extends Screen {
     private static String numberText(ExternalMod.Option o) {
         double v = o.number();
         return o.whole() ? String.valueOf(Math.round(v)) : String.format(Locale.ROOT, "%s", (float) v);
+    }
+
+    /** The warning shown on a disputed mod's page: an orange banner across the page. */
+    private int warningRow(int y, String text) {
+        List<String> lines = wrap(text, cw() - 36);
+        int h = Math.max(ROW_H, lines.size() * 10 + 8);
+        if (visible(y, h)) {
+            warnings.add(new int[] {cx(), y, cw() - 4, h});
+            int ly = y + 5;
+            for (String l : lines) {
+                labels.add(new Label(l, cx() + 22, ly, ExternalMod.WARNING_COLOR, cw() - 30, false));
+                ly += 10;
+            }
+        }
+        return y + h + ROW_GAP + 2;
+    }
+
+    /** Every text label on the page now (game tests check the warning). */
+    public List<String> shownTexts() {
+        return labels.stream().map(Label::text).toList();
     }
 
     /** A note (OneConfig info text): dim text across the whole row, wrapped. */
@@ -739,6 +764,12 @@ public class SolarSettingsScreen extends Screen {
             boolean hot = mouseX >= r[0] && mouseX < r[0] + r[2] && mouseY >= r[1] && mouseY < r[1] + r[3];
             SolarUi.round(ctx, r[0], r[1], r[2], r[3], 5, hot ? 0xFF1D1D24 : 0xFF17171C);
         }
+        for (int[] r : warnings) {
+            SolarUi.roundBorder(ctx, r[0], r[1], r[2], r[3], 5, 0xFF2A1A0E, 0xAAFF8A3D);
+            int cx0 = r[0] + 7, cy0 = r[1] + r[3] / 2 - 5;
+            SolarUi.round(ctx, cx0, cy0, 10, 10, 5, ExternalMod.WARNING_COLOR);
+            ctx.drawString(font, "!", cx0 + 4, cy0 + 1, 0xFF1A0E05, false);
+        }
         for (EditBox b : inputs) {
             if (!children().contains(b)) continue;
             boolean f = b.isFocused();
@@ -788,15 +819,21 @@ public class SolarSettingsScreen extends Screen {
             float lit = SettingsWidgets.anim("card-on:" + c.name(), on ? 1 : 0, 12);
             ctx.drawString(font, g, c.x() + 7 + (20 - font.width(g)) / 2, c.y() + 13, Theme.lerp(0xFFB0B0BA, 0xFF16130A, lit), false);
             int nx = c.x() + 33, nw = c.w() - 40;
-            if (c.isNew()) {
+            if (ExternalMod.warning(c.name()) != null) {
+                int tw = font.width("RISKY") + 6;
+                SolarUi.round(ctx, c.x() + c.w() - tw - 6, c.y() + 6, tw, 10, 3, ExternalMod.WARNING_COLOR);
+                ctx.drawString(font, "RISKY", c.x() + c.w() - tw - 3, c.y() + 7, 0xFF1A0E05, false);
+                nw -= tw + 2;
+            } else if (c.isNew()) {
                 int tw = font.width("NEW") + 6;
                 SolarUi.round(ctx, c.x() + c.w() - tw - 6, c.y() + 6, tw, 10, 3, 0xFFFFC400);
                 ctx.drawString(font, "NEW", c.x() + c.w() - tw - 3, c.y() + 7, 0xFF16130A, false);
                 nw -= tw + 2;
             }
             ctx.drawString(font, Component.literal(SolarUi.fit(font, c.name(), nw)).withStyle(ChatFormatting.BOLD), nx, c.y() + 8, Theme.TEXT, false);
-            String d = c.desc().isEmpty() ? c.tag() : c.desc();
-            ctx.drawString(font, SolarUi.fit(font, d, c.w() - 40), nx, c.y() + 19, SettingsWidgets.DIM, false);
+            boolean risky = ExternalMod.warning(c.name()) != null;
+            String d = risky ? "Banned on some servers" : c.desc().isEmpty() ? c.tag() : c.desc();
+            ctx.drawString(font, SolarUi.fit(font, d, c.w() - 40), nx, c.y() + 19, risky ? ExternalMod.WARNING_COLOR : SettingsWidgets.DIM, false);
             if (c.on() != null) {
                 ctx.drawString(font, on ? "On" : "Off", c.x() + 37, c.y() + c.h() - 16, on ? Theme.YELLOW_LIGHT : SettingsWidgets.DIM, false);
             } else {

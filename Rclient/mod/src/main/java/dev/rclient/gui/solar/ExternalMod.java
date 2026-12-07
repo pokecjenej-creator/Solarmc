@@ -113,6 +113,22 @@ public record ExternalMod(String id, String name, Option enabled, List<Option> o
         return Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
+    /** Orange of the "risky" tag and warning on mods some servers forbid. */
+    public static final int WARNING_COLOR = 0xFFFF8A3D;
+
+    /**
+     * A warning for a mod some servers don't allow (Freelook: looking around without turning), or null. Solar keeps
+     * such mods' settings but says so on their card and page.
+     */
+    public static String warning(String name) {
+        if (name == null) return null;
+        String n = name.toLowerCase(java.util.Locale.ROOT).replace(" ", "");
+        if (n.equals("freelook") || n.startsWith("freelook(")) {
+            return "Disputed mod: some servers (e.g. Hypixel) don't allow Freelook. Use it at your own risk.";
+        }
+        return null;
+    }
+
     /** "a, b , ,c" as its entries ["a", "b", "c"]. */
     public static List<String> splitList(String s) {
         if (s == null) return List.of();

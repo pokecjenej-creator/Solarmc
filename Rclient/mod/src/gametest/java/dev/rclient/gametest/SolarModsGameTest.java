@@ -385,6 +385,30 @@ public class SolarModsGameTest implements FabricClientGameTest {
         // a OneConfig key bind set from the panel: click it, press K
         ctx.runOnClient(mc -> mc.setScreen(new dev.rclient.gui.solar.SolarSettingsScreen(null, null).showingAddon("Freelook")));
         ctx.waitTicks(8);
+        // Freelook is disputed: its page says so; BehindYou and PolyHitbox don't get the warning
+        ctx.takeScreenshot("solar-settings-addon-freelook-warning");
+        ctx.runOnClient(mc -> {
+            var texts = ((dev.rclient.gui.solar.SolarSettingsScreen) mc.screen).shownTexts();
+            if (texts.stream().noneMatch(t -> t.contains("Hypixel"))) throw new AssertionError("no warning on the Freelook page: " + texts);
+        });
+        for (String calm : new String[] {"PolyHitbox", "BehindYou (SnapLook)"}) {
+            ctx.runOnClient(mc -> {
+                mc.setScreen(new dev.rclient.gui.solar.SolarSettingsScreen(null, null).showingAddon(calm));
+                var texts = ((dev.rclient.gui.solar.SolarSettingsScreen) mc.screen).shownTexts();
+                if (texts.stream().anyMatch(t -> t.contains("Hypixel"))) throw new AssertionError(calm + " shows the Freelook warning");
+            });
+        }
+        ctx.runOnClient(mc -> {
+            dev.rclient.gui.solar.SolarSettingsScreen s = new dev.rclient.gui.solar.SolarSettingsScreen(null, null);
+            mc.setScreen(s);
+            for (var child : s.children()) {
+                if (child instanceof net.minecraft.client.gui.components.EditBox box) { box.setValue("free"); return; }
+            }
+        });
+        ctx.waitTicks(8);
+        ctx.takeScreenshot("solar-settings-freelook-card");
+        ctx.runOnClient(mc -> mc.setScreen(new dev.rclient.gui.solar.SolarSettingsScreen(null, null).showingAddon("Freelook")));
+        ctx.waitTicks(8);
         ctx.runOnClient(mc -> {
             for (var child : mc.screen.children()) {
                 if (child instanceof dev.rclient.gui.solar.SettingsWidgets.KeyBind k) { k.press(); return; }
