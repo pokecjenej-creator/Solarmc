@@ -1,4 +1,3 @@
--- 1.0.22: emotes shared with Solar players on the same game server (server = sha256 of its address)
 create table if not exists rclient.recent_emotes (
   id bigserial primary key,
   uuid text not null,

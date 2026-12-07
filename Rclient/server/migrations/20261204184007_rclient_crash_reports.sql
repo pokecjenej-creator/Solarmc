@@ -1,7 +1,3 @@
--- Opt-in crash reports (public action crash_report, admin actions admin_crashes / admin_crash in the rclient function).
--- Only sent when the player says yes in the game. The mod removes the player's name and home folder first.
--- reporter is a SHA-256 of the player's uuid (or of the IP when not signed in), only used for the rate limit.
--- Rows older than 90 days are deleted by the function whenever a report comes in or an admin lists them.
 create table if not exists rclient.crash_reports (
   id bigint generated always as identity primary key,
   created_at timestamptz not null default now(),

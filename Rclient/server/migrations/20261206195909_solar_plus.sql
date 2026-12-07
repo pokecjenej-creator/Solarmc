@@ -1,6 +1,3 @@
--- Solar+ (solar-plus.ts): pay what you want on Ko-fi. Tier and end date per player, their personal code for the
--- Ko-fi message, every Ko-fi payment once (the transaction id is the key, so Ko-fi's retries are no-ops) and the
--- Ko-fi page address admins set.
 alter table rclient.players add column if not exists plus_tier int not null default 0;
 alter table rclient.players add column if not exists plus_until timestamptz;
 alter table rclient.players add column if not exists plus_code text unique;
