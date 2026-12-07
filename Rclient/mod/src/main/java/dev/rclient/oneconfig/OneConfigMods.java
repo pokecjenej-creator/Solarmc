@@ -18,20 +18,26 @@ import java.util.Map;
 /**
  * The Polyfrost mods' settings (OneConfig's config trees) as {@link ExternalMod}s, so Solar Settings shows them next
  * to the Solar mods: one card per mod, its options as Solar controls. Changes go straight into OneConfig's tree and are
- * saved through OneConfig, so OneConfig's own menu shows the same values. Options the panel can't show (key binds,
- * text, lists) stay in OneConfig: the mod gets a "More in OneConfig" button for them.
+ * saved through OneConfig, so OneConfig's own menu shows the same values. Every kind of option OneConfig shows has a
+ * Solar control (switches, sliders, pickers, colours, buttons, key binds, text, numbers, ranges, lists, notes);
+ * whatever still can't be shown is listed in {@link #LEFT_OUT} and left alone.
  * Only call when {@link Rconfig#present()}: this class needs OneConfig's classes.
  */
 public final class OneConfigMods {
     private OneConfigMods() {}
 
+    /** Options the last {@link #list()} couldn't show ("tree / option (visualizer, type)"), for the game test's log. */
+    public static final List<String> LEFT_OUT = new ArrayList<>();
+
     /** Every OneConfig mod with at least one option the panel can show, by name. Never throws. */
     public static List<ExternalMod> list() {
         List<ExternalMod> out = new ArrayList<>();
+        LEFT_OUT.clear();
         try {
             for (Tree tree : ConfigManager.active().trees()) {
                 String id = tree.getID();
                 if (id == null || id.startsWith("solar_")) continue; // Solar's own cards: already on the panel
+                if (id.startsWith("cloth-config") || id.startsWith("yet_another_config_lib")) continue; // libraries' demo configs
                 try {
                     ExternalMod m = mod(tree);
                     if (m != null) out.add(m);
@@ -59,30 +65,32 @@ public final class OneConfigMods {
             }
         };
         List<ExternalMod.Option> options = new ArrayList<>();
-        boolean[] leftOut = {false};
         ExternalMod.Option[] enabled = {null};
-        collect(tree, "", options, leftOut, enabled, save);
-        if (options.isEmpty() && enabled[0] == null) return null;
-        Runnable more = leftOut[0] ? () -> openInOneConfig(id) : null;
-        return new ExternalMod(id, name, enabled[0], options, save, more);
+        collect(tree, "", options, enabled, save);
+        if (options.stream().allMatch(o -> o.kind() == Kind.INFO) && enabled[0] == null) return null;
+        return new ExternalMod(id, name, enabled[0], options, save);
     }
 
     /** Walks a tree (and its groups, in OneConfig's order) adding an option per property the panel can show. */
-    private static void collect(Tree tree, String group, List<ExternalMod.Option> out, boolean[] leftOut,
+    private static void collect(Tree tree, String group, List<ExternalMod.Option> out,
                                 ExternalMod.Option[] enabled, Runnable save) {
         List<Node> nodes = new ArrayList<>(tree.map.values());
         nodes.sort(Comparator.comparingInt(n -> n.getMetadata("index") instanceof Number i ? i.intValue() : Integer.MAX_VALUE));
         for (Node node : nodes) {
             if (Boolean.TRUE.equals(node.getMetadata("hidden"))) continue;
             if (node instanceof Tree child) {
-                collect(child, text(child.getTitle(), group), out, leftOut, enabled, save);
+                collect(child, text(child.getTitle(), group), out, enabled, save);
                 continue;
             }
             if (!(node instanceof Property<?> p)) continue;
             ExternalMod.Option o = option(p, group, save);
             if (o == null) {
-                // headers and notes (Void without a button) aren't settings; anything else is a real option left out
-                if (p.type != Void.class && p.type != void.class) leftOut[0] = true;
+                // headers (Void without a button) and values OneConfig shows no control for aren't settings
+                Object vis = p.getMetadata("visualizer");
+                if (vis != null && p.type != Void.class && p.type != void.class) {
+                    LEFT_OUT.add(tree.getID() + " / " + p.getID() + " (" + (vis == null ? "-" : (vis instanceof Class<?> c ? c : vis.getClass()).getSimpleName())
+                            + ", " + (p.type == null ? "?" : p.type.getSimpleName()) + ")");
+                }
                 continue;
             }
             if (enabled[0] == null && o.kind() == Kind.TOGGLE && group.isEmpty() && "enabled".equalsIgnoreCase(p.getID())) {
@@ -103,9 +111,9 @@ public final class OneConfigMods {
         Class<?> type = p.type == null ? Object.class : p.type;
         Kind kind = ExternalMod.kindOf(visName, type, names != null, min != null && max != null);
         if (kind == null) return null;
-        String section = p.getMetadata("subcategory") instanceof String s && !s.isBlank() ? s
-                : p.getMetadata("category") instanceof String s && !s.isBlank() ? s : group;
-        String label = text(p.getTitle(), p.getID());
+        String section = ExternalMod.section(p.getMetadata("subcategory") instanceof String s && !s.isBlank() ? s
+                : p.getMetadata("category") instanceof String s && !s.isBlank() ? s : "", group);
+        String label = text(p.getTitle(), ExternalMod.humanize(p.getID()));
         Property raw = p;
         return switch (kind) {
             case TOGGLE -> new ExternalMod.Option(kind, label, section, () -> p.get(), v -> set(raw, v, save),
@@ -130,6 +138,23 @@ public final class OneConfigMods {
             }
             case COLOR -> new ExternalMod.Option(kind, label, section, () -> argb(p.get()), v -> setColor(raw, (Integer) v, save),
                     0, 0, 0, false, List.of(), null, p::canDisplay);
+            case KEYBIND -> new ExternalMod.Option(kind, label, section, () -> keyName(p.get()), v -> setKey(raw, (Integer) v, save),
+                    0, 0, 0, false, List.of(), null, p::canDisplay);
+            case TEXT -> new ExternalMod.Option(kind, label, section, () -> p.get() == null ? "" : String.valueOf(p.get()),
+                    v -> set(raw, String.valueOf(v), save), 0, 0, 0, false, List.of(), null, p::canDisplay);
+            case NUMBER -> new ExternalMod.Option(kind, label, section, () -> p.get(), v -> set(raw, number(type, (Double) v), save),
+                    0, 0, 0, !(type == Float.class || type == float.class || type == Double.class || type == double.class),
+                    List.of(), null, p::canDisplay);
+            case RANGE -> new ExternalMod.Option(kind, label, section, () -> range(p.get()), v -> set(raw, range(type, (double[]) v), save),
+                    min.doubleValue(), max.doubleValue(), p.getMetadata("step") instanceof Number st ? st.doubleValue() : 0,
+                    type == int[].class, List.of(), null, p::canDisplay);
+            case LIST -> {
+                boolean items = "ItemListVisualizer".equals(visName);
+                yield new ExternalMod.Option(kind, label, section, () -> listText(p.get()),
+                        v -> set(raw, listValue(ExternalMod.splitList((String) v), items), save), 0, 0, 0, false, List.of(), null, p::canDisplay);
+            }
+            case INFO -> new ExternalMod.Option(kind, label, section,
+                    () -> p.get() instanceof String t && !t.isBlank() ? t : label, v -> {}, 0, 0, 0, false, List.of(), null, p::canDisplay);
             case BUTTON -> {
                 Object run = p.getMetadata("runnable");
                 if (!(run instanceof Runnable r)) yield null;
@@ -140,6 +165,77 @@ public final class OneConfigMods {
                 }, p::canDisplay);
             }
         };
+    }
+
+    /** A OneConfig key bind's name ("K", "Ctrl + K", "None"), read by name (OneConfigKeybind lives in OneConfig's ui). */
+    private static String keyName(Object kb) {
+        if (kb == null) return "None";
+        try {
+            if (!(boolean) kb.getClass().getMethod("isBound").invoke(kb)) return "None";
+            String n = String.valueOf(kb.getClass().getMethod("displayName").invoke(kb));
+            return n.isBlank() ? "None" : n;
+        } catch (Throwable t) {
+            return "?";
+        }
+    }
+
+    /** Binds the key bind to one keyboard key (GLFW code), or unbinds it for -1. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void setKey(Property p, int key, Runnable save) {
+        try {
+            Object kb = p.get();
+            Object next = kb.getClass().getMethod("copyWith", int[].class, int[].class, byte.class)
+                    .invoke(kb, key < 0 ? new int[0] : new int[] {key}, new int[0], (byte) 0);
+            p.setAs(next);
+            p.revaluateDisplay();
+            save.run();
+        } catch (Throwable t) {
+            RClient.LOG.warn("Couldn't change a OneConfig key bind", t);
+        }
+    }
+
+    private static double[] range(Object v) {
+        if (v instanceof float[] f && f.length >= 2) return new double[] {f[0], f[1]};
+        if (v instanceof double[] d && d.length >= 2) return new double[] {d[0], d[1]};
+        if (v instanceof int[] i && i.length >= 2) return new double[] {i[0], i[1]};
+        return new double[] {0, 0};
+    }
+
+    private static Object range(Class<?> type, double[] v) {
+        if (type == float[].class) return new float[] {(float) v[0], (float) v[1]};
+        if (type == int[].class) return new int[] {(int) Math.round(v[0]), (int) Math.round(v[1])};
+        return new double[] {v[0], v[1]};
+    }
+
+    /** A list's entries joined by ", " (items by their id: "minecraft:stone"). */
+    private static String listText(Object v) {
+        if (!(v instanceof java.util.Collection<?> c)) return "";
+        List<String> out = new ArrayList<>();
+        for (Object o : c) {
+            if (o instanceof net.minecraft.world.item.Item item) {
+                out.add(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).toString());
+            } else if (o instanceof net.minecraft.world.item.ItemStack stack) {
+                out.add(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+            } else {
+                out.add(String.valueOf(o));
+            }
+        }
+        return String.join(", ", out);
+    }
+
+    /** Typed entries back as a list: item ids become Items (unknown ids are dropped), anything else stays text. */
+    private static List<Object> listValue(List<String> entries, boolean items) {
+        List<Object> out = new ArrayList<>();
+        for (String e : entries) {
+            if (!items) {
+                out.add(e);
+                continue;
+            }
+            net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.tryParse(e.contains(":") ? e : "minecraft:" + e);
+            if (id == null) continue;
+            net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).ifPresent(out::add);
+        }
+        return out;
     }
 
     /** A dropdown's option names ("options", else "optionLabels"/"labels"), or null. */
@@ -194,14 +290,5 @@ public final class OneConfigMods {
     private static String text(Object title, String fallback) {
         String s = title == null ? null : String.valueOf(Node.strv(title));
         return s == null || s.isBlank() || "null".equals(s) ? fallback : s;
-    }
-
-    /** OneConfig's page for one mod (for the options Solar Settings can't show). */
-    private static void openInOneConfig(String id) {
-        try {
-            Class.forName("org.polyfrost.oneconfig.api.ui.v1.OneConfigUI").getMethod("open", String.class).invoke(null, id);
-        } catch (Throwable t) {
-            RClient.LOG.warn("Couldn't open OneConfig for {}", id, t);
-        }
     }
 }

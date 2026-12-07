@@ -40,8 +40,11 @@ import java.util.function.BooleanSupplier;
  */
 public class SolarSettingsScreen extends Screen {
     /** A mod card: what renderBackground/render draw under its widgets. */
+    /** {@code on} is null for a mod without an on/off switch. */
     private record Card(int x, int y, int w, int h, String name, String desc, String glyph, BooleanSupplier on,
-                        boolean isNew, String tag) {}
+                        boolean isNew, String tag) {
+        boolean lit() { return on != null && on.getAsBoolean(); }
+    }
 
     /** A text label drawn by render(). */
     private record Label(String text, int x, int y, int color, int maxW, boolean bold) {}
@@ -70,10 +73,12 @@ public class SolarSettingsScreen extends Screen {
     private Tab tab = Tab.MODS;
     private Filter filter = Filter.ALL;
     private String query = "";
+    /** Filter on a big add-on page (SoundTweaks, OverflowParticles, ...). */
+    private String optionQuery = "";
     private EditBox search;
     private SolarMod open;
     private ExternalMod openExt;
-    /** The Polyfrost mods, read from OneConfig once when the panel opens (empty without OneConfig). */
+    /** The bundle's other mods (OneConfigMods, AddonMods), read once when the panel opens. */
     private List<ExternalMod> external;
     private int scroll;
     private int contentHeight;
@@ -81,6 +86,10 @@ public class SolarSettingsScreen extends Screen {
     private final List<int[]> rows = new ArrayList<>();
     private final List<Label> labels = new ArrayList<>();
     private String title = "", subtitle = "";
+    /** Text, number and list fields on the page: their rounded boxes are drawn by renderBackground. */
+    private final List<EditBox> inputs = new ArrayList<>();
+    /** The key bind waiting for a key press (Esc unbinds it), or null. */
+    private ExternalMod.Option listening;
     /** Top of the now-playing card on the Music Player page (-1: not shown). */
     private int playerY = -1;
 
@@ -88,6 +97,19 @@ public class SolarSettingsScreen extends Screen {
         super(Component.literal("Solar Settings"));
         this.parent = parent;
         this.oneConfig = oneConfig;
+    }
+
+    private String pendingExternal;
+
+    /** Opens an add-on's options page (by card name) once the panel has read the add-ons (game tests). */
+    public SolarSettingsScreen showingAddon(String name) {
+        pendingExternal = name;
+        return this;
+    }
+
+    /** The add-on cards (OneConfig and other bundle mods), read when the panel first opened. */
+    public List<ExternalMod> addons() {
+        return external == null ? List.of() : external;
     }
 
     /** Opens a mod's options page at once (game tests, links from other screens). */
@@ -117,11 +139,20 @@ public class SolarSettingsScreen extends Screen {
     @Override
     protected void init() {
         if (external == null) {
-            external = dev.rclient.oneconfig.Rconfig.present() ? dev.rclient.oneconfig.OneConfigMods.list() : List.of();
+            external = ExternalMod.merge(
+                    dev.rclient.oneconfig.Rconfig.present() ? dev.rclient.oneconfig.OneConfigMods.list() : List.of(),
+                    dev.rclient.addons.AddonMods.list());
+        }
+        if (pendingExternal != null) {
+            String want = pendingExternal;
+            pendingExternal = null;
+            openExt = external.stream().filter(m -> m.name().equalsIgnoreCase(want)).findFirst().orElse(null);
         }
         cards.clear();
         rows.clear();
         labels.clear();
+        inputs.clear();
+        searchShown = false;
         playerY = -1;
         subtitle = "";
         int x = px(), y = py();
@@ -131,6 +162,8 @@ public class SolarSettingsScreen extends Screen {
             Tab t = tabs[i];
             addRenderableWidget(new NavButton(x + 6, navY(i), sidebar() - 12, 18, t, () -> {
                 tab = t;
+                listening = null;
+                optionQuery = "";
                 open = null;
                 openExt = null;
                 scroll = 0;
@@ -147,7 +180,9 @@ public class SolarSettingsScreen extends Screen {
             case COSMETICS -> cosmetics();
             case PROFILES -> profiles();
         }
-        scroll = Math.max(0, Math.min(scroll, Math.max(0, contentHeight - ch())));
+        int maxScroll = Math.max(0, contentHeight - ch());
+        if (showChips()) maxScroll = (maxScroll + 57) / 58 * 58;
+        scroll = Math.max(0, Math.min(scroll, maxScroll));
     }
 
     private int navY(int i) { return py() + 42 + i * 21; }
@@ -162,6 +197,32 @@ public class SolarSettingsScreen extends Screen {
     }
 
     // ---------------------------------------------------------------- Mods tab
+
+    /** The search field in the page header (its box is drawn by renderBackground); typing filters the page. */
+    private void searchBox(String hint, String value, java.util.function.Consumer<String> onChange) {
+        int sw = searchW();
+        boolean focused = search != null && search.isFocused() && searchShown;
+        search = new EditBox(font, searchX() + 18, py() + 12, sw - 22, 10, Component.literal(hint));
+        search.setBordered(false);
+        search.setHint(Component.literal(hint).withStyle(ChatFormatting.DARK_GRAY));
+        search.setValue(value);
+        search.setResponder(v -> {
+            if (v.equals(value)) return;
+            onChange.accept(v);
+            scroll = 0;
+            rebuildWidgets();
+        });
+        addRenderableWidget(search);
+        searchShown = true;
+        if (focused) setFocused(search);
+    }
+
+    private boolean searchShown;
+
+    private int searchW() { return Math.min(130, cw() / 3); }
+
+    /** Left of the search box: before the close button, and before the on/off switch on a mod's page. */
+    private int searchX() { return px() + pw() - 28 - searchW() - (showChips() ? 0 : 36); }
 
     private boolean matches(String name, Category cat, boolean isNew, boolean addon) {
         if (!query.isBlank() && !name.toLowerCase(Locale.ROOT).contains(query.trim().toLowerCase(Locale.ROOT))) return false;
@@ -178,20 +239,7 @@ public class SolarSettingsScreen extends Screen {
     private void modCards() {
         title = "Mods";
         // search box and chips
-        int sw = Math.min(130, cw() / 3);
-        boolean focused = search != null && search.isFocused();
-        search = new EditBox(font, cx() + cw() - 22 - sw + 18, py() + 12, sw - 22, 10, Component.literal("Search"));
-        search.setBordered(false);
-        search.setHint(Component.literal("Search mods").withStyle(ChatFormatting.DARK_GRAY));
-        search.setValue(query);
-        search.setResponder(v -> {
-            if (v.equals(query)) return;
-            query = v;
-            scroll = 0;
-            rebuildWidgets();
-        });
-        addRenderableWidget(search);
-        if (focused) setFocused(search);
+        searchBox("Search mods", query, v -> query = v);
         int chipX = cx();
         for (Filter f : Filter.values()) {
             if (f == Filter.ADDONS && external.isEmpty()) continue;
@@ -229,7 +277,7 @@ public class SolarSettingsScreen extends Screen {
     private void solarCard(SolarMod m, int x, int y, int w, int h) {
         boolean options = !m.settings().isEmpty() || !m.actions().isEmpty() || m instanceof HudMod;
         String tag = switch (m.category) { case HUD -> "HUD"; case PVP -> "PvP"; case MECHANIC -> "Utility"; };
-        cards.add(new Card(x, y, w, h, m.name, m.description(), m.glyph(), m.hasSwitch() ? m::enabled : () -> true, m.isNew, tag));
+        cards.add(new Card(x, y, w, h, m.name, m.description(), m.glyph(), m.hasSwitch() ? m::enabled : null, m.isNew, tag));
         if (m.hasSwitch()) {
             addRenderableWidget(new Toggle(x + 7, y + h - 19, "mod:" + m.id, m::enabled, () -> {
                 m.setEnabled(!m.enabled());
@@ -250,9 +298,10 @@ public class SolarSettingsScreen extends Screen {
     }
 
     private void externalCard(ExternalMod m, int x, int y, int w, int h) {
-        boolean options = !m.options().isEmpty() || m.more() != null;
-        String desc = m.options().size() + " option" + (m.options().size() == 1 ? "" : "s");
-        cards.add(new Card(x, y, w, h, m.name(), desc, glyphOf(m.name()), () -> m.enabled() == null || m.enabled().on(), false, "Add-on"));
+        boolean options = !m.options().isEmpty();
+        long count = m.options().stream().filter(o -> o.kind() != ExternalMod.Kind.INFO).count();
+        String desc = count + " option" + (count == 1 ? "" : "s");
+        cards.add(new Card(x, y, w, h, m.name(), desc, glyphOf(m.name()), m.enabled() == null ? null : () -> m.enabled().on(), false, "Add-on"));
         if (m.enabled() != null) {
             addRenderableWidget(new Toggle(x + 7, y + h - 19, "ext:" + m.id(), () -> m.enabled().on(), () -> {
                 m.enabled().set().accept(!m.enabled().on());
@@ -384,7 +433,7 @@ public class SolarSettingsScreen extends Screen {
     /** A Polyfrost mod's options: grouped under their section names, the control on the right. */
     private void externalPage(ExternalMod m) {
         title = m.name();
-        subtitle = m.options().size() + " options";
+        subtitle = m.options().stream().filter(o -> o.kind() != ExternalMod.Kind.INFO).count() + " options";
         addRenderableWidget(Pill.icon(cx(), py() + 9, 16, Pill.Style.PLAIN, () -> Icon.BACK, "Back", () -> {
             openExt = null;
             scroll = 0;
@@ -396,20 +445,23 @@ public class SolarSettingsScreen extends Screen {
                 rebuildWidgets();
             }));
         }
+        if (m.options().size() > 25) searchBox("Search options", optionQuery, v -> optionQuery = v);
+        String q = optionQuery.trim().toLowerCase(Locale.ROOT);
         int y = cy() - scroll;
         String section = "";
         for (ExternalMod.Option o : m.options()) {
             if (!o.shown().getAsBoolean()) continue;
+            if (!q.isEmpty() && !(o.label() + " " + o.section()).toLowerCase(Locale.ROOT).contains(q)) continue;
             if (!o.section().isEmpty() && !o.section().equals(section)) {
                 section = o.section();
                 if (visible(y, 14)) labels.add(new Label(section.toUpperCase(Locale.ROOT), cx() + 2, y + 5, Theme.YELLOW, cw(), true));
                 y += 17;
             }
-            y = row(y, o.label(), externalControl(o, controlX(), ctrlY(y)));
-        }
-        if (m.more() != null) {
-            y = row(y, "Key binds and text", new Pill(controlX(), ctrlY(y), controlW(), CTRL_H, Pill.Style.PLAIN, (Icon) null,
-                    "More options", m.more()));
+            y = switch (o.kind()) {
+                case INFO -> note(y, String.valueOf(o.get().get()));
+                case RANGE -> rangeRow(y, o);
+                default -> row(y, o.label(), externalControl(o, controlX(), ctrlY(y)));
+            };
         }
         contentHeight = y + scroll - cy();
     }
@@ -438,8 +490,93 @@ public class SolarSettingsScreen extends Screen {
                 o.press().run();
                 rebuildWidgets();
             });
+            case KEYBIND -> new SettingsWidgets.KeyBind(x, y, w, CTRL_H, String.valueOf(o.get().get()), () -> listening == o, () -> {
+                listening = listening == o ? null : o;
+                rebuildWidgets();
+            });
+            case TEXT, LIST -> input(x, y, w, String.valueOf(o.get().get()), o.label(), v -> o.set().accept(v));
+            case NUMBER -> input(x, y, w, numberText(o), o.label(), v -> {
+                Double d = ExternalMod.parseNumber(v);
+                if (d != null) o.set().accept(d);
+            });
+            case RANGE, INFO -> null;
         };
     }
+
+    /** A text field in Solar style (its box is drawn by renderBackground); every change is saved at once. */
+    private EditBox input(int x, int y, int w, String value, String name, java.util.function.Consumer<String> onChange) {
+        EditBox box = new EditBox(font, x + 5, y + 3, w - 10, CTRL_H - 4, Component.literal(name));
+        box.setBordered(false);
+        box.setMaxLength(2048);
+        box.setValue(value);
+        box.moveCursorToStart(false);
+        box.setResponder(onChange);
+        inputs.add(box);
+        return box;
+    }
+
+    private static String numberText(ExternalMod.Option o) {
+        double v = o.number();
+        return o.whole() ? String.valueOf(Math.round(v)) : String.format(Locale.ROOT, "%s", (float) v);
+    }
+
+    /** A note (OneConfig info text): dim text across the whole row, wrapped. */
+    private int note(int y, String text) {
+        List<String> lines = wrap(text, cw() - 26);
+        int h = Math.max(ROW_H, lines.size() * 10 + 8);
+        if (visible(y, h)) {
+            rows.add(new int[] {cx(), y, cw() - 4, h});
+            int ly = y + 5;
+            for (String l : lines) {
+                labels.add(new Label(l, cx() + 8, ly, SettingsWidgets.DIM, cw() - 20, false));
+                ly += 10;
+            }
+        }
+        return y + h + ROW_GAP;
+    }
+
+    /** A from-to range: two sliders on one row, the first never past the second. */
+    private int rangeRow(int y, ExternalMod.Option o) {
+        if (!visible(y, ROW_H)) return y + ROW_H + ROW_GAP;
+        double[] v = (double[]) o.get().get();
+        double step = o.step() > 0 ? o.step() : o.whole() ? 1 : ((o.max() - o.min()) > 4 ? 0.1 : 0.05);
+        java.util.function.DoubleFunction<String> fmt = d -> o.whole() ? String.valueOf((long) Math.round(d)) : String.format(Locale.ROOT, "%.1f", d);
+        int w = controlW() + 30, half = (w - 4) / 2, x = cx() + cw() - 8 - w;
+        rows.add(new int[] {cx(), y, cw() - 4, ROW_H});
+        labels.add(new Label(o.label(), cx() + 8, y + 6, Theme.TEXT, x - cx() - 14, false));
+        place(new Slider(x, ctrlY(y), half, CTRL_H, o.min(), o.max(), step, v[0], fmt, d -> {
+            double[] cur = (double[]) o.get().get();
+            o.set().accept(new double[] {Math.min(d, cur[1]), cur[1]});
+        }));
+        place(new Slider(x + half + 4, ctrlY(y), half, CTRL_H, o.min(), o.max(), step, v[1], fmt, d -> {
+            double[] cur = (double[]) o.get().get();
+            o.set().accept(new double[] {cur[0], Math.max(d, cur[0])});
+        }));
+        return y + ROW_H + ROW_GAP;
+    }
+
+    /** A key press while a key bind listens: binds it (Esc unbinds). True when the key was taken. */
+    private boolean bindKey(int key) {
+        if (listening == null) return false;
+        listening.set().accept(key == com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE ? -1 : key);
+        listening = null;
+        rebuildWidgets();
+        return true;
+    }
+
+    //? if >=1.21.9 {
+    /*@Override
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent e) {
+        if (bindKey(e.key())) return true;
+        return super.keyPressed(e);
+    }
+    *///?} else {
+    @Override
+    public boolean keyPressed(int key, int scan, int mods) {
+        if (bindKey(key)) return true;
+        return super.keyPressed(key, scan, mods);
+    }
+    //?}
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private AbstractWidget control(Setting<?> s, int x, int y) {
@@ -562,7 +699,11 @@ public class SolarSettingsScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
         int max = Math.max(0, contentHeight - ch());
-        int next = Math.max(0, Math.min(max, scroll - (int) Math.signum(scrollY) * 24));
+        // the Mods tab moves by whole rows of cards, so the top row is never cut off
+        int step = showChips() ? 58 : 24;
+        if (showChips()) max = (max + step - 1) / step * step;
+        int next = Math.max(0, Math.min(max, scroll - (int) Math.signum(scrollY) * step));
+        if (showChips()) next = next / step * step;
         if (next != scroll) {
             scroll = next;
             rebuildWidgets();
@@ -589,15 +730,19 @@ public class SolarSettingsScreen extends Screen {
         SolarUi.round(ctx, x + 6, hy, sb - 12, 18, 5, 0x24FFC400);
         ctx.fill(x + 6, hy + 4, x + 8, hy + 14, Theme.YELLOW);
         // search box
-        if (showChips() && search != null) {
-            int sw = Math.min(130, cw() / 3);
+        if (searchShown && search != null) {
             boolean f = search.isFocused();
-            SolarUi.roundBorder(ctx, cx() + cw() - 22 - sw, y + 8, sw - 2, 16, 5, 0xFF17171C, f ? 0xCCFFC400 : 0x26FFFFFF);
-            Icon.SEARCH.draw(ctx, cx() + cw() - 22 - sw + 2, y + 8, f ? Theme.YELLOW : SettingsWidgets.DIM);
+            SolarUi.roundBorder(ctx, searchX(), y + 8, searchW() - 2, 16, 5, 0xFF17171C, f ? 0xCCFFC400 : 0x26FFFFFF);
+            Icon.SEARCH.draw(ctx, searchX() + 2, y + 8, f ? Theme.YELLOW : SettingsWidgets.DIM);
         }
         for (int[] r : rows) {
             boolean hot = mouseX >= r[0] && mouseX < r[0] + r[2] && mouseY >= r[1] && mouseY < r[1] + r[3];
             SolarUi.round(ctx, r[0], r[1], r[2], r[3], 5, hot ? 0xFF1D1D24 : 0xFF17171C);
+        }
+        for (EditBox b : inputs) {
+            if (!children().contains(b)) continue;
+            boolean f = b.isFocused();
+            SolarUi.roundBorder(ctx, b.getX() - 5, b.getY() - 3, b.getWidth() + 10, CTRL_H, 4, 0xFF111115, f ? 0xCCFFC400 : 0x30FFFFFF);
         }
         if (playerY >= 0) drawPlayer(ctx, playerY);
         for (Card c : cards) drawCardBack(ctx, c, mouseX, mouseY);
@@ -612,7 +757,7 @@ public class SolarSettingsScreen extends Screen {
 
     private void drawCardBack(GuiGraphics ctx, Card c, int mouseX, int mouseY) {
         boolean hot = mouseX >= c.x() && mouseX < c.x() + c.w() && mouseY >= c.y() && mouseY < c.y() + c.h();
-        boolean on = c.on().getAsBoolean();
+        boolean on = c.lit();
         float hov = SettingsWidgets.anim("card:" + c.name(), hot ? 1 : 0, 16);
         float lit = SettingsWidgets.anim("card-on:" + c.name(), on ? 1 : 0, 12);
         int border = Theme.lerp(Theme.lerp(0x22FFFFFF, 0x66FFC400, lit), 0xDDFFC400, hov);
@@ -633,12 +778,12 @@ public class SolarSettingsScreen extends Screen {
         ctx.drawString(font, "Settings", x + 33, y + 22, SettingsWidgets.DIM, false);
         // page header
         int tx = (open != null || openExt != null) ? cx() + 22 : cx();
-        int maxTitle = cw() - (tx - cx()) - (showChips() ? Math.min(130, cw() / 3) + 30 : 70);
+        int maxTitle = (searchShown ? searchX() - 6 : px() + pw() - 70) - tx;
         String t = SolarUi.fit(font, title, maxTitle);
         ctx.drawString(font, Component.literal(t).withStyle(ChatFormatting.BOLD), tx, y + 10, Theme.TEXT, false);
         if (!subtitle.isEmpty()) ctx.drawString(font, SolarUi.fit(font, subtitle, maxTitle), tx, y + 21, SettingsWidgets.DIM, false);
         for (Card c : cards) {
-            boolean on = c.on().getAsBoolean();
+            boolean on = c.lit();
             String g = SolarUi.fit(font, c.glyph(), 18);
             float lit = SettingsWidgets.anim("card-on:" + c.name(), on ? 1 : 0, 12);
             ctx.drawString(font, g, c.x() + 7 + (20 - font.width(g)) / 2, c.y() + 13, Theme.lerp(0xFFB0B0BA, 0xFF16130A, lit), false);
@@ -652,8 +797,11 @@ public class SolarSettingsScreen extends Screen {
             ctx.drawString(font, Component.literal(SolarUi.fit(font, c.name(), nw)).withStyle(ChatFormatting.BOLD), nx, c.y() + 8, Theme.TEXT, false);
             String d = c.desc().isEmpty() ? c.tag() : c.desc();
             ctx.drawString(font, SolarUi.fit(font, d, c.w() - 40), nx, c.y() + 19, SettingsWidgets.DIM, false);
-            String state = c.on().getAsBoolean() ? "On" : "Off";
-            ctx.drawString(font, state, c.x() + 37, c.y() + c.h() - 16, on ? Theme.YELLOW_LIGHT : SettingsWidgets.DIM, false);
+            if (c.on() != null) {
+                ctx.drawString(font, on ? "On" : "Off", c.x() + 37, c.y() + c.h() - 16, on ? Theme.YELLOW_LIGHT : SettingsWidgets.DIM, false);
+            } else {
+                ctx.drawString(font, "Open settings", c.x() + 9, c.y() + c.h() - 16, SettingsWidgets.DIM, false);
+            }
         }
         for (Label l : labels) {
             String s = SolarUi.fit(font, l.text(), l.maxW());

@@ -83,6 +83,7 @@ public class SolarModsGameTest implements FabricClientGameTest {
                 if (ext.isEmpty()) throw new AssertionError("no OneConfig mods in Solar Settings");
                 String names = String.join(", ", ext.stream().map(e -> e.name() + "(" + e.options().size() + ")").toList());
                 System.out.println("[solar-settings] OneConfig mods: " + names);
+                for (String l : dev.rclient.oneconfig.OneConfigMods.LEFT_OUT) System.out.println("[solar-settings] left out: " + l);
                 dev.rclient.gui.solar.ExternalMod first = ext.stream().filter(e -> !e.options().isEmpty()).findFirst().orElseThrow();
                 ctx.runOnClient(mc -> press(mc.screen, "Mods"));
                 ctx.waitTicks(5);
@@ -96,6 +97,7 @@ public class SolarModsGameTest implements FabricClientGameTest {
                 ctx.takeScreenshot("solar-settings-oneconfig-mod");
             }
             settingsRedesign(ctx);
+            addonPages(ctx);
             ctx.setScreen(() -> null);
             ctx.waitTicks(5);
             // OneConfig's own menu still opens from another screen (Solar Settings' "More mods")
@@ -332,6 +334,78 @@ public class SolarModsGameTest implements FabricClientGameTest {
         }
         ctx.runOnClient(mc -> mc.setScreen(new dev.rclient.gui.solar.SolarSettingsScreen(null, null)));
         ctx.waitTicks(5);
+    }
+
+    /**
+     * Every OneClient mod in Solar Settings: OneConfig mods with all their option kinds (key binds, text, ranges,
+     * notes, entity switches) as Solar controls, and YACL mods (Zoomify, ...) read through YACL. A key bind is set by
+     * clicking it and pressing K.
+     */
+    private void addonPages(ClientGameTestContext ctx) {
+        java.util.List<dev.rclient.gui.solar.ExternalMod> all = ctx.computeOnClient(mc -> {
+            dev.rclient.gui.solar.SolarSettingsScreen s = new dev.rclient.gui.solar.SolarSettingsScreen(null, null);
+            mc.setScreen(s);
+            return s.addons();
+        });
+        for (dev.rclient.gui.solar.ExternalMod m : all) {
+            java.util.Map<String, Long> kinds = new java.util.TreeMap<>();
+            for (var o : m.options()) kinds.merge(o.kind().name(), 1L, Long::sum);
+            System.out.println("[solar-settings] add-on " + m.name() + " " + kinds);
+        }
+        for (String l : dev.rclient.oneconfig.OneConfigMods.LEFT_OUT) System.out.println("[solar-settings] still left out: " + l);
+        for (String want : new String[] {"Chatting", "Zoomify"}) {
+            if (all.stream().noneMatch(m -> m.name().equalsIgnoreCase(want))) throw new AssertionError("no " + want + " card in Solar Settings");
+        }
+        if (all.stream().anyMatch(m -> m.name().contains("OneConfig"))) throw new AssertionError("a card says OneConfig");
+        String[][] pages = {{"PolyHitbox", "addon-polyhitbox"}, {"Chatting", "addon-chatting"}, {"Vignette Tweaks", "addon-vignette-range"},
+                {"Zoomify", "addon-zoomify-yacl"}, {"Chat Block", "addon-chatblock-list"}, {"DamageTint", "addon-damagetint-note"},
+                {"AppleSkin", "addon-appleskin"}, {"EvergreenHUD", "addon-evergreenhud"}};
+        for (String[] pg : pages) {
+            if (all.stream().noneMatch(m -> m.name().equalsIgnoreCase(pg[0]))) {
+                System.out.println("[solar-settings] no add-on " + pg[0] + " in this runtime");
+                continue;
+            }
+            ctx.runOnClient(mc -> mc.setScreen(new dev.rclient.gui.solar.SolarSettingsScreen(null, null).showingAddon(pg[0])));
+            ctx.waitTicks(8);
+            ctx.takeScreenshot("solar-settings-" + pg[1]);
+        }
+        // a big page (SoundTweaks has a slider per sound) filtered by its search box
+        if (all.stream().anyMatch(m -> m.name().equals("SoundTweaks"))) {
+            ctx.runOnClient(mc -> mc.setScreen(new dev.rclient.gui.solar.SolarSettingsScreen(null, null).showingAddon("SoundTweaks")));
+            ctx.waitTicks(8);
+            ctx.runOnClient(mc -> {
+                for (var child : mc.screen.children()) {
+                    if (child instanceof net.minecraft.client.gui.components.EditBox box) { box.setValue("cave"); return; }
+                }
+                throw new AssertionError("no search box on the SoundTweaks page");
+            });
+            ctx.waitTicks(8);
+            ctx.takeScreenshot("solar-settings-addon-soundtweaks-search");
+        }
+        // a OneConfig key bind set from the panel: click it, press K
+        ctx.runOnClient(mc -> mc.setScreen(new dev.rclient.gui.solar.SolarSettingsScreen(null, null).showingAddon("Freelook")));
+        ctx.waitTicks(8);
+        ctx.runOnClient(mc -> {
+            for (var child : mc.screen.children()) {
+                if (child instanceof dev.rclient.gui.solar.SettingsWidgets.KeyBind k) { k.press(); return; }
+            }
+            throw new AssertionError("no key bind on the Freelook page");
+        });
+        ctx.waitTicks(5);
+        ctx.takeScreenshot("solar-settings-addon-freelook-listening");
+        ctx.getInput().pressKey(org.lwjgl.glfw.GLFW.GLFW_KEY_K);
+        ctx.waitTicks(5);
+        ctx.takeScreenshot("solar-settings-addon-freelook-bound");
+        String bound = ctx.computeOnClient(mc -> {
+            for (var child : mc.screen.children()) {
+                if (child instanceof dev.rclient.gui.solar.SettingsWidgets.KeyBind k) return k.getMessage().getString();
+            }
+            return "none";
+        });
+        System.out.println("[solar-settings] Freelook key after pressing K: " + bound);
+        if (!bound.equals("K")) throw new AssertionError("the Freelook key bind is " + bound + ", not K");
+        ctx.setScreen(() -> null);
+        ctx.waitTicks(3);
     }
 
     private static boolean hasButton(net.minecraft.client.gui.screens.Screen screen, String label) {

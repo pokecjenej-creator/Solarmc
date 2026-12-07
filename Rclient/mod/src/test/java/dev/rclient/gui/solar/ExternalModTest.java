@@ -23,14 +23,37 @@ class ExternalModTest {
     }
 
     @Test
-    void controlsThePanelCannotShowAreLeftOut() {
-        assertNull(ExternalMod.kindOf("KeybindVisualizer", Object.class, false, false));
-        assertNull(ExternalMod.kindOf("TextVisualizer", String.class, false, false));
-        assertNull(ExternalMod.kindOf("InfoVisualizer", Void.class, false, false));
-        // a number field without bounds has no slider range
-        assertNull(ExternalMod.kindOf("NumberVisualizer", Integer.class, false, false));
-        // an index dropdown with no option names
+    void keyBindsTextListsRangesAndNotesHaveControlsToo() {
+        assertEquals(Kind.KEYBIND, ExternalMod.kindOf("KeybindVisualizer", Object.class, false, false));
+        assertEquals(Kind.TEXT, ExternalMod.kindOf("TextVisualizer", String.class, false, false));
+        assertEquals(Kind.TEXT, ExternalMod.kindOf("StringListVisualizer", String.class, false, false));
+        assertEquals(Kind.INFO, ExternalMod.kindOf("InfoVisualizer", String.class, false, false));
+        assertEquals(Kind.NUMBER, ExternalMod.kindOf("NumberVisualizer", Integer.class, false, false));
+        assertEquals(Kind.RANGE, ExternalMod.kindOf("RangeSliderVisualizer", float[].class, false, true));
+        assertEquals(Kind.LIST, ExternalMod.kindOf("ItemListVisualizer", List.class, false, false));
+        // a mod's own visualizer: PolyHitbox's entity cards are switches
+        assertEquals(Kind.TOGGLE, ExternalMod.kindOf("LineCardVisualizer", boolean.class, false, false));
+        assertEquals(Kind.TEXT, ExternalMod.kindOf("FancyVisualizer", String.class, false, false));
+    }
+
+    @Test
+    void whatStillCantBeShown() {
+        // an index dropdown with no option names, a range without bounds, an unknown object
         assertNull(ExternalMod.kindOf("DropdownVisualizer", Integer.class, false, false));
+        assertNull(ExternalMod.kindOf("RangeSliderVisualizer", float[].class, false, false));
+        assertNull(ExternalMod.kindOf("FancyVisualizer", Object.class, false, false));
+    }
+
+    @Test
+    void listsAndNumbersParse() {
+        assertEquals(List.of("a", "b", "c"), ExternalMod.splitList("a, b , ,c"));
+        assertEquals(List.of(), ExternalMod.splitList(""));
+        assertEquals(List.of(), ExternalMod.splitList(null));
+        assertEquals(1.5, ExternalMod.parseNumber(" 1,5 "));
+        assertEquals(-3.0, ExternalMod.parseNumber("-3"));
+        assertNull(ExternalMod.parseNumber("abc"));
+        assertNull(ExternalMod.parseNumber("NaN"));
+        assertNull(ExternalMod.parseNumber(null));
     }
 
     @Test
@@ -47,6 +70,36 @@ class ExternalModTest {
         assertEquals("Solar HUD", ExternalMod.cardName("OneConfig HUD"));
         assertNull(ExternalMod.cardName("Themes"));
         assertEquals("PolyCrosshair", ExternalMod.cardName("PolyCrosshair"));
+    }
+
+    private static ExternalMod mod(String name, ExternalMod.Option... options) {
+        return new ExternalMod(name.toLowerCase(), name, null, List.of(options), () -> {});
+    }
+
+    private static ExternalMod.Option opt(Kind kind) {
+        return new ExternalMod.Option(kind, "x", "", () -> "Open", v -> {}, 0, 1, 0, false, List.of(), () -> {}, () -> true);
+    }
+
+    @Test
+    void oneCardPerModPreferringRealOptions() {
+        ExternalMod ocZoom = mod("Zoomify", opt(Kind.SLIDER)), yaclZoom = mod("Zoomify", opt(Kind.SLIDER), opt(Kind.TOGGLE));
+        ExternalMod ocApple = mod("AppleSkin", opt(Kind.TOGGLE)), ownApple = mod("AppleSkin", opt(Kind.INFO), opt(Kind.BUTTON));
+        ExternalMod sodium = mod("Sodium", opt(Kind.INFO), opt(Kind.BUTTON));
+        List<ExternalMod> out = ExternalMod.merge(List.of(ocZoom, ocApple), List.of(yaclZoom, ownApple, sodium));
+        assertEquals(List.of(ocApple, sodium, yaclZoom), out);
+        assertTrue(sodium.onlyOpensOwnScreen());
+        assertFalse(yaclZoom.onlyOpensOwnScreen());
+    }
+
+    @Test
+    void headingsAndNames() {
+        assertEquals("Hitboxes - Player", ExternalMod.section("Hitboxes", "Player"));
+        assertEquals("Hitboxes", ExternalMod.section("Hitboxes", "hitboxes"));
+        assertEquals("Player", ExternalMod.section("", "Player"));
+        assertEquals("General", ExternalMod.section("General", ""));
+        assertEquals("Messages to block receiving string", ExternalMod.humanize("messagesToBlockReceivingString"));
+        assertEquals("Zoom in time", ExternalMod.humanize("zoom_in_time"));
+        assertEquals("", ExternalMod.humanize(""));
     }
 
     @Test

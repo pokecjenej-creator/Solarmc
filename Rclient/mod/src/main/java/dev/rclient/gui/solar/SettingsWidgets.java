@@ -212,6 +212,32 @@ public final class SettingsWidgets {
         }
     }
 
+    /** A key bind: shows the key; click, then press a key (Esc unbinds). Pulses yellow while it listens. */
+    public static class KeyBind extends SolarButton {
+        private final BooleanSupplier listening;
+
+        public KeyBind(int x, int y, int w, int h, String key, BooleanSupplier listening, Runnable onPress) {
+            super(x, y, w, h, Component.literal(key), onPress);
+            this.listening = listening;
+        }
+
+        @Override
+        protected void drawSolar(GuiGraphics ctx) {
+            int x = getX(), y = getY(), w = getWidth(), h = getHeight();
+            boolean on = listening.getAsBoolean();
+            float hov = anim("key:" + x + ":" + y, hot() ? 1 : 0, 18);
+            float pulse = on ? (float) (Math.sin(System.currentTimeMillis() / 160.0) * 0.5 + 0.5) : 0;
+            int border = on ? Theme.lerp(0x80FFC400, ACCENT, pulse) : Theme.lerp(0x30FFFFFF, 0xCCFFC400, hov);
+            SolarUi.roundBorder(ctx, x, y, w, h, 4, on ? 0xFF2A2516 : 0xFF1D1D23, border);
+            Font font = font();
+            String key = getMessage().getString();
+            String text = on ? "Press a key..." : key;
+            int color = on ? Theme.YELLOW_LIGHT : "None".equals(key) ? DIM : Theme.TEXT;
+            text = SolarUi.fit(font, text, w - 8);
+            ctx.drawString(font, text, x + (w - font.width(text)) / 2, y + (h - 7) / 2, color, false);
+        }
+    }
+
     /** Invisible button over a card: a click anywhere on the card opens it. Drawn by the panel itself. */
     public static class Hitbox extends SolarButton {
         public Hitbox(int x, int y, int w, int h, String name, Runnable onPress) {
@@ -224,7 +250,7 @@ public final class SettingsWidgets {
 
     /** Slim slider: track and round knob on the left, the value on the right. */
     public static class Slider extends SolarSlider {
-        private static final int VALUE_W = 30;
+        private static final int VALUE_W = 38;
 
         public Slider(int x, int y, int w, int h, double min, double max, double step, double value,
                       DoubleFunction<String> label, DoubleConsumer onChange) {
