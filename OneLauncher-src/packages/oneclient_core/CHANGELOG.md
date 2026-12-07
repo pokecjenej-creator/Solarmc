@@ -1,5 +1,15 @@
 # Solar Client changelog
 
+## 1.0.42 (2026-12-07)
+
+### New
+- The launcher checks every mod for cheat code before the game starts, by what is inside the file, not its name. A cheat mod stops the launch and the launcher says which file it is. Mods it has already checked are remembered, so launching stays fast.
+- The Wardrobe preview shows the Solar store items you wear (hats, glasses, wings, backpacks, pets, auras, boots), moving as they do in game.
+- Every OneClient mod's settings are in Solar Settings, in the Solar style, with a new look, a Music Player and more HUD mods. Freelook carries a note that some servers do not allow it.
+
+### Improved
+- No OneConfig or Polyfrost logo is left in game: the pause menu button, the "Welcome to Solar Settings!" message, the HUD editor and the Solar Settings menu all show the Solar logo. In the launcher, OneConfig shows as Solar Settings in mod lists.
+
 ## 1.0.41 (2026-12-07)
 
 ### Fixed
