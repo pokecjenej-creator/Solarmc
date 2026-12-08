@@ -4,6 +4,8 @@
 
 - New launch animation in game: a sun rising over the horizon with light rays, energy rings, embers, orbiting sparks and a glowing progress bar. The title pops in letter by letter and tips fade between each other.
 - The Mojang logo and the vanilla loading bar no longer flash over the Solar launch screen, and the fade into the menu is smooth.
+- The sun next to Options in the pause menu opens the Solar screen (like Right Shift) instead of going straight to SolarConfig.
+- Launcher Wardrobe: animated Solar capes play in the 3D preview, and halos, crowns, ears, horns and the older auras and boots now show there too, moving like in game.
 
 ## 1.0.42 (2026-12-07)
 

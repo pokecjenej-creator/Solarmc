@@ -21,6 +21,34 @@ use crate::hooks::wardrobe::CosmeticBundle;
 #[include = "textures/cosmetics/*.png"]
 struct ModAssets;
 
+/// The mod's hand-written items (halos, crowns, older auras and boots), recorded in game by the mod's
+/// `CosmeticRecordGameTest`: every cube with its transform 10 times a second over 10 seconds.
+#[derive(rust_embed::RustEmbed)]
+#[folder = "../../../Rclient/cosmetics/recorded/"]
+#[include = "*.json"]
+struct Recorded;
+
+#[derive(Deserialize)]
+struct Recording {
+    slot: String,
+    fps: f32,
+    tracks: Vec<Track>,
+}
+
+#[derive(Deserialize)]
+struct Track {
+    leg: i32,
+    #[serde(default)]
+    glow: bool,
+    from: [f32; 3],
+    size: [f32; 3],
+    #[serde(default)]
+    inflate: f32,
+    uv: [f32; 2],
+    /// Per frame: translation (pixels, y down), ZYX rotation (degrees), scale; None when not drawn.
+    keys: Vec<Option<[f32; 9]>>,
+}
+
 /// Store slots that hold a 3D model, in the order the store lists them.
 pub const MODEL_SLOTS: [&str; 6] = ["hat", "face", "back", "pet", "aura", "boots"];
 
@@ -123,20 +151,31 @@ fn build(id: &str) -> Option<Built> {
     if !id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_') {
         return None;
     }
-    let json = ModAssets::get(&format!("cosmetics/{id}.json"))?;
-    let def: Def = match serde_json::from_slice(&json.data) {
-        Ok(def) => def,
-        Err(err) => {
-            tracing::warn!("Solar cosmetic {id} could not be read: {err}");
-            return None;
-        }
-    };
     let texture = ModAssets::get(&format!("textures/cosmetics/{id}.png"))
         .map(|file| Bytes::copy_from_slice(&file.data));
-    let (geometry, animation) = convert(id, &def);
+    let (slot, (geometry, animation)) = if let Some(json) = ModAssets::get(&format!("cosmetics/{id}.json")) {
+        let def: Def = match serde_json::from_slice(&json.data) {
+            Ok(def) => def,
+            Err(err) => {
+                tracing::warn!("Solar cosmetic {id} could not be read: {err}");
+                return None;
+            }
+        };
+        (def.slot.clone(), convert(id, &def))
+    } else {
+        let json = Recorded::get(&format!("{id}.json"))?;
+        let rec: Recording = match serde_json::from_slice(&json.data) {
+            Ok(rec) => rec,
+            Err(err) => {
+                tracing::warn!("Solar cosmetic recording {id} could not be read: {err}");
+                return None;
+            }
+        };
+        (rec.slot.clone(), convert_recorded(id, &rec))
+    };
     Some(Built {
-        covers: covers(&def.slot),
-        slot: render_slot(&def.slot)?,
+        covers: covers(&slot),
+        slot: render_slot(&slot)?,
         bundle: CosmeticBundle {
             geometry: Some(Bytes::from(geometry.to_string())),
             animation: animation.map(|a| Bytes::from(a.to_string())),
@@ -319,6 +358,122 @@ fn convert(id: &str, def: &Def) -> (Value, Option<Value>) {
     (geometry, animation)
 }
 
+/// Rounds to 3 decimals, which keeps the animation JSON small.
+fn r3(v: f32) -> f32 {
+    (v * 1000.).round() / 1000.
+}
+
+/// A keyframe channel: one value when it never changes, else a time -> value map.
+fn keyframes(values: &[[f32; 3]], fps: f32) -> Option<Value> {
+    let first = values.first()?;
+    if values.iter().all(|v| v == first) {
+        return Some(json!(first.map(r3)));
+    }
+    let map: serde_json::Map<String, Value> = values
+        .iter()
+        .enumerate()
+        .map(|(i, v)| (format!("{:.2}", i as f32 / fps), json!(v.map(r3))))
+        .collect();
+    Some(Value::Object(map))
+}
+
+/// Bedrock geometry and a looping keyframe animation for a recorded hand-written item: one bone per cube, pivoted
+/// at the item's attach point, moved frame by frame exactly as the mod drew it.
+fn convert_recorded(id: &str, rec: &Recording) -> (Value, Option<Value>) {
+    let attach = match rec.slot.as_str() {
+        "hat" => "head",
+        "boots" => "legs",
+        _ => "root",
+    };
+    let anchors = anchors(attach);
+    let fps = rec.fps.max(1.);
+    let mut bones = Vec::new();
+    let mut moving = serde_json::Map::new();
+    for (n, track) in rec.tracks.iter().enumerate() {
+        let Some(&(player_bone, anchor)) = anchors.get(track.leg.max(0) as usize) else {
+            continue;
+        };
+        // a frame without the cube keeps the nearest pose, shrunk to nothing
+        let Some(seen) = track.keys.iter().flatten().next().copied() else {
+            continue;
+        };
+        let mut last = seen;
+        let frames: Vec<([f32; 9], bool)> = track
+            .keys
+            .iter()
+            .map(|k| match k {
+                Some(k) => {
+                    last = *k;
+                    (*k, true)
+                }
+                None => (last, false),
+            })
+            .collect();
+        let name = format!("{}rec{n}", if track.glow { "glow_" } else { "" });
+        let [fx, fy, fz] = track.from;
+        bones.push(json!({
+            "name": name,
+            "parent": player_bone,
+            "pivot": anchor,
+            "cubes": [{
+                "origin": [anchor[0] + fx, anchor[1] - fy - track.size[1], anchor[2] + fz],
+                "size": track.size,
+                "inflate": track.inflate,
+                "uv": track.uv,
+            }],
+        }));
+        let position: Vec<[f32; 3]> = frames.iter().map(|(k, _)| [k[0], -k[1], k[2]]).collect();
+        let rotation: Vec<[f32; 3]> = frames.iter().map(|(k, _)| [k[3], k[4], k[5]]).collect();
+        let scale: Vec<[f32; 3]> = frames
+            .iter()
+            .map(|(k, shown)| if *shown { [k[6], k[7], k[8]] } else { [0.; 3] })
+            .collect();
+        let mut channels = serde_json::Map::new();
+        for (key, values, rest) in [
+            ("position", &position, [0.; 3]),
+            ("rotation", &rotation, [0.; 3]),
+            ("scale", &scale, [1.; 3]),
+        ] {
+            match keyframes(values, fps) {
+                Some(Value::Array(a)) if a == json!(rest).as_array().cloned().unwrap_or_default() => {}
+                Some(v) => {
+                    channels.insert(key.into(), v);
+                }
+                None => {}
+            }
+        }
+        if !channels.is_empty() {
+            moving.insert(name, Value::Object(channels));
+        }
+    }
+
+    let geometry = json!({
+        "format_version": "1.12.0",
+        "minecraft:geometry": [{
+            "description": {
+                "identifier": format!("geometry.solar.{id}"),
+                "texture_width": 64,
+                "texture_height": 64,
+            },
+            "bones": bones,
+        }],
+    });
+    let length = rec.tracks.iter().map(|t| t.keys.len()).max().unwrap_or(1).saturating_sub(1) as f32 / fps;
+    let animation = (!moving.is_empty()).then(|| {
+        json!({
+            "format_version": "1.8.0",
+            "animations": {
+                "animation.solar.idle": {
+                    "loop": true,
+                    "animation_length": length,
+                    "bones": moving,
+                },
+            },
+        })
+    });
+    (geometry, animation)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -436,6 +591,38 @@ mod tests {
         let cosmetics = ids.split(',').filter_map(bundle).collect();
         let png = crate::components::player_model::render_png(cosmetics, &[30., 150., 270.], 1.5);
         std::fs::write(path, png).unwrap();
+    }
+
+    #[test]
+    fn every_hand_written_item_has_a_recorded_preview_model() {
+        let recorded: Vec<String> = Recorded::iter()
+            .filter_map(|p| p.strip_suffix(".json").map(str::to_string))
+            .collect();
+        assert!(recorded.len() >= 39, "only {} recordings", recorded.len());
+        for id in &recorded {
+            let (_, bundle) = bundle(id).unwrap_or_else(|| panic!("{id} has no preview model"));
+            assert!(bundle.texture.is_some(), "{id} has no texture");
+            let geometry = std::str::from_utf8(bundle.geometry.as_deref().unwrap()).unwrap();
+            let model = plusrenderer::bedrock::parse_one(geometry).unwrap_or_else(|e| panic!("{id}: {e}"));
+            assert!(model.bones.iter().any(|b| !b.cubes.is_empty()), "{id} draws nothing");
+            if let Some(animation) = bundle.animation.as_deref() {
+                let mut scene = plusrenderer::Scene::default();
+                scene.load_player(0, plusrenderer::Arms::Wide);
+                scene.load_cosmetic(1, model, plusrenderer::BodySlot::Hat, None, Some([64, 64]));
+                scene
+                    .load_animation(1, std::str::from_utf8(animation).unwrap())
+                    .unwrap_or_else(|e| panic!("{id}: animation does not load: {e}"));
+            }
+        }
+    }
+
+    #[test]
+    fn recorded_halos_crowns_and_ears_are_hats() {
+        for id in ["halo_sun", "crown_flame", "cat_ears", "wizard_hat"] {
+            assert_eq!(bundle(id).map(|(slot, _)| slot), Some(render_slot("hat").unwrap()), "{id}");
+        }
+        assert!(bundle("aura_hearts").is_some());
+        assert!(bundle("boots_flame").is_some());
     }
 
     #[test]
