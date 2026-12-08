@@ -9,8 +9,9 @@ use oneclient_events::LaunchStage;
 use crate::components::{Button, Markdown, MarkdownStyle, ScrollArea, use_microsoft_login};
 use crate::hooks::{
     settled_or_loading, try_default_account, use_active_cluster_id, use_clusters, use_current_account,
-    use_dispatch, use_game_snapshot, use_launcher,
+    use_dispatch, use_game_snapshot, use_launcher, use_notifications_snapshot,
 };
+use super::launch_bar::{LaunchBar, PlayHalo, launch_view};
 use super::versions::VersionPicker;
 use crate::rclient_net::{self, Featured, NewsItem};
 use crate::routes::Route;
@@ -30,6 +31,7 @@ impl Component for Home {
         let mut active_id = use_active_cluster_id();
         let dispatch = use_dispatch();
         let game = use_game_snapshot();
+        let notifications = use_notifications_snapshot();
         let launcher = use_launcher();
         let mut news = use_state(|| None::<Result<Vec<NewsItem>, String>>);
         let msa = use_microsoft_login();
@@ -109,25 +111,34 @@ impl Component for Home {
                 };
 
 
+                let starting = game.is_launch_pending(cluster_id)
+                    || game.stage(cluster_id).is_some_and(LaunchStage::is_busy);
+                let play = Button::new()
+                    .primary()
+                    .large()
+                    .enabled(button_enabled)
+                    .width(Size::px(280.))
+                    .height(Size::px(64.))
+                    .font_size(text_size(if signed_in { 26. } else { 20. }))
+                    .font_weight(FontWeight::BOLD)
+                    .on_press(move |_| {
+                        if !signed_in {
+                            login.start();
+                        } else if enabled {
+                            launch.launch_cluster(cluster_id);
+                        }
+                    })
+                    .text(button_text)
+                    .into_element();
+
                 hero = hero
-                    .child(
-                        Button::new()
-                            .primary()
-                            .large()
-                            .enabled(button_enabled)
-                            .width(Size::px(280.))
-                            .height(Size::px(64.))
-                            .font_size(text_size(if signed_in { 26. } else { 20. }))
-                            .font_weight(FontWeight::BOLD)
-                            .on_press(move |_| {
-                                if !signed_in {
-                                    login.start();
-                                } else if enabled {
-                                    launch.launch_cluster(cluster_id);
-                                }
-                            })
-                            .text(button_text),
-                    )
+                    .child(PlayHalo {
+                        busy: starting,
+                        shine: button_enabled && signed_in,
+                        width: 280.,
+                        height: 64.,
+                        child: play,
+                    })
                     .maybe_child((!signed_in).then(|| {
                         label()
                             .text("Sign in with Microsoft to play, or use an offline account from Settings.")
@@ -143,7 +154,10 @@ impl Component for Home {
                         active: cluster.clone(),
                         on_select: EventHandler::new(move |id: i64| *active_id.write() = Some(id)),
                     })
-                    .maybe_child(launch_progress(game.stage(cluster_id), game.is_launch_pending(cluster_id)));
+                    .maybe_child(
+                        launch_view(game.stage(cluster_id), game.is_launch_pending(cluster_id), &notifications.inbox)
+                            .map(|view| LaunchBar { view }.into_element()),
+                    );
             }
         }
 
@@ -170,47 +184,6 @@ impl Component for Home {
             )
             .maybe_child(msa.popup())
     }
-}
-
-/// A progress bar under PLAY while the game is being prepared and started.
-fn launch_progress(stage: Option<LaunchStage>, pending: bool) -> Option<Element> {
-    let (fraction, text) = match stage {
-        Some(LaunchStage::Checking) => (0.15, "Checking files..."),
-        Some(LaunchStage::Waiting) => (0.25, "Waiting for another game..."),
-        Some(LaunchStage::Downloading) => (0.55, "Downloading game files..."),
-        Some(LaunchStage::Launching) => (0.88, "Starting Minecraft..."),
-        _ if pending => (0.06, "Preparing..."),
-        _ => return None,
-    };
-    Some(
-        rect()
-            .vertical()
-            .width(Size::px(280.))
-            .spacing(6.)
-            .child(
-                rect()
-                    .width(Size::fill())
-                    .height(Size::px(8.))
-                    .corner_radius(rounded(4.))
-                    .background(colors::with_alpha(colors::fg_primary(), 40))
-                    .child(
-                        rect()
-                            .width(Size::percent(fraction * 100.))
-                            .height(Size::fill())
-                            .corner_radius(rounded(4.))
-                            .background(colors::brand()),
-                    ),
-            )
-            .child(
-                label()
-                    .text(text)
-                    .width(Size::fill())
-                    .text_align(TextAlign::Center)
-                    .font_size(text_size(13.))
-                    .color(colors::on_art_secondary()),
-            )
-            .into_element(),
-    )
 }
 
 /// Partner modpacks (open their page to install) and servers (start the game and join them),

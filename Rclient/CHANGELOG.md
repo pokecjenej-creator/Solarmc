@@ -7,6 +7,7 @@
 - The sun next to Options in the pause menu opens the Solar screen (like Right Shift) instead of going straight to SolarConfig.
 - Solar buttons are animated: the hover glow eases in, a gold stripe grows and a light sweeps across. The main menu opens with the sun dropping in under turning rays, the name popping in letter by letter and the buttons flying in one by one.
 - The winter snow and the stars on the connection screens move again (they stood still).
+- Launcher: the PLAY button glows and pulses while the game starts, and a bar under it shows how far along it is: how much is downloaded, how much is left, the speed and the time left.
 - Launcher start screen: the Solar sun drops in with turning light rays and a breathing glow.
 - Launcher Wardrobe: animated Solar capes play in the 3D preview, and halos, crowns, ears, horns and the older auras and boots now show there too, moving like in game.
 
