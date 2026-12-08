@@ -90,6 +90,34 @@ public class BrandLogoGameTest implements FabricClientGameTest {
             ctx.setScreen(() -> new net.minecraft.client.gui.screens.PauseScreen(true));
             ctx.waitTicks(20);
             ctx.takeScreenshot("brand-pause-menu");
+            // the sun next to Options opens the Solar screen (like Right Shift), not OneConfig's menu
+            double[] sun = ctx.computeOnClient(mc -> {
+                double scale = mc.getWindow().getGuiScale();
+                // OneConfig adds it as a plain sprite button just left of Options, on the same row
+                net.minecraft.client.gui.components.AbstractWidget options = null;
+                for (var child : mc.screen.children()) {
+                    if (child instanceof net.minecraft.client.gui.components.AbstractWidget w
+                            && w.getMessage().getString().startsWith("Options")) options = w;
+                }
+                if (options == null) return null;
+                for (var child : mc.screen.children()) {
+                    if (child instanceof net.minecraft.client.gui.components.AbstractWidget w && w != options
+                            && w.getY() == options.getY() && w.getX() + w.getWidth() <= options.getX()) {
+                        RClient.LOG.info("[gametest] brand pause sun is {}", w.getClass().getName());
+                        return new double[]{(w.getX() + w.getWidth() / 2.0) * scale, (w.getY() + w.getHeight() / 2.0) * scale};
+                    }
+                }
+                return null;
+            });
+            if (sun == null) throw new AssertionError("no OneConfig button in the pause menu");
+            ctx.getInput().setCursorPos(sun[0], sun[1]);
+            ctx.getInput().pressMouse(org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT);
+            ctx.waitTicks(20);
+            String opened = ctx.computeOnClient(mc -> mc.screen == null ? "none" : mc.screen.getClass().getName());
+            RClient.LOG.info("[gametest] brand pause sun opens: {}", opened);
+            ctx.takeScreenshot("brand-pause-sun");
+            if (!opened.equals(dev.rclient.gui.solar.SolarHomeScreen.class.getName()))
+                throw new AssertionError("the pause menu sun opened " + opened);
             ctx.setScreen(() -> null);
             ctx.waitTicks(5);
             ctx.waitTicks(40);
