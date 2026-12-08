@@ -40,6 +40,8 @@ fn global_point(event: &Event<PressEventData>) -> Option<(f32, f32)> {
 pub(super) enum CapeSource {
     Mojang(String),
     Plus(String),
+    /// A Solar Client cape id: drawn from the frames the launcher ships (animated like in game).
+    Solar(String),
 }
 
 #[derive(Clone, PartialEq)]
@@ -993,8 +995,16 @@ impl Component for LookThumb {
         let skin_url = self.skin.as_ref().map(|(url, _)| url.clone());
         let skin_query = use_cached_image(skin_url.clone(), 0);
 
+        let solar_cape = match &self.cape {
+            Some(CapeSource::Solar(id)) => super::solar_capes::sheet(id),
+            _ => None,
+        };
         let mojang_url = match &self.cape {
             Some(CapeSource::Mojang(url)) => Some(url.clone()),
+            // a cape the launcher does not ship yet: the server's still picture
+            Some(CapeSource::Solar(id)) if solar_cape.is_none() => {
+                Some(format!("{}/{id}.png", super::rclient_capes::SOLAR_CAPES_URL))
+            }
             _ => None,
         };
         let plus_url = match &self.cape {
@@ -1018,7 +1028,9 @@ impl Component for LookThumb {
                 .unwrap_or_else(|| default_skin(*slim));
             (bytes, *slim)
         });
+        let cape_frame_ms = solar_cape.as_ref().map_or(0, |(_, ms)| *ms);
         let cape = match (&mojang_url, &plus_url) {
+            _ if solar_cape.is_some() => solar_cape.map(|(sheet, _)| sheet),
             (Some(url), _) => {
                 loaded_image(Some(url.as_str()), &mojang_query).map(|(_, bytes)| bytes)
             }
@@ -1052,6 +1064,7 @@ impl Component for LookThumb {
         PlayerModel::new(self.uuid.clone())
             .skin(skin)
             .cape(cape)
+            .cape_frame_ms(cape_frame_ms)
             .cosmetics(cosmetics)
             .emote(emote)
             .particle_color(self.particle_color)

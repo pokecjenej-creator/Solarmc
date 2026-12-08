@@ -357,7 +357,7 @@ impl WardrobeData {
     pub fn current_cape(&self) -> Option<CapeSource> {
         // In game the Solar Client cape wins over every other cape, so the preview shows it too.
         if let Some(id) = self.solar_cape.as_deref().filter(|id| *id != "none") {
-            return Some(CapeSource::Mojang(format!("{}/{id}.png", super::rclient_capes::SOLAR_CAPES_URL)));
+            return Some(CapeSource::Solar(id.to_string()));
         }
         self.look
             .as_ref()
