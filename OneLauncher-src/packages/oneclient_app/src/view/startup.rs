@@ -3,7 +3,7 @@ use freya::{prelude::*, router::*};
 
 use crate::AppAssets;
 use crate::Route;
-use crate::components::{Button, progress_track};
+use crate::components::{Button, SunStage, progress_track};
 use crate::hooks::use_dispatch;
 use crate::hooks::{
     terms_document, terms_is_loading, use_launcher, use_notifications_snapshot,
@@ -201,6 +201,7 @@ impl Component for Startup {
             .center()
             .vertical()
             .spacing(14.)
+            .child(SunStage)
             .child(
                 SvgViewer::new(("logo.svg", logo.read().cloned()))
                     .show_loader(false)
