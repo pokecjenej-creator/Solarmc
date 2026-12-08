@@ -102,4 +102,33 @@ class MotionTest {
         assertEquals(0f, Motion.hudEase(0f), 1e-6);
         assertEquals(1f, Motion.hudEase(1f), 1e-6);
     }
+
+    @Test
+    void theHotbarSelectorGlidesToTheNewSlotAndStops() {
+        Motion.Glide g = new Motion.Glide();
+        long t = 0;
+        assertEquals(100, g.step(100, t), "starts where the slot is");
+        t += 16_000_000L;
+        int x = g.step(140, t);
+        assertTrue(x > 100 && x < 140, "on its way: " + x);
+        for (int i = 0; i < 30; i++) x = g.step(140, t += 16_000_000L);
+        assertEquals(140, x, "arrives exactly");
+    }
+
+    @Test
+    void aGlideAfterALongPauseJumpsInsteadOfCrawling() {
+        Motion.Glide g = new Motion.Glide();
+        g.step(100, 0);
+        // the hotbar was not drawn for a second (a menu, F1): the selector is just where it should be
+        assertEquals(160, g.step(160, 1_000_000_000L));
+    }
+
+    @Test
+    void aNewChatLineRisesFromOneLineBelow() {
+        assertEquals(9f, Motion.chatOffset(0, 9), 1e-4);
+        float mid = Motion.chatOffset(Motion.CHAT_MS / 2, 9);
+        assertTrue(mid > 0f && mid < 4.5f, "eased: " + mid);
+        assertEquals(0f, Motion.chatOffset(Motion.CHAT_MS, 9), 0);
+        assertEquals(0f, Motion.chatOffset(60_000, 9), 0);
+    }
 }

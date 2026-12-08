@@ -89,6 +89,36 @@ public final class Motion {
         }
     }
 
+    /** How long a new chat line takes to rise into place. */
+    public static final long CHAT_MS = 180;
+
+    /** How far below its place the chat is drawn {@code ms} after a line arrived (lines {@code lineH} high). */
+    public static float chatOffset(long ms, float lineH) {
+        float q = 1f - clamp(ms / (float) CHAT_MS);
+        return lineH * q * q * q;
+    }
+
+    /** A position that glides towards where it should be (the hotbar selector), frame-rate independent. */
+    public static final class Glide {
+        private static final float SPEED = 22f;
+        private static final long JUMP_NS = 250_000_000L;
+        private float pos;
+        private long last = -1;
+
+        /** The position to draw at {@code nanos} while heading for {@code target}. */
+        public int step(int target, long nanos) {
+            if (last < 0 || nanos - last > JUMP_NS) {
+                pos = target; // first frame, or back after a pause: no slow crawl across the bar
+            } else {
+                float dt = (nanos - last) / 1e9f;
+                pos += (target - pos) * (1f - (float) Math.exp(-SPEED * dt));
+                if (Math.abs(target - pos) < 0.5f) pos = target;
+            }
+            last = nanos;
+            return Math.round(pos);
+        }
+    }
+
     private static float clamp(float v) {
         return v < 0f ? 0f : Math.min(1f, v);
     }

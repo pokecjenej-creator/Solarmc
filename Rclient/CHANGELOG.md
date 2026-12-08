@@ -10,6 +10,8 @@
 - Launcher: the PLAY button glows and pulses while the game starts, and a bar under it shows how far along it is: how much is downloaded, how much is left, the speed and the time left.
 - Smooth screen transitions: when one menu opens another, the new one settles in under a fading veil instead of cutting (switch "Screen transitions" in SolarConfig settings). Menus opened from the game, inventories and chat stay instant.
 - Animated HUD: the HUD widgets slide in from the nearest screen edge one after another when you join a world or show the HUD again (switch "Animated HUD").
+- Smooth chat: a new chat line rises in instead of the whole chat jumping up (switch "Smooth chat").
+- Smooth hotbar: the selection frame glides to the new slot instead of jumping (switch "Smooth hotbar").
 - Launcher start screen: the Solar sun drops in with turning light rays and a breathing glow.
 - Launcher Wardrobe: animated Solar capes play in the 3D preview, and halos, crowns, ears, horns and the older auras and boots now show there too, moving like in game.
 

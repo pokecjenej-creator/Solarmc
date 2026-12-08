@@ -248,6 +248,10 @@ public final class SolarMods {
         public final Setting.Bool screenTransitions = add(new Setting.Bool("screenTransitions", "Screen transitions", true));
         /** HUD widgets slide in from the nearest edge, one after another, when the HUD appears (see gui/Motion). */
         public final Setting.Bool hudAnimations = add(new Setting.Bool("hudAnimations", "Animated HUD", true));
+        /** New chat lines rise in instead of the chat jumping up a line (see mixin/ChatComponentMixin). */
+        public final Setting.Bool smoothChat = add(new Setting.Bool("smoothChat", "Smooth chat", true));
+        /** The hotbar selection frame glides to the new slot (see mixin/HotbarGlideMixin). */
+        public final Setting.Bool smoothHotbar = add(new Setting.Bool("smoothHotbar", "Smooth hotbar", true));
 
         GlobalSettings() { super("_global", "Solar HUD", Category.HUD, false, true); }
     }

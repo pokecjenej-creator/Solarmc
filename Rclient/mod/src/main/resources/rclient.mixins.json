@@ -41,7 +41,8 @@
     "ChatComponentMixin",
     "ChatScreenMixin",
     "ComboMixin",
-    "ComboAttackMixin"
+    "ComboAttackMixin",
+    "HotbarGlideMixin"
   ],
   "injectors": {
     "defaultRequire": 1
