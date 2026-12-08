@@ -8,6 +8,8 @@
 - Solar buttons are animated: the hover glow eases in, a gold stripe grows and a light sweeps across. The main menu opens with the sun dropping in under turning rays, the name popping in letter by letter and the buttons flying in one by one.
 - The winter snow and the stars on the connection screens move again (they stood still).
 - Launcher: the PLAY button glows and pulses while the game starts, and a bar under it shows how far along it is: how much is downloaded, how much is left, the speed and the time left.
+- Smooth screen transitions: when one menu opens another, the new one settles in under a fading veil instead of cutting (switch "Screen transitions" in SolarConfig settings). Menus opened from the game, inventories and chat stay instant.
+- Animated HUD: the HUD widgets slide in from the nearest screen edge one after another when you join a world or show the HUD again (switch "Animated HUD").
 - Launcher start screen: the Solar sun drops in with turning light rays and a breathing glow.
 - Launcher Wardrobe: animated Solar capes play in the 3D preview, and halos, crowns, ears, horns and the older auras and boots now show there too, moving like in game.
 

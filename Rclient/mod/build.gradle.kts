@@ -130,6 +130,7 @@ stonecutter {
         replace("KeyBindingHelper.registerKeyBinding(", "KeyMappingHelper.registerKeyMapping(")
         replace("KeyBindingHelper.getBoundKeyOf(", "KeyMappingHelper.getBoundKeyOf(")
         replace("ScreenEvents.afterRender(", "ScreenEvents.afterExtract(")
+        replace("ScreenEvents.beforeRender(", "ScreenEvents.beforeExtract(")
         replace("public void render(", "public void extractRenderState(")
         replace("super.render(ctx", "super.extractRenderState(ctx")
         replace("public void renderBackground(", "public void extractBackground(")

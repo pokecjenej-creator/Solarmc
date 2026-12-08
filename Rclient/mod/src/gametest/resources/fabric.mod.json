@@ -15,7 +15,8 @@
       "dev.rclient.gametest.BrandLogoGameTest",
       "dev.rclient.gametest.LaunchAnimationGameTest",
       "dev.rclient.gametest.CosmeticRecordGameTest",
-      "dev.rclient.gametest.TitleIntroGameTest"
+      "dev.rclient.gametest.TitleIntroGameTest",
+      "dev.rclient.gametest.MotionGameTest"
     ]
   },
   "depends": {

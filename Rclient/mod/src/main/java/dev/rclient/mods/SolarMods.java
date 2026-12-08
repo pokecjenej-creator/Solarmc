@@ -1,5 +1,7 @@
 package dev.rclient.mods;
 
+import dev.rclient.gui.Motion;
+
 import dev.rclient.RClient;
 import dev.rclient.compat.Gfx;
 import dev.rclient.mods.impl.*;
@@ -185,9 +187,13 @@ public final class SolarMods {
             RClient.LOG.warn("Solar waypoints failed, turning them off: {}", e.toString());
             WAYPOINTS.setEnabled(false);
         }
+        boolean animate = GLOBAL.hudAnimations.get();
+        long now = System.currentTimeMillis();
+        int index = 0;
         for (HudMod m : hudMods()) {
             if (!m.enabled()) continue;
-            drawWidget(ctx, m, false, sw, sh);
+            float p = animate ? HUD_INTRO.progress(m.id, index++, now) : 1f;
+            drawWidget(ctx, m, false, sw, sh, p);
         }
     }
 
@@ -202,11 +208,20 @@ public final class SolarMods {
     }
 
     public static void drawWidget(GuiGraphics ctx, HudMod m, boolean preview, int sw, int sh) {
+        drawWidget(ctx, m, preview, sw, sh, 1f);
+    }
+
+    /** Remembers when each widget appeared, for the slide-in (switch "Animated HUD"). */
+    private static final Motion.HudIntro HUD_INTRO = new Motion.HudIntro();
+
+    /** Draws a widget; below {@code intro} 1 it is still sliding in from its nearest screen edge. */
+    private static void drawWidget(GuiGraphics ctx, HudMod m, boolean preview, int sw, int sh, float intro) {
         try {
             int[] b = box(m, sw, sh, preview);
             float s = position(m).scale * GLOBAL.hudScale.get();
+            float[] d = Motion.slideFrom(b[0], b[1], b[2], b[3], sw, sh, intro);
             Gfx.push(ctx);
-            Gfx.translate(ctx, b[0], b[1]);
+            Gfx.translate(ctx, b[0] + d[0], b[1] + d[1]);
             Gfx.scale(ctx, s);
             m.draw(ctx, preview);
             Gfx.pop(ctx);
@@ -229,6 +244,10 @@ public final class SolarMods {
         public final Setting.Bool solarButtons = add(new Setting.Bool("solarButtons", "Solar buttons", true));
         /** Falling snow and a Santa hat on the logo in the Solar menus; only 1 Dec - 6 Jan (see gui/WinterLook). */
         public final Setting.Bool winterLook = add(new Setting.Bool("winterLook", "Winter look", true));
+        /** One menu opening another settles in smoothly instead of cutting (see gui/ScreenTransitions). */
+        public final Setting.Bool screenTransitions = add(new Setting.Bool("screenTransitions", "Screen transitions", true));
+        /** HUD widgets slide in from the nearest edge, one after another, when the HUD appears (see gui/Motion). */
+        public final Setting.Bool hudAnimations = add(new Setting.Bool("hudAnimations", "Animated HUD", true));
 
         GlobalSettings() { super("_global", "Solar HUD", Category.HUD, false, true); }
     }
