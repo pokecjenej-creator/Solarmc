@@ -1,5 +1,21 @@
 # Solar Client changelog
 
+## 1.0.43 (2026-12-08)
+
+### New
+- Smooth chat and a gliding hotbar selector.
+- Smooth menu transitions and an animated HUD.
+- PLAY glows while the game starts, the bar under it shows the real download.
+- The start screen's Solar sun drops in under turning light rays.
+- Animated Solar buttons and a main menu intro; snow and stars move again.
+- Hand-written Solar cosmetics (halos, crowns, older auras and boots) in the Wardrobe preview.
+- Animated Solar capes play in the Wardrobe preview.
+- Sunrise launch animation, no Mojang logo over it.
+
+### Fixed
+- The sun in the pause menu opens the Solar screen, not SolarConfig.
+- Last visible OneClient/Polyfrost names, Linux packages land where CI looks.
+
 ## Unreleased
 
 - New launch animation in game: a sun rising over the horizon with light rays, energy rings, embers, orbiting sparks and a glowing progress bar. The title pops in letter by letter and tips fade between each other.
