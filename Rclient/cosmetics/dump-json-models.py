@@ -108,15 +108,23 @@ def dump_item(cid):
         cache[i] = m
         return m
 
+    # orbiting auras: one copy of the model per orbit slot, like Animator.orbitOffset
+    orbit = next((a["args"] for a in d["anims"] if a["type"] == "orbit" and "part" not in a), None)
+    offsets = [(0.0, 0.0, 0.0)]
+    if orbit:
+        n = max(1, int(orbit[1]))
+        offsets = [(math.cos(T * orbit[2] + c * 2 * math.pi / n) * orbit[0], orbit[3],
+                    math.sin(T * orbit[2] + c * 2 * math.pi / n) * orbit[0]) for c in range(n)]
     quads = []
-    for i, p in enumerate(parts):
-        m = chain(i)
-        for face in cube_quads(p["origin"], p["size"], p.get("inflate", 0.0), p["swatch"]):
-            v = []
-            for (x, y, z), (uu, vv) in face:
-                w = m @ np.array([x / 16, y / 16, z / 16, 1.0])
-                v += [float(w[0]), float(w[1]), float(w[2]), uu, vv]
-            quads.append({"tex": f"textures/cosmetics/{cid}.png", "glow": bool(p.get("glow")), "argb": -1, "group": i, "v": v})
+    for ox, oy, oz in offsets:
+        for i, p in enumerate(parts):
+            m = chain(i)
+            for face in cube_quads(p["origin"], p["size"], p.get("inflate", 0.0), p["swatch"]):
+                v = []
+                for (x, y, z), (uu, vv) in face:
+                    w = m @ np.array([x / 16, y / 16, z / 16, 1.0])
+                    v += [float(w[0]) + ox / 16, float(w[1]) + oy / 16, float(w[2]) + oz / 16, uu, vv]
+                quads.append({"tex": f"textures/cosmetics/{cid}.png", "glow": bool(p.get("glow")), "argb": -1, "group": i, "v": v})
     return {"id": cid, "slot": d["slot"], "quads": quads}
 
 

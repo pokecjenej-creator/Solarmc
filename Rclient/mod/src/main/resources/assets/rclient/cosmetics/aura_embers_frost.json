@@ -1,0 +1,1 @@
+{"id":"aura_embers_frost","slot":"aura","attach":"root","parts":[{"name":"p","origin":[0,0,0],"size":[0.01,0.01,0.01],"pivot":[0,0,0],"rot":[0,0,0],"swatch":0},{"name":"p1","origin":[-0.4,-0.4,-0.4],"size":[0.8,0.8,0.8],"pivot":[0,0,0],"rot":[0,0,0],"swatch":0,"parent":"p","glow":true}],"anims":[{"type":"bob","args":[6,0.1],"part":"p"},{"type":"orbit","args":[6,9,0.03,16]}]}
