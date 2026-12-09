@@ -535,8 +535,14 @@ impl Component for WardrobeCard {
                         rect()
                             .width(Size::fill())
                             .height(Size::fill())
-                            .corner_radius(rounded(5.))
-                            .background(colors::page())
+                            .corner_radius(rounded(8.))
+                            // soft sunrise tile, like the Cosmetics Store; a touch warmer when worn
+                            .background(
+                                LinearGradient::new()
+                                    .angle(125.)
+                                    .stop((colors::with_alpha(colors::brand(), if self.equipped { 44 } else { 12 }), 0.))
+                                    .stop((colors::page(), 100.)),
+                            )
                             .border(hairline(colors::component_border()))
                             .overflow(Overflow::Clip)
                             .child(self.thumbnail.clone())
@@ -1104,5 +1110,70 @@ impl Component for CoverThumb {
                 )
                 .into_element(),
         }
+    }
+}
+
+#[cfg(test)]
+mod shot {
+    use super::*;
+
+    fn card(name: &str, detail: &str, equipped: bool, selected: bool, badge: Option<Badge>, tint: Color) -> Element {
+        WardrobeCard {
+            name: name.into(),
+            detail: detail_text(detail),
+            action_label: if equipped { "Equipped" } else { "Equip" },
+            action_icon: if equipped { IconType::Check } else { IconType::Plus },
+            equipped,
+            action_enabled: true,
+            selected,
+            badge,
+            thumbnail: rect()
+                .width(Size::fill())
+                .height(Size::fill())
+                .center()
+                .child(rect().width(Size::px(70.)).height(Size::px(90.)).corner_radius(rounded(8.)).background(tint))
+                .into_element(),
+            menu: Vec::new(),
+            rename: None,
+            enabled: true,
+            swatches: Vec::new(),
+            on_pick: None,
+            on_select: EventHandler::new(|()| {}),
+            on_action: EventHandler::new(|()| {}),
+        }
+        .into_element()
+    }
+
+    fn app() -> impl IntoElement {
+        crate::hooks::use_provide_station(crate::state::AppState::default);
+        let cards = [
+            card("Sunrise", "Equipped", true, false, Some(Badge::text("WORN", BadgeStyle::Accent)), Color::from_rgb(255, 196, 0)),
+            card("Galaxy", "Owned", false, true, Some(Badge::text("NEW", BadgeStyle::New)), Color::from_rgb(138, 90, 255)),
+            card("Cherry", "600 coins", false, false, None, Color::from_rgb(255, 160, 200)),
+            card("Frost", "400 coins", false, false, Some(Badge::text("SALE", BadgeStyle::Sale)), Color::from_rgb(150, 210, 255)),
+        ];
+        let mut row = rect().horizontal().width(Size::fill()).spacing(16.).content(Content::Flex);
+        for c in cards {
+            row = row.child(rect().width(Size::flex(1.)).height(Size::px(260.)).child(c));
+        }
+        rect()
+            .vertical()
+            .width(Size::fill())
+            .height(Size::fill())
+            .background(colors::page())
+            .padding(Gaps::new_all(28.))
+            .spacing(16.)
+            .child(label().text("Wardrobe").font_size(text_size(30.)).font_weight(FontWeight::BOLD).color(colors::fg_primary()))
+            .child(row)
+    }
+
+    #[test]
+    #[ignore]
+    fn wardrobe_shot() {
+        let path = std::env::var("SOLAR_WARDROBE_PNG").expect("SOLAR_WARDROBE_PNG");
+        use freya_testing::prelude::*;
+        let mut test = TestingRunner::new(app as fn() -> _, Size2D::new(980., 380.), |_| {}, 1.0).0;
+        test.poll(std::time::Duration::from_millis(16), std::time::Duration::from_millis(400));
+        test.render_to_file(path);
     }
 }

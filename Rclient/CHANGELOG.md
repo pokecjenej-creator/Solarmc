@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Launcher: the Wardrobe cards now match the store - item previews sit on the same soft sunrise tile, warmer on what you're wearing.
 - Launcher: the Cosmetics Store looks nicer - a sunrise balance banner with how you earn coins, item previews on tinted tiles, and a clear Wearing / Owned badge on what you have.
 - Solar Client for Windows, macOS and Linux: every version is built for all three, and each installer updates from the build made for its own system.
 - Launcher: the What's new card after an update has a sunrise picture with the new version number.
