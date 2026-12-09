@@ -1,5 +1,36 @@
 # Solar Client changelog
 
+## 1.0.44 (2026-12-09)
+
+- Launcher: the Wardrobe cards now match the store - item previews sit on the same soft sunrise tile, warmer on what you're wearing.
+- Launcher: the Cosmetics Store looks nicer - a sunrise balance banner with how you earn coins, item previews on tinted tiles, and a clear Wearing / Owned badge on what you have.
+- Solar Client for Windows, macOS and Linux: every version is built for all three, and each installer updates from the build made for its own system.
+- Launcher: the What's new card after an update has a sunrise picture with the new version number.
+- solarmc.fun has a Download page with the installer for each system and an Updates page that lists every update by itself as it goes out.
+- The Wardrobe is now the Cosmetics tab of Solar Settings: your player on the left, the slots (Cape, Hat, Aura, Boots, Wings, Pet, Face, Emotes, Outfits) on top and the items as cards you scroll through with the mouse wheel. Hover one to try it on, click to wear it.
+- EvergreenHUD's own now-playing card no longer shows next to Solar's Music Player (the same song twice, one in OneConfig's look).
+- Launcher: Ctrl+K opens a quick jump box over any page. Type a few letters of a page, one of your versions or a setting, pick it with the arrows and press Enter.
+- Launcher: after an update, Home shows a small "What's new" card with this version's first changes. "Got it" or "All changes" hides it until the next update.
+- Launcher: "Rejoin <server>" under PLAY starts the picked version and joins the server you played on last.
+- Launcher: friends who are online show under PLAY with where they are; Join takes you to their server.
+- Launcher: partner server cards show live players and ping, refreshed every minute.
+- Launcher: resting the pointer on PLAY gets the game's files ready in the background, so it starts sooner.
+- Launcher: compact mode (button in the top bar) shrinks the launcher to a small window with only PLAY, the version and Rejoin; the full-launcher button brings everything back. The launcher remembers it.
+- Launcher: Home shows your newest screenshots and Solar Clips. A screenshot opens the viewer (copy it from there); a clip can be played, its link copied or sent to a friend in Solar chat.
+- Launcher: a quick PC check above the version picker warns when the game gets too little or too much memory, when the Java picked in settings is gone, or when the disk is almost full, with a Fix button.
+- Launcher: an event card on Home counts down to the start or the end of the current event (Winter Holidays, Corrupted Universe) and opens its rewards.
+- Launcher: a "This week" card on Home shows how long you played in the last 7 days and the server you played on most.
+- Launcher: your key binds, video settings, server list and mod settings are backed up before each launcher update and once a day before the first game. Settings → Launcher → Settings backups puts one back in one click.
+- Launcher: PvP, Balanced and Building under the version picker switch the game's video settings in one click (Building also turns Iris shaders on). Your settings are backed up first.
+- The game notes your FPS while you play; after the game the launcher tells you the average and 1% low and compares it with last week ("Last game" card on Home).
+- Launcher: "Invite to my server" on a friend (Friends page, "...") sends them an invite to the server you're on; in their launcher it's a card with Join.
+- Launcher: plan a game on the Friends page (what you play, the time, who). Friends get a card with "I'm in", and the launcher reminds you 10 minutes before and at the start, with Join.
+- Launcher: achievements on the Playtime page: badges for hours played, long sessions, day streaks, servers and the Winter Holidays event.
+- Launcher: a short tour of Home the first time the launcher opens.
+- Launcher: when Mojang releases a new Minecraft version you don't have yet, Home offers to add it in one click.
+- Launcher Admin: the Partners card is at the top and adds a server by default. A new partner server is pinged first, so you see straight away whether the address answers. Partner servers show on Home and at the top of Multiplayer in game.
+- Launcher: when a friend starts playing you get a notice like "Steve is playing on mc.hypixel.net" with Join, and the taskbar button flashes when the launcher is in the background or in the tray.
+
 ## 1.0.43 (2026-12-08)
 
 ### New
@@ -15,21 +46,6 @@
 ### Fixed
 - The sun in the pause menu opens the Solar screen, not SolarConfig.
 - Last visible OneClient/Polyfrost names, Linux packages land where CI looks.
-
-## Unreleased
-
-- New launch animation in game: a sun rising over the horizon with light rays, energy rings, embers, orbiting sparks and a glowing progress bar. The title pops in letter by letter and tips fade between each other.
-- The Mojang logo and the vanilla loading bar no longer flash over the Solar launch screen, and the fade into the menu is smooth.
-- The sun next to Options in the pause menu opens the Solar screen (like Right Shift) instead of going straight to SolarConfig.
-- Solar buttons are animated: the hover glow eases in, a gold stripe grows and a light sweeps across. The main menu opens with the sun dropping in under turning rays, the name popping in letter by letter and the buttons flying in one by one.
-- The winter snow and the stars on the connection screens move again (they stood still).
-- Launcher: the PLAY button glows and pulses while the game starts, and a bar under it shows how far along it is: how much is downloaded, how much is left, the speed and the time left.
-- Smooth screen transitions: when one menu opens another, the new one settles in under a fading veil instead of cutting (switch "Screen transitions" in SolarConfig settings). Menus opened from the game, inventories and chat stay instant.
-- Animated HUD: the HUD widgets slide in from the nearest screen edge one after another when you join a world or show the HUD again (switch "Animated HUD").
-- Smooth chat: a new chat line rises in instead of the whole chat jumping up (switch "Smooth chat").
-- Smooth hotbar: the selection frame glides to the new slot instead of jumping (switch "Smooth hotbar").
-- Launcher start screen: the Solar sun drops in with turning light rays and a breathing glow.
-- Launcher Wardrobe: animated Solar capes play in the 3D preview, and halos, crowns, ears, horns and the older auras and boots now show there too, moving like in game.
 
 ## 1.0.42 (2026-12-07)
 
