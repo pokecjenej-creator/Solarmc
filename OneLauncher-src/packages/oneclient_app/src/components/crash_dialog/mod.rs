@@ -88,18 +88,7 @@ impl Component for CrashDialog {
                     .center()
                     .on_press(move |_| outside_close.dismiss_game_crash(cluster_id))
                     .child(
-                        rect()
-                            .vertical()
-                            .width(Size::px(DIALOG_W))
-                            .height(Size::px(dialog_height(&crash)))
-                            .max_height(Size::window_percent(92.))
-                            .content(Content::Flex)
-                            .overflow(Overflow::Clip)
-                            .background(colors::page_elevated())
-                            .corner_radius(rounded(16.))
-                            .padding(Gaps::new_all(DIALOG_PADDING))
-                            .spacing(DIALOG_SPACING)
-                            .border(crate::ui::border_all_color(1., colors::component_border()))
+                        frame(&crash)
                             .on_press(|e: Event<PressEventData>| e.stop_propagation())
                             .child(header(&crash))
                             .child(subtitle(&crash))
@@ -118,15 +107,50 @@ impl Component for CrashDialog {
     }
 }
 
+/// `a` blended toward `b` by `t` (0 = a, 1 = b), opaque.
+fn mix(a: Color, b: Color, t: f32) -> Color {
+    let m = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * t).round() as u8;
+    Color::from_rgb(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
+}
+
+/// The dialog's box: same size as measured, a red glow fading down into the page colour.
+fn frame(crash: &GameCrash) -> Rect {
+    let base = colors::page_elevated();
+    rect()
+        .vertical()
+        .width(Size::px(DIALOG_W))
+        .height(Size::px(dialog_height(crash)))
+        .max_height(Size::window_percent(92.))
+        .content(Content::Flex)
+        .overflow(Overflow::Clip)
+        .background(
+            LinearGradient::new()
+                .angle(0.)
+                .stop((mix(base, colors::danger(), 0.12), 0.))
+                .stop((base, 28.))
+                .stop((base, 100.)),
+        )
+        .corner_radius(rounded(18.))
+        .padding(Gaps::new_all(DIALOG_PADDING))
+        .spacing(DIALOG_SPACING)
+        .border(crate::ui::border_all_color(1., colors::danger().with_a(90)))
+        .shadow(Shadow::from((0., 16., 48., -12., colors::danger().with_a(70))))
+}
+
 fn header(crash: &GameCrash) -> impl IntoElement {
     rect()
         .horizontal()
         .cross_align(Alignment::Center)
         .spacing(10.)
         .child(
-            Icon::new(IconType::AlertTriangle)
-                .size(20.)
-                .color(colors::danger()),
+            // fits HEADER_H
+            rect()
+                .center()
+                .width(Size::px(HEADER_H))
+                .height(Size::px(HEADER_H))
+                .corner_radius(rounded(8.))
+                .background(colors::danger().with_a(40))
+                .child(Icon::new(IconType::AlertTriangle).size(16.).color(colors::danger())),
         )
         .child(
             label()
@@ -297,7 +321,7 @@ fn card() -> Rect {
         .vertical()
         .width(Size::fill())
         .padding(Gaps::new_all(CARD_PADDING))
-        .corner_radius(rounded(8.))
+        .corner_radius(rounded(12.))
         .background(colors::component_bg())
         .border(crate::ui::border_all_color(1., colors::component_border()))
 }
@@ -634,6 +658,32 @@ fn remedy_button(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn picture_app() -> impl IntoElement {
+        crate::hooks::use_provide_station(crate::state::AppState::default);
+        let confirm = use_state(|| None::<String>);
+        let mut c = crash();
+        c.cause = Some("The game was given 1024 MB of memory, but this modpack needs about 3 GB.".to_string());
+        c.fixes = vec![fix("Raise the memory to 4096 MB in Settings → Minecraft → Memory."), fix("Close Chrome and other big programs before playing.")];
+        c.excerpt = vec!["java.lang.OutOfMemoryError: Java heap space".to_string(), "	at net.minecraft.client.Minecraft.run(Minecraft.java:812)".to_string()];
+        rect()
+            .width(Size::fill())
+            .height(Size::fill())
+            .center()
+            .background(colors::page())
+            .child(frame(&c).child(header(&c)).child(subtitle(&c)).child(body(&c, confirm)))
+    }
+
+    /// `SOLAR_CRASH_PNG=out.png cargo test -p oneclient_app --lib crash_dialog_picture -- --ignored`
+    #[test]
+    #[ignore]
+    fn crash_dialog_picture() {
+        let path = std::env::var("SOLAR_CRASH_PNG").expect("SOLAR_CRASH_PNG");
+        use freya_testing::prelude::*;
+        let mut test = TestingRunner::new(picture_app as fn() -> _, Size2D::new(680., 720.), |_| {}, 1.0).0;
+        test.poll(std::time::Duration::from_millis(16), std::time::Duration::from_millis(300));
+        test.render_to_file(path);
+    }
 
     fn crash() -> GameCrash {
         GameCrash {
