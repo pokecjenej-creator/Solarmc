@@ -845,6 +845,33 @@ struct AdminEventList {
     events: Vec<AdminEvent>,
 }
 
+/// A store item as the weekly-offer editor lists it.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct AdminOfferItem {
+    pub id: String,
+    pub name: String,
+    pub slot: String,
+    pub price: u32,
+}
+
+/// This week's offer, whether an admin picked it (else it is automatic), and every store item to pick from.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct AdminOffer {
+    pub offer: Offer,
+    pub pinned: bool,
+    pub items: Vec<AdminOfferItem>,
+}
+
+pub async fn admin_offer() -> Result<AdminOffer, String> {
+    launcher::off_ui(async { parse(call("admin_offer", json!({})).await?) }).await
+}
+
+/// Sets this week's offer as (item id, percent off); an empty list goes back to the automatic offer.
+pub async fn admin_offer_set(items: Vec<(String, u32)>) -> Result<AdminOffer, String> {
+    let items: Vec<_> = items.into_iter().map(|(id, off)| json!({ "id": id, "off": off })).collect();
+    launcher::off_ui(async move { parse(call("admin_offer_set", json!({ "items": items })).await?) }).await
+}
+
 pub async fn admin_events() -> Result<Vec<AdminEvent>, String> {
     launcher::off_ui(async { parse::<AdminEventList>(call("admin_events", json!({})).await?).map(|l| l.events) }).await
 }

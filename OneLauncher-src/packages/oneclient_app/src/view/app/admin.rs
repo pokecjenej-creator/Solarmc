@@ -408,6 +408,7 @@ impl Component for Admin {
             }))
             .child(updates_card)
             .child(events_card)
+            .child(super::offer_admin::OfferAdminCard)
             .child(super::solar_plus::PlusAdminCard)
             .child(news_list(news.read().clone(), delete_news))
             .child(players_table(&stats.read()));

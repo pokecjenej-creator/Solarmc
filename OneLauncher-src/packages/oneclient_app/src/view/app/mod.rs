@@ -9,6 +9,7 @@ mod corrupted;
 pub mod friends;
 mod store;
 mod referral;
+mod offer_admin;
 mod solar_plus;
 mod stats;
 mod wardrobe;
