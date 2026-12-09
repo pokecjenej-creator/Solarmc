@@ -69,6 +69,8 @@ pub struct LauncherSettings {
     pub dynamic_background_enabled: bool,
     /// Solar: pixel snow falling over the whole launcher
     pub snow_enabled: bool,
+    /// Solar: the look behind chat messages ("none", "night", "sunrise", "winter", "aurora", "forest", "candy")
+    pub chat_background: String,
     pub start_maximized: bool,
     /// Solar: the small launcher window with only PLAY and the version (compact mode)
     pub compact_window: bool,
@@ -139,6 +141,7 @@ impl Default for LauncherSettings {
             show_tray_icon: true,
             dynamic_background_enabled: true,
             snow_enabled: true,
+            chat_background: "night".to_string(),
             start_maximized: false,
             compact_window: false,
             animations_enabled: true,

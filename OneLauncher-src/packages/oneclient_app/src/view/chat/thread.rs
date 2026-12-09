@@ -57,6 +57,7 @@ pub(crate) struct ThreadView {
 impl Component for ThreadView {
     fn render(&self) -> impl IntoElement {
         let dispatch = use_dispatch();
+        let backdrop = crate::hooks::use_settings_snapshot().settings.chat_background.clone();
 
         let group_id = self.conversation.id;
         let own_id = self.own_id;
@@ -172,6 +173,8 @@ impl Component for ThreadView {
             .width(Size::flex(1.0))
             .height(Size::fill())
             .content(Content::Flex)
+            // Solar: the chat background picked in Settings > Appearance, soft enough to read over
+            .map(super::backdrop::gradient(&backdrop, 0.55), |el, g| el.background(g))
             .child(ThreadHeader {
                 conversation: self.conversation.clone(),
                 own_id,
