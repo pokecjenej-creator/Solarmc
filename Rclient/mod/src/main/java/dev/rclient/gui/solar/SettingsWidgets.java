@@ -24,8 +24,9 @@ public final class SettingsWidgets {
     private SettingsWidgets() {}
 
     public static final int ACCENT = Theme.YELLOW;
-    public static final int CARD = 0xFF17171C;
-    public static final int CARD_HOT = 0xFF1E1D22;
+    // cards with a faint warm tint, like the launcher's store cards
+    public static final int CARD = 0xFF1A141C;
+    public static final int CARD_HOT = 0xFF241A22;
     public static final int LINE = 0x1FFFFFFF;
     public static final int DIM = 0xFF8C8C96;
 

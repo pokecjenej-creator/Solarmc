@@ -16,6 +16,7 @@
       "dev.rclient.gametest.LaunchAnimationGameTest",
       "dev.rclient.gametest.CosmeticRecordGameTest",
       "dev.rclient.gametest.TitleIntroGameTest",
+      "dev.rclient.gametest.UiLookGameTest",
       "dev.rclient.gametest.MotionGameTest"
     ]
   },

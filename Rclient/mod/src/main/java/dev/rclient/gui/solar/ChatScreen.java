@@ -50,7 +50,15 @@ public class ChatScreen extends Screen {
     /** The chat whose first page was asked for (failed loads are retried by the poll, not every tick). */
     private String requested;
 
-    private record Line(String text, int color, String time) {}
+    /**
+     * One drawn row: a sender header, a row of a message's text (body; msg says which message, bubbleW how wide its
+     * bubble is) or an empty gap. Your own messages sit on the right.
+     */
+    private record Line(String text, int color, String time, int msg, boolean mine, boolean body, int bubbleW) {
+        static Line gap() { return new Line("", 0, null, -1, false, false, 0); }
+    }
+
+    private static final int BUBBLE_MINE = 0xE6A8461C, BUBBLE_OTHER = 0xD82A1F36, BUBBLE_PAD = 5;
 
     public ChatScreen(Screen parent) {
         this(parent, null, null);
@@ -73,7 +81,8 @@ public class ChatScreen extends Screen {
         return (width - panelW()) / 2;
     }
 
-    private String token() {
+    /** The signed-in access token, or null (protected: the UI game test shows the chat with sample data). */
+    protected String token() {
         Minecraft mc = Minecraft.getInstance();
         String t = mc.getUser().getAccessToken();
         return t == null || t.length() < 20 ? null : t;
@@ -155,7 +164,7 @@ public class ChatScreen extends Screen {
 
     // ---- network ----
 
-    private void loadChannels() {
+    protected void loadChannels() {
         String t = token();
         if (t == null || channelsInFlight) return;
         channelsInFlight = true;
@@ -196,7 +205,7 @@ public class ChatScreen extends Screen {
         return pendingUuid == null || me == null ? null : ChatJson.dmChannel(me, pendingUuid);
     }
 
-    private void loadHistory() {
+    protected void loadHistory() {
         String t = token();
         String channel = selected;
         if (t == null || channel == null || historyInFlight) return;
@@ -280,7 +289,7 @@ public class ChatScreen extends Screen {
         });
     }
 
-    private void markRead(long newest) {
+    protected void markRead(long newest) {
         String t = token();
         if (t == null || newest <= readSent || selected == null) return;
         readSent = newest;
@@ -419,16 +428,24 @@ public class ChatScreen extends Screen {
         ZoneId zone = ZoneId.systemDefault();
         String lastSender = null;
         long lastMillis = 0;
+        // bubbles take at most three quarters of the width, like a phone chat
+        int wrapW = Math.max(40, maxW * 3 / 4 - BUBBLE_PAD * 2);
+        int index = 0;
         for (ChatJson.Message m : messages) {
             long at = millis(m.at());
             boolean header = !m.sender().equals(lastSender) || at - lastMillis > 5 * 60_000L;
             if (header) {
-                if (lastSender != null) lines.add(new Line("", 0, null));
-                lines.add(new Line(m.name(), m.mine() ? Theme.YELLOW : Theme.YELLOW_LIGHT, ChatJson.time(m.at(), now, zone)));
+                if (lastSender != null) lines.add(Line.gap());
+                lines.add(new Line(m.mine() ? "You" : m.name(), m.mine() ? Theme.YELLOW : Theme.YELLOW_LIGHT,
+                        ChatJson.time(m.at(), now, zone), -1, m.mine(), false, 0));
             }
-            for (String l : wrap(font, m.body(), maxW)) lines.add(new Line(l, Theme.TEXT, null));
+            List<String> rows = wrap(font, m.body(), wrapW);
+            int bw = 0;
+            for (String r : rows) bw = Math.max(bw, font.width(r));
+            for (String r : rows) lines.add(new Line(r, m.mine() ? 0xFFFFF4E0 : Theme.TEXT, null, index, m.mine(), true, bw + BUBBLE_PAD * 2));
             lastSender = m.sender();
             lastMillis = at;
+            index++;
         }
         if (keepPlace && lineScroll > 0) lineScroll += Math.max(0, lines.size() - before);
         keepPlace = false;
@@ -479,7 +496,7 @@ public class ChatScreen extends Screen {
         }
         int rx = x + LIST_W + 6, rw = w - LIST_W - 6;
         int top = 40, bottom = height - 34;
-        SolarUi.panel(ctx, rx, top, rw, bottom - BTN_H - 4 - top);
+        backdrop(ctx, rx, top, rw, bottom - BTN_H - 4 - top);
         if (channels == null) {
             ctx.drawString(font, note != null && noteIsError ? fit(font, note, rw - 12) : "Loading…", rx + 6, top + 6,
                     note != null && noteIsError ? RED : Theme.TEXT_DIM, false);
@@ -506,17 +523,57 @@ public class ChatScreen extends Screen {
                 if (start == 0 && more) {
                     ctx.drawString(font, loadingOlder ? "Loading…" : "Scroll up for older messages", rx + 6, top + 4, Theme.TEXT_DIM, false);
                 }
+                // bubbles first: one per message, from its first to its last visible row
+                int by = y;
+                for (int i = start; i < end; i++, by += LINE_H) {
+                    Line l = lines.get(i);
+                    if (!l.body() || (i > start && lines.get(i - 1).msg() == l.msg())) continue;
+                    int rows = 1;
+                    while (i + rows < end && lines.get(i + rows).msg() == l.msg()) rows++;
+                    int bx = l.mine() ? rx + rw - 6 - l.bubbleW() : rx + 6;
+                    SolarUi.round(ctx, bx, by - 2, l.bubbleW(), rows * LINE_H + 2, 4, l.mine() ? BUBBLE_MINE : BUBBLE_OTHER);
+                    if (l.mine()) ctx.fill(bx + 3, by - 2, bx + l.bubbleW() - 3, by - 1, 0x40FFD27A);
+                }
                 for (int i = start; i < end; i++, y += LINE_H) {
                     Line l = lines.get(i);
                     if (l.text().isEmpty()) continue;
-                    ctx.drawString(font, l.text(), rx + 6, y, l.color(), false);
-                    if (l.time() != null) ctx.drawString(font, l.time(), rx + 10 + font.width(l.text()), y, Theme.TEXT_DIM, false);
+                    if (l.body()) {
+                        int tx = l.mine() ? rx + rw - 6 - l.bubbleW() + BUBBLE_PAD : rx + 6 + BUBBLE_PAD;
+                        ctx.drawString(font, l.text(), tx, y, l.color(), false);
+                    } else if (l.mine()) {
+                        // your own header on the right: time, then "You"
+                        int nx = rx + rw - 6 - font.width(l.text());
+                        ctx.drawString(font, l.text(), nx, y, l.color(), true);
+                        if (l.time() != null) ctx.drawString(font, l.time(), nx - 4 - font.width(l.time()), y, Theme.TEXT_DIM, false);
+                    } else {
+                        ctx.drawString(font, l.text(), rx + 6, y, l.color(), true);
+                        if (l.time() != null) ctx.drawString(font, l.time(), rx + 10 + font.width(l.text()), y, Theme.TEXT_DIM, false);
+                    }
                 }
             }
         }
         if (note != null) {
             ctx.drawString(font, fit(font, note, w - 106), x + 106, height - 22, noteIsError ? RED : Theme.TEXT_DIM, false);
         }
+    }
+
+    /** A warm colour picked from a name (always the same one for the same name). */
+    static int avatarColor(String name) {
+        int[] palette = {0xFFD8602A, 0xFFB8326A, 0xFF7A4ACF, 0xFF2A8ACF, 0xFF2E9A8A, 0xFFC8962A, 0xFFCF4A4A, 0xFF5A6ADF};
+        return palette[Math.floorMod(name.hashCode(), palette.length)];
+    }
+
+    /** The chat's background: a night-to-sunrise gradient with a few stars and the Solar yellow top edge. */
+    static void backdrop(GuiGraphics ctx, int x, int y, int w, int h) {
+        SolarUi.gradient(ctx, x, y, w, h, 0xD80E0818, 0xD8301424);
+        for (int i = 0; i < w * h / 900; i++) {
+            long r = (i + 1) * 2654435761L;
+            int sx = x + 2 + (int) ((r >>> 7) % Math.max(1, w - 4)), sy = y + 2 + (int) ((r >>> 17) % Math.max(1, h * 2 / 3));
+            ctx.fill(sx, sy, sx + 1, sy + 1, (int) ((r >>> 3) % 3) == 0 ? 0x70FFF4C0 : 0x40FFFFFF);
+        }
+        // a low sun glow along the bottom edge
+        SolarUi.gradient(ctx, x, y + h - Math.min(24, h / 3), w, Math.min(24, h / 3), 0x00FF7A1A, 0x30FF7A1A);
+        ctx.fill(x, y, x + w, y + 1, 0xAAFFC400);
     }
 
     static String fit(Font font, String s, int max) {
@@ -546,10 +603,19 @@ public class ChatScreen extends Screen {
             if (selected) ctx.fill(x + 1, y + 1, x + 3, y + getHeight() - 1, Theme.YELLOW);
             String badge = c.unread() <= 0 ? null : c.unread() > 99 ? "99+" : String.valueOf(c.unread());
             int badgeW = badge == null ? 0 : font.width(badge) + 6;
-            String prefix = "party".equals(c.kind()) ? "Party" : "club".equals(c.kind()) ? "Club · " + c.title() : c.title();
-            ctx.drawString(font, fit(font, prefix, w - 10 - badgeW), x + 6, y + 3, selected || hot() ? Theme.YELLOW_LIGHT : Theme.TEXT, true);
+            // a coloured tile with the first letter: green for clubs, blue for the party, a colour of their own for friends
+            boolean party = "party".equals(c.kind()), club = "club".equals(c.kind());
+            String title = party ? "Party" : c.title();
+            int tile = party ? 0xFF3A7ADF : club ? 0xFF2E9A5A : avatarColor(title);
+            int ts = getHeight() - 6;
+            SolarUi.round(ctx, x + 5, y + 3, ts, ts, 3, tile);
+            String letter = title.isEmpty() ? "?" : title.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
+            ctx.drawString(font, letter, x + 5 + (ts - font.width(letter)) / 2 + 1, y + 3 + (ts - 8) / 2 + 1, 0xFFFFFFFF, true);
+            int tx = x + 9 + ts, tw = w - (tx - x) - 4;
+            String prefix = club ? "Club · " + title : title;
+            ctx.drawString(font, fit(font, prefix, tw - badgeW), tx, y + 3, selected || hot() ? Theme.YELLOW_LIGHT : Theme.TEXT, true);
             String preview = c.last() == null ? "No messages yet" : (c.isDm() ? "" : c.last().name() + ": ") + c.last().body();
-            ctx.drawString(font, fit(font, preview, w - 10), x + 6, y + 12, Theme.TEXT_DIM, false);
+            ctx.drawString(font, fit(font, preview, tw), tx, y + 12, Theme.TEXT_DIM, false);
             if (badge != null) {
                 int bx = x + w - badgeW - 3;
                 ctx.fill(bx, y + 2, bx + badgeW, y + 11, Theme.YELLOW);

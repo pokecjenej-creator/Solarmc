@@ -946,13 +946,22 @@ public class SolarSettingsScreen extends Screen {
     public void renderBackground(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
         super.renderBackground(ctx, mouseX, mouseY, delta);
         int x = px(), y = py(), w = pw(), h = ph(), sb = sidebar();
-        // panel with a soft shadow, the sidebar a shade darker
+        // panel with a soft shadow and a warm night tint, the sidebar a shade darker
         SolarUi.round(ctx, x - 2, y - 1, w + 4, h + 4, 9, 0x40000000);
-        SolarUi.roundBorder(ctx, x, y, w, h, 8, 0xF40F0F13, 0x30FFFFFF);
-        SolarUi.round(ctx, x + 1, y + 1, sb, h - 2, 7, 0xF40B0B0E);
-        ctx.fill(x + sb - 6, y + 1, x + sb + 1, y + h - 1, 0xF40B0B0E);
+        SolarUi.roundBorder(ctx, x, y, w, h, 8, 0xF4130E16, 0x34FFD27A);
+        // the content side fades from night at the top to a hint of sunrise at the bottom
+        SolarUi.gradient(ctx, x + sb + 2, y + 9, w - sb - 3, h - 18, 0x00000000, 0x1CFF7A1A);
+        SolarUi.round(ctx, x + 1, y + 1, sb, h - 2, 7, 0xF40D0911);
+        ctx.fill(x + sb - 6, y + 1, x + sb + 1, y + h - 1, 0xF40D0911);
+        // a little sun behind the Solar logo, glowing into the sidebar
+        SolarUi.gradient(ctx, x + 1, y + 1, sb, 40, 0x30FF9A2A, 0x00FF9A2A);
         ctx.fill(x + sb + 1, y + 8, x + sb + 2, y + h - 8, SettingsWidgets.LINE);
-        SolarUi.gradient(ctx, x + sb + 2, y + 1, w - sb - 3, 30, 0x14FFC400, 0x00FFC400);
+        SolarUi.gradient(ctx, x + sb + 2, y + 1, w - sb - 3, 30, 0x18FFC400, 0x00FFC400);
+        // sunrise line along the top edge
+        int seg = Math.max(1, (w - 16) / 3);
+        ctx.fill(x + 8, y, x + 8 + seg, y + 1, 0xCC3A1430);
+        ctx.fill(x + 8 + seg, y, x + 8 + 2 * seg, y + 1, 0xCCFF7A1A);
+        ctx.fill(x + 8 + 2 * seg, y, x + w - 8, y + 1, 0xCCFFC400);
         // nav highlight slides to the open tab
         float ny = SettingsWidgets.anim("nav", navY(tab.ordinal()), 14);
         int hy = Math.round(ny);
@@ -961,12 +970,12 @@ public class SolarSettingsScreen extends Screen {
         // search box
         if (searchShown && search != null) {
             boolean f = search.isFocused();
-            SolarUi.roundBorder(ctx, searchX(), y + 8, searchW() - 2, 16, 5, 0xFF17171C, f ? 0xCCFFC400 : 0x26FFFFFF);
+            SolarUi.roundBorder(ctx, searchX(), y + 8, searchW() - 2, 16, 5, 0xFF1A141C, f ? 0xCCFFC400 : 0x26FFFFFF);
             Icon.SEARCH.draw(ctx, searchX() + 2, y + 8, f ? Theme.YELLOW : SettingsWidgets.DIM);
         }
         for (int[] r : rows) {
             boolean hot = mouseX >= r[0] && mouseX < r[0] + r[2] && mouseY >= r[1] && mouseY < r[1] + r[3];
-            SolarUi.round(ctx, r[0], r[1], r[2], r[3], 5, hot ? 0xFF1D1D24 : 0xFF17171C);
+            SolarUi.round(ctx, r[0], r[1], r[2], r[3], 5, hot ? 0xFF241A22 : 0xFF1A141C);
         }
         for (int[] r : warnings) {
             SolarUi.roundBorder(ctx, r[0], r[1], r[2], r[3], 5, 0xFF2A1A0E, 0xAAFF8A3D);
@@ -977,12 +986,12 @@ public class SolarSettingsScreen extends Screen {
         for (EditBox b : inputs) {
             if (!children().contains(b)) continue;
             boolean f = b.isFocused();
-            SolarUi.roundBorder(ctx, b.getX() - 5, b.getY() - 3, b.getWidth() + 10, CTRL_H, 4, 0xFF111115, f ? 0xCCFFC400 : 0x30FFFFFF);
+            SolarUi.roundBorder(ctx, b.getX() - 5, b.getY() - 3, b.getWidth() + 10, CTRL_H, 4, 0xFF140F16, f ? 0xCCFFC400 : 0x30FFFFFF);
         }
         if (playerY >= 0) drawPlayer(ctx, playerY);
         for (Card c : cards) drawCardBack(ctx, c, mouseX, mouseY);
         if (tab == Tab.COSMETICS && open == null && openExt == null) {
-            SolarUi.round(ctx, cx(), cy(), PREVIEW_W, ch(), 6, 0xFF101014);
+            SolarUi.round(ctx, cx(), cy(), PREVIEW_W, ch(), 6, 0xFF120D14);
             SolarUi.gradient(ctx, cx() + 1, cy() + ch() / 2, PREVIEW_W - 2, ch() / 2 - 1, 0x00FFC400, 0x14FFC400);
             for (ItemCard c : items) drawItemBack(ctx, c, mouseX, mouseY);
         }
