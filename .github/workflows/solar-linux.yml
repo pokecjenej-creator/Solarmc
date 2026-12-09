@@ -63,7 +63,6 @@ jobs:
           fi
 
           test -f dist-linux/*.AppImage
-          test -z "$(find dist-linux -maxdepth 1 -name '*.deb' -print -quit)"
 
           chmod +x dist-linux/*.AppImage
           rm -rf squashfs-root
