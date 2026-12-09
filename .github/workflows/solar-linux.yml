@@ -104,5 +104,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: solar-client-linux
-          path: dist-linux/*.AppImage
+          # the .sig (made with the UPDATER_KEY secrets) is what ci_publish.py needs to offer the update
+          path: |
+            dist-linux/*.AppImage
+            dist-linux/*.AppImage.sig
           retention-days: 14
