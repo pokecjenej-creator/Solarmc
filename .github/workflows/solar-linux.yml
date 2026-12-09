@@ -1,6 +1,6 @@
-# Builds the Solar Client launcher for Linux (AppImage + .deb) on an Ubuntu 22.04 runner.
+# Builds the Solar Client launcher for Linux (AppImage only) on an Ubuntu 22.04 runner.
 # Manual only (Actions tab -> "Solar Client Linux build" -> Run workflow); it never publishes:
-# the packages are kept as a workflow artifact for 14 days. Unsigned (no updater .sig) - real
+# the package is kept as a workflow artifact for 14 days. Unsigned (no updater .sig) - real
 # releases still go through Rclient/release/release.ps1.
 name: Solar Client Linux build
 
@@ -24,7 +24,7 @@ jobs:
             libfontconfig1-dev libfreetype6-dev libgl1-mesa-dev libegl1-mesa-dev \
             libx11-dev libx11-xcb-dev libxcursor-dev libxi-dev libxrandr-dev \
             libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libdbus-1-dev libgtk-3-dev \
-            libfuse2 squashfs-tools desktop-file-utils dpkg-dev
+            libfuse2 squashfs-tools desktop-file-utils
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -35,7 +35,7 @@ jobs:
       - name: Install cargo-packager
         run: cargo install cargo-packager --version 0.11.8 --locked
 
-      - name: Build and package
+      - name: Build and package AppImage
         env:
           SOLAR_BUILD_DIR: ${{ github.workspace }}/OneLauncher-src
         run: |
@@ -49,29 +49,30 @@ jobs:
           WATCHER=$!
           trap 'kill $WATCHER 2>/dev/null || true' EXIT
 
-          bash Rclient/release/linux/build-linux.sh OneLauncher-src dist-linux
-      
-      - name: List outputs
-        if: always()
-        run: |
-          echo "--- dist-linux ---"; ls -la dist-linux || true
-          echo "--- out ---"; find OneLauncher-src/out -maxdepth 2 \( -name '*.deb' -o -name '*.AppImage' \) -ls || true
-      
+          bash Rclient/release/linux/build-linux.sh \
+            OneLauncher-src \
+            "$GITHUB_WORKSPACE/dist-linux" \
+            appimage
+
       - name: Smoke check
         run: |
           file OneLauncher-src/target/rclient/SolarClient
-          ldd OneLauncher-src/target/rclient/SolarClient | grep -c "not found" && exit 1 || true
-          dpkg-deb --info dist-linux/*.deb
+          if ldd OneLauncher-src/target/rclient/SolarClient | grep -q "not found"; then
+            echo "Unresolved shared-library dependency found" >&2
+            exit 1
+          fi
+
+          test -f dist-linux/*.AppImage
+          test -z "$(find dist-linux -maxdepth 1 -name '*.deb' -print -quit)"
+
           chmod +x dist-linux/*.AppImage
-          dist-linux/*.AppImage --appimage-extract >/dev/null && ls squashfs-root
+          rm -rf squashfs-root
+          dist-linux/*.AppImage --appimage-extract >/dev/null
+          test -d squashfs-root
+          ls squashfs-root
 
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
           name: solar-client-linux
-          path: |
-            dist-linux/*
-            OneLauncher-src/out/*.AppImage
-            OneLauncher-src/out/*.deb
+          path: dist-linux/*.AppImage
           retention-days: 14
-          if-no-files-found: warn
