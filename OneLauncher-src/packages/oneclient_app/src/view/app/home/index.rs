@@ -182,6 +182,7 @@ impl Component for Home {
                         .child(news_section(news.read().clone())),
                 ),
             )
+            .child(super::whats_new::WhatsNewCard)
             .maybe_child(msa.popup())
     }
 }

@@ -4,6 +4,8 @@
 
 - The Wardrobe is now the Cosmetics tab of Solar Settings: your player on the left, the slots (Cape, Hat, Aura, Boots, Wings, Pet, Face, Emotes, Outfits) on top and the items as cards you scroll through with the mouse wheel. Hover one to try it on, click to wear it.
 - EvergreenHUD's own now-playing card no longer shows next to Solar's Music Player (the same song twice, one in OneConfig's look).
+- Launcher: Ctrl+K opens a quick jump box over any page. Type a few letters of a page, one of your versions or a setting, pick it with the arrows and press Enter.
+- Launcher: after an update, Home shows a small "What's new" card with this version's first changes. "Got it" or "All changes" hides it until the next update.
 
 ## 1.0.43 (2026-12-08)
 

@@ -42,6 +42,11 @@ struct Item {
     dot: bool,
 }
 
+/// The sidebar's pages (icon, name, where it goes), for the Ctrl+K quick jump.
+pub(crate) fn sidebar_pages(admin: bool) -> Vec<(IconType, &'static str, Route)> {
+    items(&Route::Home {}, admin, false).into_iter().map(|i| (i.icon, i.label, i.target)).collect()
+}
+
 fn items(route: &Route, admin: bool, unread_chats: bool) -> Vec<Item> {
     let mut list = vec![
         Item { icon: IconType::Play, label: "Home", target: Route::Home {}, active: *route == Route::Home {}, dot: false },

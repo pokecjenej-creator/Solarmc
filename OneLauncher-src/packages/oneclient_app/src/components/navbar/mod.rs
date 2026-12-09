@@ -4,6 +4,7 @@ mod sidebar;
 
 pub use app_navbar::Navbar as AppNavbar;
 pub use onboarding_navbar::OnboardingNavbar;
+pub(crate) use sidebar::sidebar_pages;
 pub use sidebar::{Sidebar, sidebar_width, use_is_admin, use_sidebar_collapsed};
 
 use freya::prelude::*;

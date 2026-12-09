@@ -119,6 +119,7 @@ impl Component for AppShell {
                     .filter(|_| game.error.is_none())
                     .map(|crash| CrashDialog { crash }.into_element()),
             )
+            .child(crate::layout::QuickJump)
     }
 }
 
