@@ -1,5 +1,14 @@
 # Solar Client changelog
 
+## Unreleased
+
+- Launcher: a weekly offer in the Cosmetics Store: four items 20 to 40 % off from Monday to Monday, with a countdown, a "-30 %" badge and the normal price next to the offer price.
+- Launcher Admin: pick the week's offer and its discounts yourself, or leave it on the automatic pick.
+- Launcher: the Home cards got the store's look: the event card has the sunrise, This week shows a bar for each of the last 7 days, and Last game shows if your FPS went up or down and how steady the game ran.
+- Launcher: Settings and the crash window match the store too: icons in coloured chips, softer cards.
+- Solar Client for macOS: the installer window says Solar Client (it still said OneClient).
+- solarmc.fun links show a big Solar Client preview in Discord and other apps.
+
 ## 1.0.44 (2026-12-09)
 
 - Launcher: the Wardrobe cards now match the store - item previews sit on the same soft sunrise tile, warmer on what you're wearing.
