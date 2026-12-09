@@ -94,6 +94,67 @@ public final class Emotes {
         PLAYER.onLocalInput(moved, o.keyJump.isDown(), o.keyShift.isDown(), screen);
         PLAYER.tick(System.currentTimeMillis());
         EmoteSync.tick(mc);
+        duos(mc);
+    }
+
+    /** Bursts of particles still to come: when (ms), what, where. */
+    private record PendingBurst(long atMs, DuoEmotes.Particle particle, double x, double y, double z) {}
+    private static final java.util.List<PendingBurst> BURSTS = new java.util.ArrayList<>();
+
+    /** Two players close together playing the same duo emote: both switch to the together animation. */
+    private static void duos(Minecraft mc) {
+        if (mc.level == null) return;
+        long now = System.currentTimeMillis();
+        java.util.List<DuoEmotes.Actor> actors = new java.util.ArrayList<>();
+        for (Player p : mc.level.players()) {
+            if (p.distanceToSqr(mc.player) > 32 * 32) continue;
+            String e = PLAYER.current(p.getUUID(), now);
+            if (DuoEmotes.isInvite(e)) actors.add(new DuoEmotes.Actor(p.getUUID(), p.getX(), p.getY(), p.getZ(), e));
+        }
+        if (actors.size() >= 2) {
+            for (DuoEmotes.Pair pair : DuoEmotes.pairs(actors)) {
+                if (def(pair.together()) == null) continue;
+                Player a = mc.level.getPlayerByUUID(pair.first()), b = mc.level.getPlayerByUUID(pair.second());
+                if (a == null || b == null) continue;
+                String invite = pair.together().substring(0, pair.together().length() - 3);
+                PLAYER.start(pair.first(), pair.together(), now);
+                PLAYER.start(pair.second(), pair.together(), now);
+                DuoEmotes.Burst burst = DuoEmotes.burst(invite);
+                if (burst == null) continue;
+                double x = (a.getX() + b.getX()) / 2, y = (a.getY() + b.getY()) / 2 + 1.4, z = (a.getZ() + b.getZ()) / 2;
+                for (int t : burst.ticks()) BURSTS.add(new PendingBurst(now + t * 50L, burst.particle(), x, y, z));
+            }
+        }
+        if (BURSTS.isEmpty()) return;
+        var it = BURSTS.iterator();
+        while (it.hasNext()) {
+            PendingBurst pb = it.next();
+            if (pb.atMs() > now) continue;
+            it.remove();
+            if (now - pb.atMs() < 2000) spawn(mc, pb);
+        }
+    }
+
+    private static void spawn(Minecraft mc, PendingBurst pb) {
+        net.minecraft.core.particles.ParticleOptions type = switch (pb.particle()) {
+            case HEART -> net.minecraft.core.particles.ParticleTypes.HEART;
+            case HAPPY -> net.minecraft.core.particles.ParticleTypes.HAPPY_VILLAGER;
+            case FIREWORK -> net.minecraft.core.particles.ParticleTypes.FIREWORK;
+            case SNOW -> net.minecraft.core.particles.ParticleTypes.SNOWFLAKE;
+            case NOTE -> net.minecraft.core.particles.ParticleTypes.NOTE;
+            case TOTEM -> net.minecraft.core.particles.ParticleTypes.TOTEM_OF_UNDYING;
+            case CRIT -> net.minecraft.core.particles.ParticleTypes.CRIT;
+            case SPARK -> net.minecraft.core.particles.ParticleTypes.END_ROD;
+        };
+        java.util.Random r = new java.util.Random();
+        int n = pb.particle() == DuoEmotes.Particle.HEART || pb.particle() == DuoEmotes.Particle.NOTE ? 5 : 14;
+        for (int i = 0; i < n; i++) {
+            double vx = (r.nextDouble() - 0.5) * 0.3, vy = r.nextDouble() * 0.25, vz = (r.nextDouble() - 0.5) * 0.3;
+            // the note particle takes its colour from the first speed value
+            if (pb.particle() == DuoEmotes.Particle.NOTE) { vx = r.nextDouble(); vy = 0; vz = 0; }
+            mc.level.addParticle(type, pb.x() + (r.nextDouble() - 0.5) * 0.6, pb.y() + (r.nextDouble() - 0.5) * 0.4,
+                    pb.z() + (r.nextDouble() - 0.5) * 0.6, vx, vy, vz);
+        }
     }
 
     /** Called after the vanilla pose is set up: adds the emote's bone poses for the player with this entity id. */
