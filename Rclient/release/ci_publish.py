@@ -4,7 +4,7 @@
 
 <dist dir> holds the workflow artifacts, one folder each (actions/download-artifact):
     solar-client-windows/            SolarClient_<v>_x64-setup.exe + .sig
-    solar-client-linux/              *.AppImage + .sig, *.deb
+    solar-client-linux/              *.AppImage + .sig
     solar-client-macos-<target>/     *.app.tar.gz + .sig, SolarClient-<v>-<arch>.dmg
 
 Each system's launcher updates from its own build (the updater asks for windows-x86_64, linux-x86_64,
@@ -61,9 +61,6 @@ def plan(version: str, dist: Path):
         name = f"SolarClient-{version}-x86_64.AppImage"
         uploads.append((appimage, name))
         platforms["linux-x86_64"] = (name, Path(str(appimage) + ".sig"), "appimage")
-    deb = one(lin, "*.deb")
-    if deb:
-        uploads.append((deb, f"SolarClient-{version}-amd64.deb"))
 
     for folder in sorted(dist.glob("solar-client-macos-*")):
         arch = "aarch64" if "aarch64" in folder.name else "x86_64"

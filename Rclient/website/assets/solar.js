@@ -13,7 +13,6 @@ const Solar = (() => {
     ],
     linux: [
       { label: "Download AppImage", note: "Any distro, updates itself", url: `${FILES}/SolarClient-x86_64.AppImage` },
-      { label: "Download .deb", note: "Ubuntu, Debian, Mint", url: `${FILES}/SolarClient-amd64.deb` },
     ],
   };
 

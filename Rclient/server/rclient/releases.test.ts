@@ -2,9 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { releaseView, stableDownloads } from "./releases.ts";
 
-test("stable names for the .deb and the Mac disk images", () => {
+test("stable names for the Mac disk images", () => {
   assert.deepEqual(stableDownloads("1.0.44", ["windows-x86_64", "linux-x86_64", "macos-aarch64", "macos-x86_64"]), [
-    ["SolarClient-1.0.44-amd64.deb", "SolarClient-amd64.deb"],
     ["SolarClient-1.0.44-aarch64.dmg", "SolarClient-aarch64.dmg"],
     ["SolarClient-1.0.44-x86_64.dmg", "SolarClient-x86_64.dmg"],
   ]);

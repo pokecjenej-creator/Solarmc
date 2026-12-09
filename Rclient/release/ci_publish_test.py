@@ -22,7 +22,6 @@ class PlanTest(unittest.TestCase):
                 "solar-client-windows/SolarClient_1.0.44_x64-setup.exe.sig",
                 "solar-client-linux/solar-client_1.0.44_x86_64.AppImage",
                 "solar-client-linux/solar-client_1.0.44_x86_64.AppImage.sig",
-                "solar-client-linux/solar-client_1.0.44_amd64.deb",
                 "solar-client-macos-aarch64-apple-darwin/Solar Client.app.tar.gz",
                 "solar-client-macos-aarch64-apple-darwin/Solar Client.app.tar.gz.sig",
                 "solar-client-macos-aarch64-apple-darwin/SolarClient-1.0.44-aarch64.dmg",
@@ -34,7 +33,7 @@ class PlanTest(unittest.TestCase):
                 (dist / f).write_text("x")
             uploads, platforms = plan("1.0.44", dist)
             self.assertEqual(sorted(n for _, n in uploads), [
-                "SolarClient-1.0.44-aarch64.app.tar.gz", "SolarClient-1.0.44-aarch64.dmg", "SolarClient-1.0.44-amd64.deb",
+                "SolarClient-1.0.44-aarch64.app.tar.gz", "SolarClient-1.0.44-aarch64.dmg",
                 "SolarClient-1.0.44-setup.exe", "SolarClient-1.0.44-x86_64.AppImage",
                 "SolarClient-1.0.44-x86_64.app.tar.gz", "SolarClient-1.0.44-x86_64.dmg",
             ])
