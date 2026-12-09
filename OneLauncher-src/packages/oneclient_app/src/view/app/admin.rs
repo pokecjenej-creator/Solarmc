@@ -31,7 +31,8 @@ impl Component for Admin {
         let mut audience_index = use_state(|| 0usize);
         let audience_value = use_state(String::new);
         let mut partners = use_state(|| None::<Result<Vec<Featured>, String>>);
-        let mut partner_kind = use_state(|| 0usize);
+        // Server first: partner servers show on Home and at the top of Multiplayer in game
+        let mut partner_kind = use_state(|| 1usize);
         let partner_title = use_state(String::new);
         let partner_value = use_state(String::new);
         let partner_desc = use_state(String::new);
@@ -233,13 +234,19 @@ impl Component for Admin {
             );
             let (mut partner_title, mut partner_value, mut partner_desc) = (partner_title, partner_value, partner_desc);
             spawn(async move {
+                // a server is pinged first, so a typo in the address shows straight away
+                let answer = if kind == "server" {
+                    Some(oneclient_core::ping_server(&value).await)
+                } else {
+                    None
+                };
                 match rclient_net::admin_featured_add(kind.to_string(), title.clone(), value, desc).await {
                     Ok(list) => {
                         partners.set(Some(Ok(list)));
                         partner_title.set(String::new());
                         partner_value.set(String::new());
                         partner_desc.set(String::new());
-                        report(Ok(format!("{title} is pinned on everyone's Home.")));
+                        report(Ok(partner_added_text(&title, answer.as_ref().map(|a| a.as_ref()))));
                     }
                     Err(e) => report(Err(e)),
                 }
@@ -275,6 +282,12 @@ impl Component for Admin {
                     .child(rect().width(Size::px(280.)).child(TextInput::new(partner_value).placeholder(if kind == "modpack" { "Modrinth link" } else { "Server address" })))
                     .child(rect().width(Size::px(260.)).child(TextInput::new(partner_desc).placeholder("Short description (optional)")))
                     .child(Button::new().primary().text("Add").on_press(move |_| add_partner())),
+            )
+            .child(
+                label()
+                    .text("A server shows on everyone's Home and at the top of the Multiplayer list in game (the game refreshes the list every 10 minutes). A modpack shows on Home.")
+                    .font_size(text_size(12.))
+                    .color(colors::fg_secondary()),
             )
             .child(partners_list(partners.read().clone(), partner_action));
 
@@ -324,6 +337,7 @@ impl Component for Admin {
                     .color(if ok { colors::success() } else { colors::danger() })
                     .into_element()
             }))
+            .child(partners_card)
             .child(
                 card()
                     .width(Size::fill())
@@ -393,7 +407,6 @@ impl Component for Admin {
                 });
             }))
             .child(updates_card)
-            .child(partners_card)
             .child(events_card)
             .child(super::solar_plus::PlusAdminCard)
             .child(news_list(news.read().clone(), delete_news))
@@ -559,6 +572,20 @@ fn partners_list(list: Option<Result<Vec<Featured>, String>>, act: impl Fn(i64, 
         );
     }
     c.into_element()
+}
+
+/// What the admin sees after adding a partner: for a server also whether it answered.
+fn partner_added_text(title: &str, ping: Option<Option<&oneclient_core::ServerStatus>>) -> String {
+    match ping {
+        None => format!("{title} is pinned on everyone's Home."),
+        Some(Some(s)) => format!(
+            "{title} is pinned on Home and in Multiplayer. It answers: {} players online, {} ms.",
+            s.online, s.ping_ms
+        ),
+        Some(None) => format!(
+            "{title} is pinned on Home and in Multiplayer, but it doesn't answer right now. Check the address; Delete removes it."
+        ),
+    }
 }
 
 /// Who a release can go to: (server value, label).
@@ -791,4 +818,17 @@ fn player_row(p: &AdminPlayer, tag_colors: &std::collections::BTreeMap<String, S
         .child(cell(format!("cape: {}", p.cape), 150.))
         .child(tags)
         .into_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adding_a_server_says_whether_it_answers() {
+        let up = oneclient_core::ServerStatus { online: 37, max: 200, ping_ms: 42 };
+        assert_eq!(partner_added_text("Hypixel", Some(Some(&up))), "Hypixel is pinned on Home and in Multiplayer. It answers: 37 players online, 42 ms.");
+        assert!(partner_added_text("Typo", Some(None)).contains("doesn't answer"));
+        assert_eq!(partner_added_text("FO", None), "FO is pinned on everyone's Home.");
+    }
 }

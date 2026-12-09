@@ -16,6 +16,7 @@
 - Launcher: an event card on Home counts down to the start or the end of the current event (Winter Holidays, Corrupted Universe) and opens its rewards.
 - Launcher: a "This week" card on Home shows how long you played in the last 7 days and the server you played on most.
 - Launcher: your key binds, video settings, server list and mod settings are backed up before each launcher update and once a day before the first game. Settings → Launcher → Settings backups puts one back in one click.
+- Launcher Admin: the Partners card is at the top and adds a server by default. A new partner server is pinged first, so you see straight away whether the address answers. Partner servers show on Home and at the top of Multiplayer in game.
 - Launcher: when a friend starts playing you get a notice like "Steve is playing on mc.hypixel.net" with Join, and the taskbar button flashes when the launcher is in the background or in the tray.
 
 ## 1.0.43 (2026-12-08)
