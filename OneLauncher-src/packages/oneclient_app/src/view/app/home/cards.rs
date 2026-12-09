@@ -1,0 +1,269 @@
+//! Solar: two small cards on Home: the running event with a countdown (Winter Holidays in season,
+//! else Corrupted Universe) and this week's playtime with the server you played on most.
+
+use std::time::Duration;
+
+use chrono::{DateTime, NaiveDate, Utc};
+use freya::prelude::*;
+use freya::router::RouterContext;
+
+use crate::components::{Button, Icon, IconType};
+use crate::hooks::{try_global_analytics, use_global_analytics};
+use crate::rclient_net::{self, CommunityEvent};
+use crate::routes::Route;
+use crate::theme::{colors, rounded, text_size};
+use crate::ui::border_all_color;
+
+/// "3 d 4 h", "5 h 12 min", "8 min" until `target`; None once it passed.
+#[must_use]
+pub fn countdown(now: DateTime<Utc>, target: DateTime<Utc>) -> Option<String> {
+    let secs = (target - now).num_seconds();
+    if secs <= 0 {
+        return None;
+    }
+    let (d, h, m) = (secs / 86_400, secs % 86_400 / 3600, secs % 3600 / 60);
+    Some(if d > 0 {
+        format!("{d} d {h} h")
+    } else if h > 0 {
+        format!("{h} h {m} min")
+    } else {
+        format!("{} min", m.max(1))
+    })
+}
+
+/// "2 h 05 min", "45 min".
+#[must_use]
+pub fn hours_text(secs: i64) -> String {
+    let (h, m) = (secs / 3600, secs % 3600 / 60);
+    if h > 0 { format!("{h} h {m:02} min") } else { format!("{m} min") }
+}
+
+/// Seconds played in the 7 days up to `today` (dates are "YYYY-MM-DD").
+#[must_use]
+pub fn week_secs(daily: &[oneclient_core::game::DayPlaytime], today: NaiveDate) -> i64 {
+    let from = today - chrono::Days::new(6);
+    daily
+        .iter()
+        .filter_map(|d| NaiveDate::parse_from_str(&d.date, "%Y-%m-%d").ok().map(|day| (day, d.secs)))
+        .filter(|(day, _)| *day >= from && *day <= today)
+        .map(|(_, secs)| secs)
+        .sum()
+}
+
+/// What the event card says now: (headline, countdown line), or None when it isn't on.
+#[must_use]
+pub fn event_lines(ev: &CommunityEvent, now: DateTime<Utc>) -> Option<(String, String)> {
+    let parse = |s: &Option<String>| s.as_deref().and_then(|s| DateTime::parse_from_rfc3339(s).ok()).map(|d| d.with_timezone(&Utc));
+    let (starts, ends) = (parse(&ev.starts_at), parse(&ev.ends_at));
+    if let Some(start) = starts
+        && let Some(left) = countdown(now, start)
+    {
+        return Some((ev.name.clone(), format!("Starts in {left}")));
+    }
+    if !ev.active {
+        return None;
+    }
+    match ends {
+        Some(end) => countdown(now, end).map(|left| (ev.name.clone(), format!("{left} left · {} playing now", ev.online))),
+        None => Some((ev.name.clone(), format!("On now · {} playing", ev.online))),
+    }
+}
+
+fn card() -> Rect {
+    rect()
+        .vertical()
+        .width(Size::flex(1.))
+        .padding(Gaps::new_all(16.))
+        .spacing(6.)
+        .background(colors::with_alpha(colors::card(), 230))
+        .corner_radius(rounded(12.))
+}
+
+pub(crate) fn event_card(headline: String, line: String, my_hours: f64, page: Route) -> Element {
+    card()
+        .border(border_all_color(1., colors::brand()))
+        .child(
+            rect()
+                .horizontal()
+                .cross_align(Alignment::Center)
+                .spacing(8.)
+                .child(Icon::new(IconType::Calendar).size(16.).color(colors::brand()))
+                .child(label().text("EVENT").font_size(text_size(11.)).font_weight(FontWeight::BOLD).color(colors::brand())),
+        )
+        .child(label().text(headline).font_size(text_size(17.)).font_weight(FontWeight::BOLD).color(colors::fg_primary()))
+        .child(label().text(line).font_size(text_size(13.)).color(colors::fg_primary()))
+        .maybe_child((my_hours > 0.).then(|| {
+            label()
+                .text(format!("You played {my_hours:.1} h of it"))
+                .font_size(text_size(12.))
+                .color(colors::fg_secondary())
+                .into_element()
+        }))
+        .child(
+            rect().padding(Gaps::new(6., 0., 0., 0.)).child(
+                Button::new().primary().small().text("Rewards").on_press(move |_| {
+                    let _ = RouterContext::get().push(page.clone());
+                }),
+            ),
+        )
+        .into_element()
+}
+
+pub(crate) fn week_card(week: i64, total: i64, top_server: Option<String>) -> Element {
+    card()
+        .border(border_all_color(1., colors::component_border()))
+        .child(
+            rect()
+                .horizontal()
+                .cross_align(Alignment::Center)
+                .spacing(8.)
+                .child(Icon::new(IconType::LineChartUp01).size(16.).color(colors::brand()))
+                .child(label().text("THIS WEEK").font_size(text_size(11.)).font_weight(FontWeight::BOLD).color(colors::brand())),
+        )
+        .child(label().text(hours_text(week)).font_size(text_size(22.)).font_weight(FontWeight::BOLD).color(colors::fg_primary()))
+        .child(
+            label()
+                .text(match top_server {
+                    Some(s) => format!("Most played on {s}"),
+                    None => "Play on a server to see your favourite here".into(),
+                })
+                .font_size(text_size(12.))
+                .color(colors::fg_secondary()),
+        )
+        .child(label().text(format!("{} in total", hours_text(total))).font_size(text_size(12.)).color(colors::fg_secondary()))
+        .child(
+            rect().padding(Gaps::new(6., 0., 0., 0.)).child(
+                Button::new().secondary().small().text("Playtime").on_press(|_| {
+                    let _ = RouterContext::get().push(Route::Stats {});
+                }),
+            ),
+        )
+        .into_element()
+}
+
+/// The event card and the week card side by side (either can be missing).
+#[derive(PartialEq)]
+pub struct HomeCards;
+
+impl Component for HomeCards {
+    fn render(&self) -> impl IntoElement {
+        let mut event = use_state(|| None::<CommunityEvent>);
+        let mut tick = use_state(|| 0u32);
+        let analytics = use_global_analytics();
+        use_hook(move || {
+            spawn(async move {
+                let id = if crate::view::app::christmas_season() { "holiday" } else { "cu" };
+                if let Ok(ev) = rclient_net::community_event_by_id(id).await {
+                    event.set(Some(ev));
+                }
+            });
+            // the countdown moves on every minute
+            spawn(async move {
+                loop {
+                    tokio::time::sleep(Duration::from_secs(60)).await;
+                    *tick.write() += 1;
+                }
+            });
+        });
+        let _ = *tick.read();
+
+        let mut row = rect().horizontal().width(Size::fill()).content(Content::Flex).spacing(14.);
+        let mut any = false;
+        if let Some(ev) = event.read().as_ref()
+            && let Some((headline, line)) = event_lines(ev, Utc::now())
+        {
+            let page = if ev.id == "holiday" { Route::Christmas {} } else { Route::CorruptedUniverse {} };
+            row = row.child(event_card(headline, line, ev.my_hours, page));
+            any = true;
+        }
+        if let Some(a) = try_global_analytics(&analytics)
+            && a.playtime.total_secs > 0
+        {
+            let week = week_secs(&a.playtime.daily, chrono::Local::now().date_naive());
+            let top = a.servers.iter().filter(|s| !s.is_ip).max_by_key(|s| s.total_secs).map(|s| s.address.clone());
+            row = row.child(week_card(week, a.playtime.total_secs, top));
+            any = true;
+        }
+        if any { row.into_element() } else { rect().into_element() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(s: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc)
+    }
+
+    fn picture_app() -> impl IntoElement {
+        crate::hooks::use_provide_station(crate::state::AppState::default);
+        use super::super::pc_check::{PcIssue, issue_row};
+        rect()
+            .width(Size::fill())
+            .height(Size::fill())
+            .vertical()
+            .spacing(14.)
+            .padding(Gaps::new_all(16.))
+            .background(colors::page())
+            .child(issue_row(&PcIssue::RamTooLow(1024, 4096), |_| {}))
+            .child(issue_row(&PcIssue::LowDisk(900), |_| {}))
+            .child(
+                rect()
+                    .horizontal()
+                    .width(Size::fill())
+                    .content(Content::Flex)
+                    .spacing(14.)
+                    .child(event_card("Winter Holidays".into(), "Starts in 10 d 12 h".into(), 0., Route::Christmas {}))
+                    .child(week_card(22_800, 300_000, Some("mc.hypixel.net".into()))),
+            )
+    }
+
+    /// `SOLAR_CARDS_PNG=out.png cargo test -p oneclient_app --lib home_cards_picture -- --ignored`
+    #[test]
+    #[ignore]
+    fn home_cards_picture() {
+        let path = std::env::var("SOLAR_CARDS_PNG").expect("SOLAR_CARDS_PNG");
+        let mut test = freya_testing::prelude::launch_test(picture_app);
+        test.poll(std::time::Duration::from_millis(16), std::time::Duration::from_millis(300));
+        test.render_to_file(path);
+    }
+
+    #[test]
+    fn countdowns_read_naturally() {
+        let now = at("2026-12-09T12:00:00Z");
+        assert_eq!(countdown(now, at("2026-12-12T16:30:00Z")).as_deref(), Some("3 d 4 h"));
+        assert_eq!(countdown(now, at("2026-12-09T17:12:00Z")).as_deref(), Some("5 h 12 min"));
+        assert_eq!(countdown(now, at("2026-12-09T12:00:20Z")).as_deref(), Some("1 min"));
+        assert_eq!(countdown(now, at("2026-12-09T11:00:00Z")), None);
+    }
+
+    #[test]
+    fn the_week_is_the_last_seven_days() {
+        let d = |date: &str, secs| oneclient_core::game::DayPlaytime { date: date.into(), secs };
+        let daily = [d("2026-12-02", 100), d("2026-12-03", 10), d("2026-12-09", 5), d("2026-12-10", 1000)];
+        assert_eq!(week_secs(&daily, NaiveDate::from_ymd_opt(2026, 12, 9).unwrap()), 15);
+        assert_eq!(hours_text(22_800), "6 h 20 min");
+        assert_eq!(hours_text(300), "5 min");
+    }
+
+    fn ev(active: bool, starts: Option<&str>, ends: Option<&str>) -> CommunityEvent {
+        serde_json::from_value(serde_json::json!({
+            "id": "holiday", "name": "Winter Holidays", "goalHours": 1000, "hours": 10.0, "players": 5, "online": 3,
+            "active": active, "rewards": [], "top": [], "startsAt": starts, "endsAt": ends
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn the_event_card_counts_to_the_start_then_to_the_end() {
+        let now = at("2026-12-09T12:00:00Z");
+        let soon = ev(false, Some("2026-12-20T00:00:00Z"), Some("2027-01-07T00:00:00Z"));
+        assert_eq!(event_lines(&soon, now).unwrap().1, "Starts in 10 d 12 h");
+        let on = ev(true, Some("2026-12-01T00:00:00Z"), Some("2026-12-10T00:00:00Z"));
+        assert_eq!(event_lines(&on, now).unwrap().1, "12 h 0 min left · 3 playing now");
+        let over = ev(true, Some("2026-12-01T00:00:00Z"), Some("2026-12-02T00:00:00Z"));
+        assert_eq!(event_lines(&over, now), None);
+        assert_eq!(event_lines(&ev(false, None, None), now), None);
+    }
+}

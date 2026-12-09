@@ -419,6 +419,7 @@ fn action_row(
     let review_icon = match review_kind {
         Some(NotificationActionKind::OpenUrl(_)) => IconType::LinkExternal01,
         Some(NotificationActionKind::OpenChat(_)) => IconType::MessageTextSquare01,
+        Some(NotificationActionKind::JoinFriend(_)) => IconType::Play,
         _ => IconType::Eye,
     };
 

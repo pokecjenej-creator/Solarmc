@@ -485,6 +485,16 @@ pub(crate) fn run_action(
             dispatch.close_notification_center();
             dispatch.show_chat(*group_id);
         }
+        NotificationActionKind::JoinFriend(target) => {
+            dispatch.close_notification_center();
+            let (dispatch, target) = (dispatch.clone(), target.clone());
+            spawn(async move {
+                let outcome = dispatch.join_friend(target, None, false).await;
+                if let crate::hooks::JoinOutcome::Failed(e) = outcome {
+                    dispatch.notify(crate::i18n::tf("oneclient.solar.join.failed", &[&e])).send();
+                }
+            });
+        }
     }
 }
 

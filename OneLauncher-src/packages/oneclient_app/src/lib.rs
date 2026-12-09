@@ -31,6 +31,7 @@ pub mod solar_social;
 pub mod solar_ffmpeg;
 pub mod solar_mods;
 mod routes;
+pub mod settings_backup;
 pub mod shortcut;
 pub mod state;
 pub mod theme;

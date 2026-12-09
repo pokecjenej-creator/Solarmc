@@ -11,6 +11,12 @@
 - Launcher: partner server cards show live players and ping, refreshed every minute.
 - Launcher: resting the pointer on PLAY gets the game's files ready in the background, so it starts sooner.
 - Launcher: compact mode (button in the top bar) shrinks the launcher to a small window with only PLAY, the version and Rejoin; the full-launcher button brings everything back. The launcher remembers it.
+- Launcher: Home shows your newest screenshots and Solar Clips. A screenshot opens the viewer (copy it from there); a clip can be played, its link copied or sent to a friend in Solar chat.
+- Launcher: a quick PC check above the version picker warns when the game gets too little or too much memory, when the Java picked in settings is gone, or when the disk is almost full, with a Fix button.
+- Launcher: an event card on Home counts down to the start or the end of the current event (Winter Holidays, Corrupted Universe) and opens its rewards.
+- Launcher: a "This week" card on Home shows how long you played in the last 7 days and the server you played on most.
+- Launcher: your key binds, video settings, server list and mod settings are backed up before each launcher update and once a day before the first game. Settings → Launcher → Settings backups puts one back in one click.
+- Launcher: when a friend starts playing you get a notice like "Steve is playing on mc.hypixel.net" with Join, and the taskbar button flashes when the launcher is in the background or in the tray.
 
 ## 1.0.43 (2026-12-08)
 

@@ -13,6 +13,7 @@ pub(crate) mod natives;
 mod process;
 mod reattach;
 mod server_ping;
+mod settings_backup;
 mod warm_up;
 mod session;
 mod shared_dir;
@@ -46,6 +47,7 @@ pub use game_options::{
 pub use heal::clear_zeroed_files;
 pub use last_server::{last_server, last_server_in_log};
 pub use server_ping::{ServerStatus, ping_server};
+pub use settings_backup::{SettingsBackup, backup_settings, restore_settings, settings_backups};
 pub use warm_up::warm_up_cluster;
 pub use launch::{
     LaunchedGame, crash_mod_issues, is_running, launch_cluster, launch_cluster_with, quick_play_address,

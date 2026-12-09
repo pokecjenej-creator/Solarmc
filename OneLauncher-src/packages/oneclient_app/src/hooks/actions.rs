@@ -1209,6 +1209,7 @@ impl Actions {
         let actions = self.clone();
         spawn_in_window(async move {
             let started = Instant::now();
+            crate::settings_backup::daily_before_launch().await;
             match cluster_busy_elsewhere(cluster_id).await {
                 Some((title, body)) => actions.notify(title).body(body).send(),
                 None => launch(&actions, cluster_id, extra_jvm_arg).await,

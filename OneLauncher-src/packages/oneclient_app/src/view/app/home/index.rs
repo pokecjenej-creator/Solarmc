@@ -80,6 +80,9 @@ impl Component for Home {
         let game_on = active_cid.is_some_and(|id| game.stage(id).is_some());
         let last_server = super::rejoin::use_last_server(active_cid, game_on);
         let friends_el = super::friends_online::FriendsOnline { preferred: active_cid }.into_element();
+        let gallery_el = active.as_ref().map(|c| {
+            super::gallery::HomeGallery { cluster_id: c.id, game_dir: c.game_dir().ok() }.into_element()
+        });
 
         let signed_in_account = try_default_account(&account);
         let signed_in = signed_in_account.is_some();
@@ -182,6 +185,7 @@ impl Component for Home {
                     .maybe_child(msa.error.clone().map(|e| {
                         label().text(e).font_size(text_size(13.)).color(colors::danger()).into_element()
                     }))
+                    .child(rect().width(Size::px(560.)).child(super::pc_check::PcCheck))
                     .child(VersionPicker {
                         clusters: sorted.clone(),
                         active: cluster.clone(),
@@ -212,6 +216,8 @@ impl Component for Home {
                         .spacing(56.)
                         .child(rect().width(Size::fill()).height(Size::px(first_screen)).child(hero))
                         .child(friends_el)
+                        .child(super::cards::HomeCards)
+                        .maybe_child(gallery_el)
                         .maybe_child(partners_el)
                         .child(news_section(news.read().clone())),
                 ),

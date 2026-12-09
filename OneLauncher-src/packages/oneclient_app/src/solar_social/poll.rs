@@ -170,6 +170,8 @@ struct Runtime {
     incoming: Vec<RequestEntry>,
     unread_total: Option<u32>,
     in_flight: HashSet<PollKind>,
+    /// Solar: each friend's last "where" ("offline" when not online), to notice who starts playing
+    presence: Option<HashMap<String, String>>,
 }
 
 static RUNTIME: Mutex<Option<Runtime>> = Mutex::new(None);
@@ -225,6 +227,7 @@ pub fn tick(station: Station, actions: &Actions) {
         plan
     });
     let Some(client) = client else { return };
+    watch_presence(actions);
 
     for kind in plan {
         with_runtime(|rt| rt.in_flight.insert(kind));
@@ -274,6 +277,68 @@ pub fn tick(station: Station, actions: &Actions) {
                 });
             }
         }
+    }
+}
+
+/// Playing somewhere (a server, singleplayer, Realms…), not just in the menu.
+fn is_playing(online: bool, r#where: &str) -> bool {
+    online && matches!(r#where, "multiplayer" | "singleplayer" | "realms" | "private" | "hidden")
+}
+
+/// Each friend's "where" now ("offline" when not online).
+#[must_use]
+pub fn presence_map(friends: &[super::FriendEntry]) -> HashMap<String, String> {
+    friends
+        .iter()
+        .map(|f| (f.uuid.clone(), if f.online { f.r#where.clone() } else { "offline".into() }))
+        .collect()
+}
+
+/// Friends who were offline or in the menu before and are playing now.
+#[must_use]
+pub fn started_playing(before: &HashMap<String, String>, now: &[super::FriendEntry]) -> Vec<super::FriendEntry> {
+    now.iter()
+        .filter(|f| is_playing(f.online, &f.r#where))
+        .filter(|f| before.get(&f.uuid).is_some_and(|w| !is_playing(w != "offline", w)))
+        .cloned()
+        .collect()
+}
+
+/// "Steve is playing on mc.hypixel.net" with Join when the server is public.
+fn notify_started(actions: &Actions, f: &super::FriendEntry) {
+    let place = crate::view::app::friends::friends_tab::where_text(f);
+    let title = match f.r#where.as_str() {
+        "multiplayer" => format!("{} is playing on {place}", f.name),
+        _ => format!("{} started playing ({place})", f.name),
+    };
+    let mut notice = actions.notify(title).body("Your friend just started a game.").icon(crate::components::IconType::Users01);
+    if let Some(target) = super::join::joinable(f) {
+        notice = notice.action(crate::notifications::NotificationAction {
+            label: "Join".into(),
+            kind: crate::notifications::NotificationActionKind::JoinFriend(target),
+        });
+    }
+    notice.toast_only().send();
+    // the taskbar button flashes when the launcher isn't in front
+    if !crate::view::chat::main_window_focused() {
+        use freya::prelude::WinitPlatformExt;
+        freya::prelude::Platform::get().with_window(freya::prelude::Platform::window_id(), |win| {
+            win.request_user_attention(Some(freya::winit::window::UserAttentionType::Informational));
+        });
+    }
+}
+
+/// Notices friends who start playing in the friends state the polls brought back.
+fn watch_presence(actions: &Actions) {
+    let Some(snapshot) = client().and_then(|c| c.friends_snapshot()) else { return };
+    let now = presence_map(&snapshot.friends);
+    let fresh = with_runtime(|rt| {
+        let fresh = rt.presence.as_ref().map(|before| started_playing(before, &snapshot.friends)).unwrap_or_default();
+        rt.presence = Some(now);
+        fresh
+    });
+    for f in fresh.iter().take(3) {
+        notify_started(actions, f);
     }
 }
 
@@ -409,6 +474,28 @@ mod tests {
         for k in plan {
             clock.mark(*k, at);
         }
+    }
+
+    fn fe(uuid: &str, online: bool, r#where: &str) -> crate::solar_social::FriendEntry {
+        crate::solar_social::FriendEntry {
+            uuid: uuid.into(),
+            name: uuid.into(),
+            online,
+            r#where: r#where.into(),
+            server: Some("mc.hypixel.net".into()),
+            version: None,
+            last_seen: None,
+        }
+    }
+
+    #[test]
+    fn only_friends_who_start_a_game_are_noticed() {
+        let before = presence_map(&[fe("a", false, ""), fe("b", true, "menu"), fe("c", true, "multiplayer")]);
+        let now = [fe("a", true, "multiplayer"), fe("b", true, "singleplayer"), fe("c", true, "multiplayer"), fe("new", true, "multiplayer")];
+        let names: Vec<_> = started_playing(&before, &now).into_iter().map(|f| f.uuid).collect();
+        assert_eq!(names, ["a", "b"]);
+        let after_menu = [fe("a", true, "menu")];
+        assert!(started_playing(&before, &after_menu).is_empty());
     }
 
     #[test]

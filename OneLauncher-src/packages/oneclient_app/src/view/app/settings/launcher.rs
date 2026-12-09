@@ -185,7 +185,71 @@ impl Component for SettingsLauncher {
                 "oneclient.settings.launcher.section.folders",
             )))
             .child(DataFolder.into_element())
+            .child(section_header("Settings backups"))
+            .child(SettingsBackups.into_element())
             .into_element()
+    }
+}
+
+/// Solar: the game settings backups (taken before launcher updates and once a day) with Restore.
+#[derive(PartialEq)]
+struct SettingsBackups;
+
+impl Component for SettingsBackups {
+    fn render(&self) -> impl IntoElement {
+        let mut backups = use_state(|| None::<Vec<oneclient_core::SettingsBackup>>);
+        let mut status = use_state(|| None::<String>);
+        let mut busy = use_state(|| false);
+        let reload = move || {
+            spawn(async move { backups.set(Some(oneclient_core::settings_backups().await)) });
+        };
+        use_hook(reload);
+
+        let mut list = rect().vertical().width(Size::fill()).spacing(8.);
+        list = list.child(
+            label()
+                .text("Your key binds, video settings, server list and mod settings are copied before each launcher update and once a day before the first game. Restore puts one back; what you have now is backed up first, so it can be undone.")
+                .font_size(crate::theme::text_size(12.))
+                .color(colors::fg_secondary()),
+        );
+        match backups.read().clone() {
+            None => {}
+            Some(found) if found.is_empty() => {
+                list = list.child(
+                    label()
+                        .text("No backups yet. The first one is taken before your next game.")
+                        .font_size(crate::theme::text_size(12.))
+                        .color(colors::fg_secondary()),
+                );
+            }
+            Some(found) => {
+                for b in found {
+                    let pick = b.clone();
+                    list = list.child(settings_row(
+                        IconType::Database01,
+                        "Settings backup",
+                        crate::settings_backup::backup_label(&b.name),
+                        Button::new().secondary().small().enabled(!*busy.read()).text("Restore").on_press(move |_| {
+                            let pick = pick.clone();
+                            busy.set(true);
+                            spawn(async move {
+                                let dirs = crate::settings_backup::game_dirs().await;
+                                let text = match oneclient_core::restore_settings(pick, dirs).await {
+                                    Ok(n) => format!("Restored {n} files. Start the game to use them."),
+                                    Err(e) => format!("Couldn't restore: {e}"),
+                                };
+                                status.set(Some(text));
+                                busy.set(false);
+                                backups.set(Some(oneclient_core::settings_backups().await));
+                            });
+                        }),
+                    ));
+                }
+            }
+        }
+        list.maybe_child(status.read().clone().map(|s| {
+            label().text(s).font_size(crate::theme::text_size(12.)).color(colors::fg_primary()).into_element()
+        }))
     }
 }
 
