@@ -8,6 +8,14 @@
 - Launcher: Settings and the crash window match the store too: icons in coloured chips, softer cards.
 - Solar Client for macOS: the installer window says Solar Client (it still said OneClient).
 - solarmc.fun links show a big Solar Client preview in Discord and other apps.
+- Emotes for two: play the same duo emote while standing next to a friend (up to 4 blocks) and you do it together - swap Christmas presents, high five, hug, waltz, snowball fight, rock-paper-scissors and 14 more, with hearts, snow, notes or fireworks between you. Both players need the emote.
+- 210 new cosmetics: 30 new designs (capes, hats, pets, auras, boots, face items), 10 new animated capes and 20 still ones, and themed editions (Frost, Ember, Aurora and more) of the favourites.
+- Seven new mods in Solar Settings: Reach Display (how far away your last hit landed), Biome, Calendar, Christmas Countdown, Chunk Position, World Time and Snow Overlay (snowflakes drifting over the screen).
+- Solar chat in game (friends, clubs, party): messages are bubbles - yours on the right in orange - over a night sky, and every chat in the list has a coloured tile with its first letter.
+- Solar Settings has a warmer look: a night tint, a sunrise line on top and a glow behind the logo.
+- Launcher: pick a background for your chats in Settings → Appearance: Solar Night, Sunrise, Winter, Aurora, Forest, Candy Cane or Plain.
+- Launcher: a new Christmas scene on Home - LilReaper6 and VETRIXX swap presents by the tree. It takes turns with the snowman.
+- Launcher Admin: a sunrise header with the player numbers, and tabs (Overview, Post, Players, Updates, Community, Store) instead of one long page.
 
 ## 1.0.44 (2026-12-09)
 
