@@ -69,34 +69,101 @@ pub fn event_lines(ev: &CommunityEvent, now: DateTime<Utc>) -> Option<(String, S
     }
 }
 
+/// Seconds played on each of the 7 days up to `today`, oldest first (today last).
+#[must_use]
+pub fn week_days(daily: &[oneclient_core::game::DayPlaytime], today: NaiveDate) -> [i64; 7] {
+    let mut out = [0; 7];
+    for d in daily {
+        if let Ok(day) = NaiveDate::parse_from_str(&d.date, "%Y-%m-%d") {
+            let back = (today - day).num_days();
+            if (0..7).contains(&back) {
+                out[6 - back as usize] += d.secs;
+            }
+        }
+    }
+    out
+}
+
+/// "M", "T", "W"... for the 7 days up to `today`, oldest first.
+#[must_use]
+pub fn day_letters(today: NaiveDate) -> [&'static str; 7] {
+    const L: [&str; 7] = ["M", "T", "W", "T", "F", "S", "S"];
+    std::array::from_fn(|i| {
+        let day = today - chrono::Days::new(6 - i as u64);
+        L[chrono::Datelike::weekday(&day).num_days_from_monday() as usize]
+    })
+}
+
 fn card() -> Rect {
     rect()
         .vertical()
         .width(Size::flex(1.))
-        .padding(Gaps::new_all(16.))
+        .padding(Gaps::new_all(18.))
         .spacing(6.)
-        .background(colors::with_alpha(colors::card(), 230))
-        .corner_radius(rounded(12.))
+        .corner_radius(rounded(16.))
+        .background(
+            LinearGradient::new()
+                .angle(180.)
+                .stop((colors::with_alpha(colors::card(), 240), 0.))
+                .stop((colors::with_alpha(colors::page(), 240), 100.)),
+        )
+        .border(border_all_color(1., colors::component_border()))
+}
+
+/// The small "ICON  TITLE" line on top of a card; the icon sits in a tinted chip.
+fn kicker(icon: IconType, text: &str, color: Color) -> Rect {
+    rect()
+        .horizontal()
+        .cross_align(Alignment::Center)
+        .spacing(8.)
+        .child(
+            rect()
+                .center()
+                .width(Size::px(24.))
+                .height(Size::px(24.))
+                .corner_radius(rounded(7.))
+                .background(colors::with_alpha(color, 40))
+                .child(Icon::new(icon).size(14.).color(color)),
+        )
+        .child(label().text(text.to_string()).font_size(text_size(11.)).font_weight(FontWeight::BOLD).color(color))
+}
+
+/// A pill with a short note ("+26 % vs last week"), tinted by what it means.
+fn chip(text: String, color: Color) -> Rect {
+    rect()
+        .padding(Gaps::new(3., 9., 3., 9.))
+        .corner_radius(rounded(999.))
+        .background(colors::with_alpha(color, 36))
+        .border(border_all_color(1., colors::with_alpha(color, 110)))
+        .child(label().text(text).font_size(text_size(11.5)).font_weight(FontWeight::BOLD).color(color))
 }
 
 pub(crate) fn event_card(headline: String, line: String, my_hours: f64, page: Route) -> Element {
-    card()
-        .border(border_all_color(1., colors::brand()))
-        .child(
-            rect()
-                .horizontal()
-                .cross_align(Alignment::Center)
-                .spacing(8.)
-                .child(Icon::new(IconType::Calendar).size(16.).color(colors::brand()))
-                .child(label().text("EVENT").font_size(text_size(11.)).font_weight(FontWeight::BOLD).color(colors::brand())),
+    // the same sunrise as the store's coin banner
+    let cream = Color::from_rgb(255, 243, 196);
+    rect()
+        .vertical()
+        .width(Size::flex(1.))
+        .padding(Gaps::new_all(18.))
+        .spacing(6.)
+        .corner_radius(rounded(16.))
+        .background(
+            LinearGradient::new()
+                .angle(120.)
+                .stop((Color::from_rgb(58, 20, 46), 0.))
+                .stop((Color::from_rgb(120, 40, 40), 55.))
+                .stop((Color::from_rgb(255, 122, 26), 100.)),
         )
-        .child(label().text(headline).font_size(text_size(17.)).font_weight(FontWeight::BOLD).color(colors::fg_primary()))
-        .child(label().text(line).font_size(text_size(13.)).color(colors::fg_primary()))
+        .border(border_all_color(1., colors::with_alpha(colors::brand(), 150)))
+        .shadow(Shadow::from((0., 8., 24., -8., Color::from_af32rgb(0.5, 255, 122, 26))))
+        .child(kicker(IconType::Calendar, "EVENT", cream))
+        .child(label().text(headline).font_size(text_size(18.)).font_weight(FontWeight::BOLD).color(Color::WHITE))
+        .child(label().text(line).font_size(text_size(13.)).font_weight(FontWeight::BOLD).color(cream))
         .maybe_child((my_hours > 0.).then(|| {
             label()
                 .text(format!("You played {my_hours:.1} h of it"))
                 .font_size(text_size(12.))
-                .color(colors::fg_secondary())
+                .color(Color::from_af32rgb(0.8, 255, 243, 196))
                 .into_element()
         }))
         .child(
@@ -109,18 +176,54 @@ pub(crate) fn event_card(headline: String, line: String, my_hours: f64, page: Ro
         .into_element()
 }
 
-pub(crate) fn week_card(week: i64, total: i64, top_server: Option<String>) -> Element {
-    card()
-        .border(border_all_color(1., colors::component_border()))
-        .child(
+/// Seven bars, one a day, today's in the brand colour.
+fn week_chart(days: [i64; 7], today: NaiveDate) -> Rect {
+    const TALL: f32 = 44.;
+    let max = days.iter().copied().max().unwrap_or(0).max(1) as f32;
+    let letters = day_letters(today);
+    let mut row = rect().horizontal().width(Size::fill()).content(Content::Flex).spacing(5.).padding(Gaps::new(4., 0., 2., 0.));
+    for (i, secs) in days.iter().enumerate() {
+        let today_bar = i == 6;
+        let h = if *secs > 0 { (*secs as f32 / max * TALL).max(4.) } else { 3. };
+        row = row.child(
             rect()
-                .horizontal()
+                .vertical()
+                .width(Size::flex(1.))
                 .cross_align(Alignment::Center)
-                .spacing(8.)
-                .child(Icon::new(IconType::LineChartUp01).size(16.).color(colors::brand()))
-                .child(label().text("THIS WEEK").font_size(text_size(11.)).font_weight(FontWeight::BOLD).color(colors::brand())),
-        )
+                .spacing(4.)
+                .child(
+                    rect().width(Size::fill()).height(Size::px(TALL)).main_align(Alignment::End).child(
+                        rect()
+                            .width(Size::fill())
+                            .height(Size::px(h))
+                            .corner_radius(rounded(4.))
+                            .background(if today_bar {
+                                colors::brand()
+                            } else if *secs > 0 {
+                                colors::with_alpha(colors::brand(), 95)
+                            } else {
+                                colors::with_alpha(colors::fg_secondary(), 40)
+                            }),
+                    ),
+                )
+                .child(
+                    label()
+                        .text(letters[i])
+                        .font_size(text_size(10.))
+                        .font_weight(if today_bar { FontWeight::BOLD } else { FontWeight::NORMAL })
+                        .color(if today_bar { colors::brand() } else { colors::fg_secondary() }),
+                ),
+        );
+    }
+    row
+}
+
+pub(crate) fn week_card(days: [i64; 7], today: NaiveDate, total: i64, top_server: Option<String>) -> Element {
+    let week: i64 = days.iter().sum();
+    card()
+        .child(kicker(IconType::LineChartUp01, "THIS WEEK", colors::brand()))
         .child(label().text(hours_text(week)).font_size(text_size(22.)).font_weight(FontWeight::BOLD).color(colors::fg_primary()))
+        .child(week_chart(days, today))
         .child(
             label()
                 .text(match top_server {
@@ -142,28 +245,57 @@ pub(crate) fn week_card(week: i64, total: i64, top_server: Option<String>) -> El
 }
 
 pub(crate) fn fps_card(report: &oneclient_core::FpsReport) -> Element {
-    let change = match report.change_percent() {
-        Some(c) if c > 0 => format!("+{c} % vs last week"),
-        Some(c) if c < 0 => format!("{c} % vs last week"),
-        Some(_) => "same as last week".into(),
-        None => "first game measured".into(),
+    let (change, tone, note) = match report.change_percent() {
+        Some(c) if c > 0 => (format!("+{c} %"), colors::success(), "than last week"),
+        Some(c) if c < 0 => (format!("{c} %"), colors::danger(), "than last week"),
+        Some(_) => ("same".into(), colors::fg_secondary(), "as last week"),
+        None => ("new".into(), colors::fg_secondary(), "first game measured"),
     };
     let place = match report.last.server.as_str() {
         "" | "singleplayer" => "in singleplayer".to_string(),
         s => format!("on {s}"),
     };
+    // how steady the game ran: the 1% low as a share of the average
+    let steady = if report.last.avg > 0 { (report.last.low1 as f32 / report.last.avg as f32).clamp(0., 1.) } else { 0. };
     card()
-        .border(border_all_color(1., colors::component_border()))
+        .child(kicker(IconType::Rocket02, "LAST GAME", colors::brand()))
         .child(
             rect()
                 .horizontal()
                 .cross_align(Alignment::Center)
-                .spacing(8.)
-                .child(Icon::new(IconType::Rocket02).size(16.).color(colors::brand()))
-                .child(label().text("LAST GAME").font_size(text_size(11.)).font_weight(FontWeight::BOLD).color(colors::brand())),
+                .spacing(10.)
+                .child(label().text(format!("{} FPS", report.last.avg)).font_size(text_size(22.)).font_weight(FontWeight::BOLD).color(colors::fg_primary()))
+                .child(chip(change, tone))
+                .child(label().text(note).font_size(text_size(11.)).color(colors::fg_secondary())),
         )
-        .child(label().text(format!("{} FPS", report.last.avg)).font_size(text_size(22.)).font_weight(FontWeight::BOLD).color(colors::fg_primary()))
-        .child(label().text(format!("1% low {} · {change}", report.last.low1)).font_size(text_size(12.)).color(colors::fg_secondary()))
+        .child(
+            rect()
+                .vertical()
+                .spacing(5.)
+                .padding(Gaps::new(4., 0., 2., 0.))
+                .child(
+                    rect()
+                        .horizontal()
+                        .width(Size::fill())
+                        .main_align(Alignment::SpaceBetween)
+                        .child(label().text("Steadiness").font_size(text_size(11.)).color(colors::fg_secondary()))
+                        .child(label().text(format!("1% low {}", report.last.low1)).font_size(text_size(11.)).font_weight(FontWeight::BOLD).color(colors::fg_primary())),
+                )
+                .child(
+                    rect()
+                        .width(Size::fill())
+                        .height(Size::px(6.))
+                        .corner_radius(rounded(999.))
+                        .background(colors::with_alpha(colors::fg_secondary(), 40))
+                        .child(
+                            rect()
+                                .width(Size::percent(steady * 100.))
+                                .height(Size::fill())
+                                .corner_radius(rounded(999.))
+                                .background(LinearGradient::new().angle(90.).stop((colors::with_alpha(colors::brand(), 160), 0.)).stop((colors::brand(), 100.))),
+                        ),
+                ),
+        )
         .child(label().text(format!("Played {place}")).font_size(text_size(12.)).color(colors::fg_secondary()))
         .into_element()
 }
@@ -225,9 +357,9 @@ impl Component for HomeCards {
         if let Some(a) = try_global_analytics(&analytics)
             && a.playtime.total_secs > 0
         {
-            let week = week_secs(&a.playtime.daily, chrono::Local::now().date_naive());
+            let today = chrono::Local::now().date_naive();
             let top = a.servers.iter().filter(|s| !s.is_ip).max_by_key(|s| s.total_secs).map(|s| s.address.clone());
-            row = row.child(week_card(week, a.playtime.total_secs, top));
+            row = row.child(week_card(week_days(&a.playtime.daily, today), today, a.playtime.total_secs, top));
             any = true;
         }
         if let Some(report) = fps.read().as_ref() {
@@ -265,7 +397,7 @@ mod tests {
                     .content(Content::Flex)
                     .spacing(14.)
                     .child(event_card("Winter Holidays".into(), "Starts in 10 d 12 h".into(), 0., Route::Christmas {}))
-                    .child(week_card(22_800, 300_000, Some("mc.hypixel.net".into()))),
+                    .child(week_card([3600, 0, 5400, 1800, 7200, 0, 4800], NaiveDate::from_ymd_opt(2026, 12, 9).unwrap(), 300_000, Some("mc.hypixel.net".into()))),
             )
             .child(rect().horizontal().width(Size::fill()).content(Content::Flex).spacing(14.).child(fps_card(&oneclient_core::FpsReport {
                 last: oneclient_core::FpsVisit { start: 0, end: 0, avg: 132, low1: 60, min: 41, samples: 900, server: "mc.hypixel.net".into() },
@@ -279,7 +411,8 @@ mod tests {
     #[ignore]
     fn home_cards_picture() {
         let path = std::env::var("SOLAR_CARDS_PNG").expect("SOLAR_CARDS_PNG");
-        let mut test = freya_testing::prelude::launch_test(picture_app);
+        use freya_testing::prelude::*;
+        let mut test = TestingRunner::new(picture_app as fn() -> _, Size2D::new(720., 600.), |_| {}, 1.0).0;
         test.poll(std::time::Duration::from_millis(16), std::time::Duration::from_millis(300));
         test.render_to_file(path);
     }
@@ -300,6 +433,16 @@ mod tests {
         assert_eq!(week_secs(&daily, NaiveDate::from_ymd_opt(2026, 12, 9).unwrap()), 15);
         assert_eq!(hours_text(22_800), "6 h 20 min");
         assert_eq!(hours_text(300), "5 min");
+    }
+
+    #[test]
+    fn the_week_chart_runs_oldest_day_first_to_today() {
+        let d = |date: &str, secs| oneclient_core::game::DayPlaytime { date: date.into(), secs };
+        let daily = [d("2026-12-01", 999), d("2026-12-03", 60), d("2026-12-06", 30), d("2026-12-09", 120), d("2026-12-10", 5)];
+        assert_eq!(week_days(&daily, NaiveDate::from_ymd_opt(2026, 12, 9).unwrap()), [60, 0, 0, 30, 0, 0, 120]);
+        assert_eq!(week_days(&[], NaiveDate::from_ymd_opt(2026, 12, 9).unwrap()), [0; 7]);
+        // 9 Dec 2026 is a Wednesday
+        assert_eq!(day_letters(NaiveDate::from_ymd_opt(2026, 12, 9).unwrap()), ["T", "F", "S", "S", "M", "T", "W"]);
     }
 
     fn ev(active: bool, starts: Option<&str>, ends: Option<&str>) -> CommunityEvent {
