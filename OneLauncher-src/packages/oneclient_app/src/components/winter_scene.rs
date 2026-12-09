@@ -1,5 +1,6 @@
-//! Solar's winter home background (LilReaper6 and VETRIXX building a snowman) and the snowfall
-//! drawn over the whole launcher. The art is pixel art made by Rclient/launcher/home-scene/make_scene.py.
+//! Solar's winter home background and the snowfall drawn over the whole launcher. Two scenes take
+//! turns: LilReaper6 and VETRIXX build a snowman (make_scene.py), then swap Christmas presents by the
+//! tree (make_gift_scene.py); both are pixel art from Rclient/launcher/home-scene.
 
 use std::time::{Duration, Instant};
 
@@ -14,6 +15,7 @@ use crate::use_settings_snapshot;
 
 const BACKGROUND_ASSET: &str = "backgrounds/solar_winter.png";
 const FRAMES_ASSET: &str = "backgrounds/solar_winter_frames.png";
+const GIFTS_ASSET: &str = "backgrounds/solar_gifts_frames.png";
 
 // keep in sync with make_scene.py
 const SCENE_W: f32 = 480.;
@@ -24,6 +26,15 @@ const COLS: usize = 8;
 const FRAME_TIME: Duration = Duration::from_millis(100);
 /// Shown when animations are off: the finished snowman.
 const STILL_FRAME: usize = 95;
+/// Frames in one round of both scenes (snowman, then presents).
+const ROUND: usize = FRAMES * 2;
+
+/// Which sheet (0 snowman, 1 presents) and which of its frames to show at `tick` (0..ROUND).
+fn cell(tick: usize) -> (usize, usize) {
+    let t = tick % ROUND;
+    (t / FRAMES, t % FRAMES)
+}
+
 /// Which part of the scene stays in view when the window's shape crops it: the snowman is on the right.
 const ANCHOR: (f32, f32) = (1.0, 0.75);
 
@@ -49,7 +60,8 @@ impl Component for WinterScene {
         let images = use_state(|| {
             let bg = decode(&asset(BACKGROUND_ASSET));
             let frames = decode(&asset(FRAMES_ASSET));
-            (bg, frames)
+            let gifts = decode(&asset(GIFTS_ASSET));
+            (bg, frames, gifts)
         });
         let mut frame = use_state(|| if animate { 0 } else { STILL_FRAME });
 
@@ -60,7 +72,7 @@ impl Component for WinterScene {
                     let window = Platform::get().current_window();
                     loop {
                         tokio::time::sleep(FRAME_TIME).await;
-                        let next = (*frame.peek() + 1) % FRAMES;
+                        let next = (*frame.peek() + 1) % ROUND;
                         frame.set(next);
                         window.request_redraw();
                     }
@@ -72,8 +84,10 @@ impl Component for WinterScene {
             }
         });
 
-        let (bg, frames) = images.read().clone();
-        let current = *frame.read();
+        let (bg, snowman, gifts) = images.read().clone();
+        let tick = *frame.read();
+        let (sheet, current) = cell(tick);
+        let frames = if sheet == 1 && gifts.is_some() { gifts } else { snowman };
 
         let render_cb = RenderCallback::new(move |ctx: &mut FillRenderContext| {
             let RenderTarget::Background { canvas, .. } = &ctx.target else {
@@ -123,7 +137,7 @@ impl Component for WinterScene {
             .opacity(self.fade_opacity)
             .child(
                 rect()
-                    .key(current as u64)
+                    .key(tick as u64)
                     .width(Size::fill())
                     .height(Size::fill())
                     .background(render_cb),
@@ -211,5 +225,29 @@ impl Component for Snowfall {
                     .background(render_cb),
             )
             .into_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_two_scenes_take_turns() {
+        assert_eq!(cell(0), (0, 0));
+        assert_eq!(cell(FRAMES - 1), (0, FRAMES - 1));
+        assert_eq!(cell(FRAMES), (1, 0));
+        assert_eq!(cell(ROUND - 1), (1, FRAMES - 1));
+        assert_eq!(cell(ROUND), (0, 0));
+        assert_eq!(cell(STILL_FRAME), (0, STILL_FRAME));
+    }
+
+    #[test]
+    fn both_scene_sheets_are_bundled() {
+        for path in [BACKGROUND_ASSET, FRAMES_ASSET, GIFTS_ASSET] {
+            let bytes = asset(path);
+            assert!(!bytes.is_empty(), "{path}");
+            assert!(decode(&bytes).is_some(), "{path}");
+        }
     }
 }
