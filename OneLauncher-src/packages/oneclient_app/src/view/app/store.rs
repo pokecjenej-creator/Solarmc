@@ -266,32 +266,80 @@ fn note(text: &str) -> Element {
         .into_element()
 }
 
+/// A small rounded pill, e.g. "+60 / hour played", on the balance banner.
+fn earn_chip(text: String) -> Rect {
+    rect()
+        .padding(Gaps::new(6., 12., 6., 12.))
+        .corner_radius(rounded(999.))
+        .background(Color::from_af32rgb(0.14, 0, 0, 0))
+        .border(border_all_color(1., Color::from_af32rgb(0.35, 255, 243, 196)))
+        .child(
+            label()
+                .text(text)
+                .font_size(text_size(12.5))
+                .font_weight(FontWeight::BOLD)
+                .color(Color::from_rgb(255, 243, 196)),
+        )
+}
+
 fn balance_card(store: &Store) -> Element {
+    // sunrise banner: the coin total large on the left, how you earn on the right
     rect()
         .horizontal()
         .width(Size::fill())
-        .padding(Gaps::new_all(18.))
-        .spacing(16.)
         .cross_align(Alignment::Center)
-        .background(colors::card())
-        .corner_radius(rounded(12.))
-        .border(border_all_color(2., colors::brand()))
-        .child(AssetImage::new("solar-logo.png", 44.))
+        .main_align(Alignment::SpaceBetween)
+        .padding(Gaps::new(20., 24., 20., 24.))
+        .spacing(16.)
+        .corner_radius(rounded(16.))
+        .background(
+            LinearGradient::new()
+                .angle(90.)
+                .stop((Color::from_rgb(58, 20, 46), 0.))
+                .stop((Color::from_rgb(120, 40, 40), 55.))
+                .stop((Color::from_rgb(255, 122, 26), 100.)),
+        )
+        .border(border_all_color(1., colors::with_alpha(colors::brand(), 150)))
+        .shadow(Shadow::from((0., 10., 30., -6., Color::from_af32rgb(0.5, 255, 122, 26))))
+        .child(
+            rect()
+                .horizontal()
+                .spacing(14.)
+                .cross_align(Alignment::Center)
+                .child(
+                    // the coin, glowing
+                    rect()
+                        .center()
+                        .corner_radius(rounded(999.))
+                        .shadow(Shadow::from((0., 0., 24., 2., Color::from_af32rgb(0.6, 255, 200, 40))))
+                        .child(AssetImage::new("solar-logo.png", 52.)),
+                )
+                .child(
+                    rect()
+                        .vertical()
+                        .child(
+                            label()
+                                .text(format!("{}", store.coins))
+                                .font_size(text_size(34.))
+                                .font_weight(FontWeight::BOLD)
+                                .color(Color::WHITE),
+                        )
+                        .child(
+                            label()
+                                .text("Solar coins")
+                                .font_size(text_size(13.))
+                                .font_weight(FontWeight::BOLD)
+                                .color(Color::from_af32rgb(0.85, 255, 243, 196)),
+                        ),
+                ),
+        )
         .child(
             rect()
                 .vertical()
-                .spacing(2.)
-                .child(
-                    label()
-                        .text(format!("{} Solar coins", store.coins))
-                        .font_size(text_size(26.))
-                        .font_weight(FontWeight::BOLD)
-                        .color(colors::brand()),
-                )
-                .child(note(&format!(
-                    "You earn {} coins for every hour you play and {} for every friend who joins with your code and plays 1 hour. Coin packs coming soon.",
-                    store.coins_per_hour, store.coins_per_invite
-                ))),
+                .spacing(8.)
+                .cross_align(Alignment::End)
+                .child(earn_chip(format!("+{} / hour played", store.coins_per_hour)))
+                .child(earn_chip(format!("+{} / friend invited", store.coins_per_invite))),
         )
         .into_element()
 }
@@ -412,6 +460,62 @@ fn preview(item: &StoreItem) -> Element {
         .into_element()
 }
 
+/// A small status pill, e.g. "WEARING" or "OWNED".
+fn badge(text: &str, fill: Color, fg: Color) -> Rect {
+    rect()
+        .padding(Gaps::new(4., 9., 4., 9.))
+        .corner_radius(rounded(999.))
+        .background(fill)
+        .border(border_all_color(1., Color::from_af32rgb(0.5, 0, 0, 0)))
+        .shadow(Shadow::from((0., 2., 8., 0., Color::from_af32rgb(0.55, 0, 0, 0))))
+        .child(
+            label()
+                .text(text.to_string())
+                .font_size(text_size(10.))
+                .font_weight(FontWeight::BOLD)
+                .color(fg),
+        )
+}
+
+/// The preview art on a soft gradient tile tinted with the item's colour, with a wearing/owned badge on top.
+fn preview_tile(item: &StoreItem, equipped: bool) -> Rect {
+    let color = effect_color(&item.id);
+    let badge_el: Option<Rect> = if equipped {
+        Some(badge("WEARING", Color::from_af32rgb(0.92, 30, 14, 6), colors::brand()))
+    } else if item.owned {
+        Some(badge("OWNED", Color::from_af32rgb(0.92, 20, 80, 50), Color::from_rgb(150, 240, 190)))
+    } else {
+        None
+    };
+    rect()
+        .width(Size::fill())
+        .height(Size::px(132.))
+        .corner_radius(rounded(12.))
+        .main_align(Alignment::Center)
+        .cross_align(Alignment::Center)
+        .overflow(Overflow::Clip)
+        .background(
+            LinearGradient::new()
+                .angle(125.)
+                .stop((colors::with_alpha(color, 48), 0.))
+                .stop((Color::from_af32rgb(0.25, 0, 0, 0), 100.)),
+        )
+        .child(preview(item))
+        // badge overlay: fills the tile on a higher layer, pinned top-right by alignment (not offsets)
+        .maybe_child(badge_el.map(|b| {
+            rect()
+                .width(Size::fill())
+                .height(Size::fill())
+                .position(Position::new_absolute())
+                .layer(Layer::Relative(5))
+                .padding(Gaps::new_all(8.))
+                .main_align(Alignment::Start)
+                .cross_align(Alignment::End)
+                .child(b)
+                .into_element()
+        }))
+}
+
 fn item_card(
     item: &StoreItem,
     coins: i64,
@@ -459,19 +563,23 @@ fn item_card(
             .into_element()
     };
 
-    rect()
+    let mut card = rect()
         .vertical()
-        .width(Size::px(190.))
-        .padding(Gaps::new_all(14.))
-        .spacing(8.)
+        .width(Size::px(196.))
+        .padding(Gaps::new_all(12.))
+        .spacing(9.)
         .cross_align(Alignment::Center)
         .background(colors::card())
-        .corner_radius(rounded(12.))
-        .border(border_all_color(if equipped { 2. } else { 1. }, if equipped { colors::brand() } else { colors::component_border() }))
-        .child(preview(item))
+        .corner_radius(rounded(16.))
+        .border(border_all_color(if equipped { 2. } else { 1. }, if equipped { colors::brand() } else { colors::component_border() }));
+    if equipped {
+        card = card.shadow(Shadow::from((0., 8., 26., -6., colors::with_alpha(colors::brand(), 150))));
+    }
+    card.child(preview_tile(item, equipped))
         .child(
             label()
                 .text(item.name.clone())
+                .max_lines(1)
                 .font_size(text_size(15.))
                 .font_weight(FontWeight::BOLD)
                 .color(colors::fg_primary()),
@@ -480,6 +588,8 @@ fn item_card(
             label()
                 .text(item.description.clone())
                 .width(Size::fill())
+                .height(Size::px(32.))
+                .max_lines(2)
                 .text_align(TextAlign::Center)
                 .font_size(text_size(12.))
                 .color(colors::fg_secondary()),
@@ -516,5 +626,73 @@ mod tests {
         assert_eq!(e.get("pet"), "pet_fox");
         assert_eq!(e.get("back"), "none");
         assert_eq!(e.get("emote"), "none");
+    }
+}
+
+#[cfg(test)]
+mod shot {
+    use super::*;
+
+    fn si(id: &str, slot: &str, name: &str, price: u32, desc: &str, owned: bool) -> StoreItem {
+        StoreItem { id: id.into(), slot: slot.into(), name: name.into(), price, description: desc.into(), owned }
+    }
+
+    fn fake() -> Store {
+        Store {
+            coins: 1840,
+            coins_per_hour: 60,
+            coins_per_invite: 500,
+            equipped: serde_json::from_str(r#"{"cape":"gold","hat":"none","aura":"aura_galaxy","boots":"none","back":"none","face":"none","pet":"none"}"#).unwrap(),
+            items: vec![
+                si("gold", "cape", "Gold", 800, "A cape of pure sunrise gold.", true),
+                si("halo_sun", "hat", "Sun Halo", 600, "A ring of warm light above your head.", true),
+                si("aura_galaxy", "aura", "Galaxy Aura", 900, "A swirl of stars follows you.", true),
+                si("boots_flame", "boots", "Flame Boots", 500, "Leave embers where you step.", false),
+                si("wizard_hat", "hat", "Wizard Hat", 450, "For the arcane of heart.", false),
+                si("aura_cherry", "aura", "Cherry Aura", 700, "Soft petals drift around you.", false),
+                si("crown_flame", "hat", "Flame Crown", 1200, "A crown that burns.", false),
+                si("boots_snow", "boots", "Snow Boots", 400, "Frost trails behind you.", false),
+            ],
+        }
+    }
+
+    fn app() -> impl IntoElement {
+        crate::hooks::use_provide_station(crate::state::AppState::default);
+        let store = fake();
+        let act = |_: &'static str, _: String, _: String, _: String| {};
+        let mut grid = rect().vertical().width(Size::fill()).spacing(16.);
+        for row in store.items.chunks(4) {
+            let mut line = rect().horizontal().spacing(16.);
+            for item in row {
+                line = line.child(item_card(item, store.coins, store.equipped.get(&item.slot) == item.id, false, act));
+            }
+            grid = grid.child(line);
+        }
+        let mut tabs = rect().horizontal().spacing(8.).cross_align(Alignment::Center);
+        for (slot, lbl) in SLOTS {
+            let b = Button::new().text(lbl);
+            tabs = tabs.child(if slot == "cape" { b.primary() } else { b.secondary() });
+        }
+        rect()
+            .vertical()
+            .width(Size::fill())
+            .height(Size::fill())
+            .background(colors::page())
+            .padding(Gaps::new_all(32.))
+            .spacing(18.)
+            .child(label().text("Cosmetics Store").font_size(text_size(32.)).font_weight(FontWeight::BOLD).color(colors::fg_primary()))
+            .child(balance_card(&store))
+            .child(tabs)
+            .child(grid)
+    }
+
+    #[test]
+    #[ignore]
+    fn store_shot() {
+        let path = std::env::var("SOLAR_STORE_PNG").expect("SOLAR_STORE_PNG");
+        use freya_testing::prelude::*;
+        let mut test = TestingRunner::new(app as fn() -> _, Size2D::new(980., 1120.), |_| {}, 1.0).0;
+        test.poll(std::time::Duration::from_millis(16), std::time::Duration::from_millis(400));
+        test.render_to_file(path);
     }
 }
