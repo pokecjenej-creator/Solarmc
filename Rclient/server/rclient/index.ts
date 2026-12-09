@@ -10,6 +10,7 @@
 // Screenshots: screenshot_upload / screenshot_delete (see screenshots.ts). Opt-in crash reports: crash_report (public)
 // and admin_crashes / admin_crash (see crashes.ts).
 // Admin actions (admin_*): only for accounts in rclient.admins.
+import { releaseView, stableDownloads } from "./releases.ts";
 import postgres from "npm:postgres@3.4.5";
 import { fileStorage } from "../shared/file-storage.ts";
 import { NEW_ITEMS } from "./catalog.ts";
@@ -1064,7 +1065,22 @@ async function publishToEveryone(r: { version: string; notes: string; pub_date: 
       if (c.error) throw new Error(`copy ${from} -> ${to} failed: ${c.error.message}`);
     }
   }
+  // downloads that only people use (the updater takes the AppImage / .app.tar.gz): copied when the build has them
+  for (const [from, to] of stableDownloads(r.version, Object.keys(r.platforms))) {
+    await storage.from(BUCKET).remove([to]);
+    const c = await storage.from(BUCKET).copy(from, to);
+    if (c.error) console.warn(`copy ${from} -> ${to} skipped: ${c.error.message}`);
+  }
 }
+
+/** Public: the releases everyone got, newest first, for the website's Updates and Download pages. */
+async function publicReleases() {
+  const rows = await sql`
+    select version, notes, coalesce(released_at, pub_date) as date, banner, platforms from rclient.releases
+    where status = 'released' and audience = 'everyone' order by coalesce(released_at, pub_date) desc limit 40`;
+  return { releases: rows.map((r) => releaseView(r as any)) };
+}
+
 
 // ---------------- admin ----------------
 
@@ -1326,6 +1342,12 @@ Deno.serve(async (req) => {
     const url = new URL(req.url);
     const clip = url.searchParams.get("clip");
     if (clip !== null) return await openClip(clip);
+    if (url.searchParams.get("action") === "releases") {
+      // the website reads it from another origin, so it may be read by any page
+      return new Response(JSON.stringify(await publicReleases()), {
+        headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=120" },
+      });
+    }
     if (url.searchParams.get("action") !== "update") return json({ error: "unknown action" }, 400);
     try {
       const update = await updateFor(url.searchParams, req.headers.get("X-MC-Token") ?? "");

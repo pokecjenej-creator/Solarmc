@@ -111,6 +111,7 @@ fn whats_new_panel(
         .width(Size::px(CARD_WIDTH))
         .spacing(12.)
         .padding(Gaps::new_all(16.))
+        .child(release_art(version))
         .corner_radius(rounded(16.))
         .background(colors::page_elevated().with_a(235))
         .backdrop_blur(14.)
@@ -147,6 +148,113 @@ fn whats_new_panel(
                 .spacing(8.)
                 .child(Button::new().primary().small().text("Got it").on_press(got_it))
                 .child(Button::new().secondary().small().text("All changes").on_press(open_all)),
+        )
+}
+
+const ART_HEIGHT: f32 = 118.;
+const SEA_HEIGHT: f32 = 30.;
+
+/// The picture on top of the card: a Solar sunrise over the sea with the new version in big letters.
+/// Drawn from shapes (no image download), so it is there offline and on the first start after an update.
+fn release_art(version: &str) -> Rect {
+    let sun = (255, 196, 0);
+    let width = CARD_WIDTH - 32.;
+    // light on the water under the sun: lines that get shorter towards the bottom
+    let mut sea = rect().vertical().spacing(4.).cross_align(Alignment::Center).position(Position::new_absolute().right(26.).bottom(5.));
+    for (i, w) in [120., 100., 78., 56., 34.].into_iter().enumerate() {
+        sea = sea.child(
+            rect()
+                .width(Size::px(w))
+                .height(Size::px(3.))
+                .corner_radius(rounded(2.))
+                .background(Color::from_af32rgb(0.95 - i as f32 * 0.13, 255, 150 + i as u8 * 10, 30)),
+        );
+    }
+    let mut art = rect()
+        .width(Size::px(width))
+        .height(Size::px(ART_HEIGHT))
+        .corner_radius(rounded(12.))
+        .overflow(Overflow::Clip)
+        .background(
+            LinearGradient::new()
+                .angle(0.)
+                .stop((Color::from_rgb(22, 10, 30), 0.))
+                .stop((Color::from_rgb(70, 22, 52), 55.))
+                .stop((Color::from_rgb(190, 72, 30), 82.))
+                .stop((Color::from_rgb(255, 128, 26), 100.)),
+        );
+    // a few stars still out
+    for (x, y, s) in [(18., 14., 2.), (64., 26., 2.), (112., 10., 3.), (150., 34., 2.), (206., 16., 2.), (250., 30., 2.)] {
+        art = art.child(
+            rect()
+                .position(Position::new_absolute().left(x).top(y))
+                .width(Size::px(s))
+                .height(Size::px(s))
+                .background(Color::from_af32rgb(0.7, 255, 243, 196)),
+        );
+    }
+    art
+        // the sun's glow and the sun, half under the horizon (the sky clips it at the waterline)
+        .child(
+            rect()
+                .position(Position::new_absolute().left(0.).top(0.))
+                .width(Size::px(width))
+                .height(Size::px(ART_HEIGHT - SEA_HEIGHT))
+                .overflow(Overflow::Clip)
+                .child(
+                    rect()
+                        .position(Position::new_absolute().right(-4.).top(ART_HEIGHT - SEA_HEIGHT - 90.))
+                        .width(Size::px(180.))
+                        .height(Size::px(180.))
+                        .corner_radius(rounded(90.))
+                        .background(Color::from_af32rgb(0.16, 255, 170, 40)),
+                )
+                .child(
+                    rect()
+                        .position(Position::new_absolute().right(26.).top(ART_HEIGHT - SEA_HEIGHT - 60.))
+                        .width(Size::px(120.))
+                        .height(Size::px(120.))
+                        .corner_radius(rounded(60.))
+                        .background(Color::from_rgb(sun.0, sun.1, sun.2))
+                        .shadow(Shadow::from((0., 0., 40., 6., Color::from_af32rgb(0.6, 255, 140, 20))))
+                        .center()
+                        .child(
+                            rect()
+                                .width(Size::px(74.))
+                                .height(Size::px(74.))
+                                .corner_radius(rounded(37.))
+                                .background(Color::from_rgb(255, 226, 120)),
+                        ),
+                ),
+        )
+        // the horizon: dark sea under the sun
+        .child(
+            rect()
+                .position(Position::new_absolute().left(0.).bottom(0.))
+                .width(Size::px(width))
+                .height(Size::px(SEA_HEIGHT))
+                .background(Color::from_af32rgb(0.92, 26, 15, 28)),
+        )
+        .child(sea)
+        .child(
+            rect()
+                .position(Position::new_absolute().left(16.).bottom(12.))
+                .vertical()
+                .child(
+                    label()
+                        .text("UPDATED TO")
+                        .font_size(text_size(10.))
+                        .font_weight(FontWeight::BOLD)
+                        .color(Color::from_af32rgb(0.8, 255, 243, 196)),
+                )
+                .child(
+                    label()
+                        .text(version.to_string())
+                        .font_size(text_size(34.))
+                        .font_weight(FontWeight::BOLD)
+                        .color(Color::from_rgb(sun.0, sun.1, sun.2))
+                        .text_shadow(TextShadow::new(Color::from_af32rgb(0.7, 20, 8, 20), (0., 2.), 10.)),
+                ),
         )
 }
 

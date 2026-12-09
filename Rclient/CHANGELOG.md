@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Solar Client for Windows, macOS and Linux: every version is built for all three, and each installer updates from the build made for its own system.
+- Launcher: the What's new card after an update has a sunrise picture with the new version number.
+- solarmc.fun has a Download page with the installer for each system and an Updates page that lists every update by itself as it goes out.
 - The Wardrobe is now the Cosmetics tab of Solar Settings: your player on the left, the slots (Cape, Hat, Aura, Boots, Wings, Pet, Face, Emotes, Outfits) on top and the items as cards you scroll through with the mouse wheel. Hover one to try it on, click to wear it.
 - EvergreenHUD's own now-playing card no longer shows next to Solar's Music Player (the same song twice, one in OneConfig's look).
 - Launcher: Ctrl+K opens a quick jump box over any page. Type a few letters of a page, one of your versions or a setting, pick it with the arrows and press Enter.

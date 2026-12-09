@@ -300,7 +300,8 @@ footer a { color: var(--ash); }
       <a href="#benchmarks">Benchmarks</a>
       <a href="#capes">Capes</a>
       <a href="#faq">FAQ</a>
-      <a class="btn btn-sun btn-sm js-download" href="#">Download</a>
+      <a href="updates.html">Updates</a>
+      <a class="btn btn-sun btn-sm" href="download.html">Download</a>
     </div>
   </div>
 </nav>
@@ -313,7 +314,7 @@ footer a { color: var(--ash); }
     <div class="cta rise">
       <a class="btn btn-sun js-download" href="#">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
-        <span>Download for Windows<small class="js-version">Latest version, about 26 MB</small></span>
+        <span><span class="js-dl-label">Download for Windows</span><small class="js-version">Latest version, about 26 MB</small></span>
       </a>
       <a class="btn btn-ghost" href="https://discord.gg/E5XSaURdcv" rel="noopener">Join the Discord</a>
     </div>
@@ -462,7 +463,7 @@ footer a { color: var(--ash); }
     <div class="cta">
       <a class="btn btn-sun js-download" href="#">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
-        <span>Download for Windows<small class="js-version">Latest version, about 26 MB</small></span>
+        <span><span class="js-dl-label">Download for Windows</span><small class="js-version">Latest version, about 26 MB</small></span>
       </a>
     </div>
   </div>
@@ -473,18 +474,23 @@ footer a { color: var(--ash); }
 <footer>
   <div class="wrap">
     <span>© <span id="year">2026</span> Solar Client by LilReaper6. Not affiliated with Mojang or Microsoft.</span>
-    <span class="foot-links"><a href="privacy.html">Privacy Policy</a> · <a href="code-signing.html">Code Signing</a> · <a href="https://github.com/pokecjenej-creator/Solarmc" rel="noopener">GitHub</a> · <a href="https://discord.gg/E5XSaURdcv" rel="noopener">Discord</a></span>
+    <span class="foot-links"><a href="download.html">Download</a> · <a href="updates.html">Updates</a> · <a href="privacy.html">Privacy Policy</a> · <a href="code-signing.html">Code Signing</a> · <a href="https://github.com/pokecjenej-creator/Solarmc" rel="noopener">GitHub</a> · <a href="https://discord.gg/E5XSaURdcv" rel="noopener">Discord</a></span>
   </div>
 </footer>
 
 <script>
-// Where the Download buttons point: the installer in the Supabase bucket the launcher's updater also uses.
-const DOWNLOAD_URL = "https://ovuqtzkvkpfdubvoejvx.supabase.co/storage/v1/object/public/rclient-updates/SolarClient-Setup.exe";
-document.querySelectorAll(".js-download").forEach(a => a.href = DOWNLOAD_URL);
+// Download buttons: the installer for the visitor's system (stable names on the Solar VPS, pointed at the newest
+// release for everyone); other systems and unknown devices go to the Download page with all three.
+const FILES = "https://api.solarmc.fun/storage/v1/object/public/rclient-updates";
+const OS_FILE = { windows: "SolarClient-Setup.exe", linux: "SolarClient-x86_64.AppImage" };
+const os = /Win/i.test(navigator.platform) ? "windows" : /Linux/i.test(navigator.platform) && !/Android/i.test(navigator.userAgent) ? "linux" : null;
+document.querySelectorAll(".js-download").forEach(a => a.href = os ? `${FILES}/${OS_FILE[os]}` : "download.html");
+const LABEL = { windows: "Download for Windows", linux: "Download for Linux" };
+document.querySelectorAll(".js-dl-label").forEach(e => e.textContent = LABEL[os] || "Download Solar Client");
 // show the version that is live for everyone (the same manifest older launchers update from)
-fetch("https://ovuqtzkvkpfdubvoejvx.supabase.co/storage/v1/object/public/rclient-updates/latest.json", { cache: "no-store" })
+fetch(`${FILES}/latest.json`, { cache: "no-store" })
   .then(r => r.ok ? r.json() : null)
-  .then(m => { if (m && m.version) document.querySelectorAll(".js-version").forEach(e => e.textContent = `Version ${m.version}, about 26 MB`); })
+  .then(m => { if (m && m.version) document.querySelectorAll(".js-version").forEach(e => e.textContent = `Version ${m.version} · other systems on the Download page`); })
   .catch(() => {});
 document.getElementById("year").textContent = new Date().getFullYear();
 

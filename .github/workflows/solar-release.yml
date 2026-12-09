@@ -1,0 +1,84 @@
+# Solar Client launcher for Windows, Linux and macOS, every time.
+#   push to main (launcher or release files)  -> builds all three, kept as workflow artifacts (14 days)
+#   tag launcher-v<version>                    -> builds all three with that version and stages them as ONE
+#                                                 update (each system's launcher updates from its own build);
+#                                                 an admin releases it in the launcher: Admin -> Updates
+# Make a release:   git tag launcher-v1.0.44 && git push origin launcher-v1.0.44
+# Repository secrets (Settings -> Secrets and variables -> Actions):
+#   UPDATER_KEY, UPDATER_KEY_PASSWORD  contents of %USERPROFILE%\.rclient-release\updater.key / updater.password
+#   RELEASE_TOKEN                      contents of %USERPROFILE%\.rclient-release\release.token
+#   (optional) SIGNPATH_* for Windows code signing, APPLE_* for macOS signing - see the platform workflows
+name: Solar Client release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - OneLauncher-src/**
+      - Rclient/release/**
+      - .github/workflows/solar-*.yml
+    tags: ["launcher-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: solar-release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      publish: ${{ steps.v.outputs.publish }}
+    steps:
+      - id: v
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [[ "$REF" =~ ^refs/tags/launcher-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"; echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=" >> "$GITHUB_OUTPUT"; echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  windows:
+    needs: version
+    uses: ./.github/workflows/solar-windows.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets: inherit
+
+  linux:
+    needs: version
+    uses: ./.github/workflows/solar-linux.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets: inherit
+
+  macos:
+    needs: version
+    uses: ./.github/workflows/solar-macos.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets: inherit
+
+  publish:
+    needs: [version, windows, linux, macos]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: solar-client-*
+          path: dist
+      - name: Stage the update (all systems, one version)
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          pip install pillow
+          python3 Rclient/release/ci_publish.py "${{ needs.version.outputs.version }}" dist

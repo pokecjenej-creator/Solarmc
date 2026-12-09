@@ -6,6 +6,8 @@
 		root * /srv/solar/storage
 		@fresh path *.json
 		header @fresh Cache-Control "no-cache"
+		# public files: the website (solarmc.fun) reads latest.json and shows the update banners
+		header Access-Control-Allow-Origin "*"
 		file_server
 	}
 }

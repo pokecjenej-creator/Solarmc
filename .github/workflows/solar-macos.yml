@@ -1,6 +1,6 @@
 # Builds the Solar Client launcher for macOS (Apple Silicon + Intel) on GitHub's macOS runners.
-# Manual only (Actions tab -> "Solar Client macOS build" -> Run workflow); it never publishes:
-# the .dmg / .app.tar.gz are kept as a workflow artifact for 14 days.
+# Runs from solar-release.yml (every push to main; a launcher-v* tag also publishes) or by hand.
+# The .dmg / .app.tar.gz (+ updater .sig with the UPDATER_KEY secrets) are kept as a workflow artifact for 14 days.
 # Signing + notarization run only when the Apple secrets below exist (see Rclient/release/macos/README.md):
 #   APPLE_CERTIFICATE (base64 .p12 of a "Developer ID Application" certificate), APPLE_CERTIFICATE_PASSWORD,
 #   APPLE_ID, APPLE_PASSWORD (app-specific password), APPLE_TEAM_ID
@@ -9,6 +9,16 @@ name: Solar Client macOS build
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Launcher version (empty = the one in Cargo.toml)
+        default: ""
+  # also run by solar-release.yml for every push to main and every launcher-v* tag
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -22,6 +32,24 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+
+      - name: Set the version
+        if: inputs.version != ''
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        # the workspace version in OneLauncher-src/Cargo.toml, the same edit release.ps1 makes
+        run: |
+          python3 - <<'PY'
+          import os, re
+          v = os.environ["VERSION"]
+          assert re.fullmatch(r"\d+\.\d+\.\d+", v), "version must look like 1.0.44"
+          p = "OneLauncher-src/Cargo.toml"
+          s = open(p).read()
+          s = re.sub(r'(?m)^version = "[^"]*"', f'version = "{v}"', s, count=1)
+          open(p, "w").write(s)
+          PY
+          grep -m1 '^version = ' OneLauncher-src/Cargo.toml
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -61,6 +89,9 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # the updater key: the .app.tar.gz gets the .sig running launchers check before they update
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.UPDATER_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATER_KEY_PASSWORD }}
         run: |
           # notarization only makes sense for a signed app
           if [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; fi

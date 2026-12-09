@@ -9,11 +9,12 @@ import { fileStorage } from "../shared/file-storage.ts";
 const sql = postgres(Deno.env.get("DATABASE_URL")!, { max: 2 });
 const storage = fileStorage();
 const BUCKET = "rclient-updates";
-// latest.json, the Windows installers (SolarClient-* and old Rclient-* names), the Linux AppImages
+// latest.json, the Windows installers (SolarClient-* and old Rclient-* names), the Linux AppImages and .debs
 // the macOS builds (dmg for people, .app.tar.gz for the updater), the cape textures (capes/<id>.png) and
 // the Solar mod hot-fixes (mods/mods.json, signed with the updater key, + mods/rclient-<mc>-<sha256 prefix>.jar)
-const ALLOWED = /^(latest\.json|mods\/mods\.json|mods\/rclient-\d+(\.\d+){1,2}-[0-9a-f]{12}\.jar|SolarClient(-\d+\.\d+\.\d+)?-(aarch64|x86_64|universal)\.(dmg|app\.tar\.gz)|(SolarClient|Rclient)-Setup\.exe|(SolarClient|Rclient)-\d+\.\d+\.\d+-setup\.exe|SolarClient(-\d+\.\d+\.\d+)?-x86_64\.AppImage|capes\/[a-z_]{1,20}\.png|news\/update-\d+\.\d+\.\d+\.png)$/;
-const PLATFORMS = new Set(["windows-x86_64", "linux-x86_64", "darwin-aarch64", "darwin-x86_64"]);
+const ALLOWED = /^(latest\.json|mods\/mods\.json|mods\/rclient-\d+(\.\d+){1,2}-[0-9a-f]{12}\.jar|SolarClient(-\d+\.\d+\.\d+)?-(aarch64|x86_64|universal)\.(dmg|app\.tar\.gz)|(SolarClient|Rclient)-Setup\.exe|(SolarClient|Rclient)-\d+\.\d+\.\d+-setup\.exe|SolarClient(-\d+\.\d+\.\d+)?-x86_64\.AppImage|SolarClient(-\d+\.\d+\.\d+)?-amd64\.deb|capes\/[a-z_]{1,20}\.png|news\/update-\d+\.\d+\.\d+\.png)$/;
+// the updater asks for "<os>-<arch>" with os = windows / linux / macos (cargo-packager-updater); darwin-* kept for old scripts
+const PLATFORMS = new Set(["windows-x86_64", "linux-x86_64", "macos-aarch64", "macos-x86_64", "darwin-aarch64", "darwin-x86_64"]);
 
 async function sha256(s: string) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));

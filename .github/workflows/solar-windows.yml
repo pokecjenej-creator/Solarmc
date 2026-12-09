@@ -1,8 +1,7 @@
 # Builds the Solar Client launcher for Windows (SolarClient.exe + NSIS installer) on a GitHub-hosted runner and,
 # once SignPath is set up, has both code signed by the SignPath Foundation (free certificate for open source).
 #
-# Manual only: Actions tab -> "Solar Client Windows build" -> Run workflow, enter the version.
-# It never publishes. The result is the workflow artifact "solar-client-windows" (14 days):
+# Runs from solar-release.yml (every push to main; a launcher-v* tag also publishes) or by hand. The result is the workflow artifact "solar-client-windows" (14 days):
 #   SolarClient_<version>_x64-setup.exe  - signed when the SignPath secrets exist, unsigned otherwise
 # Publish it with:  Rclient\release\release.ps1 -Version <version> -Installer <downloaded setup.exe>
 # (that adds the updater .sig, which must be made after code signing, and uploads it as a staged release).
@@ -17,8 +16,14 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Launcher version (for example 1.0.27)
-        required: true
+        description: Launcher version (empty = the one in Cargo.toml)
+        default: ""
+  # also run by solar-release.yml for every push to main and every launcher-v* tag
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -37,13 +42,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check version
+      - name: Set the version
+        if: inputs.version != ''
+        shell: bash
         env:
           VERSION: ${{ inputs.version }}
+        # the workspace version in OneLauncher-src/Cargo.toml, the same edit release.ps1 makes
         run: |
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must look like 1.0.27"; exit 1; }
-          # same edit as release.ps1 step 1: the workspace version in OneLauncher-src/Cargo.toml
-          sed -i -E '0,/^version = "[^"]+"/s//version = "'"$VERSION"'"/' OneLauncher-src/Cargo.toml
+          python3 - <<'PY'
+          import os, re
+          v = os.environ["VERSION"]
+          assert re.fullmatch(r"\d+\.\d+\.\d+", v), "version must look like 1.0.44"
+          p = "OneLauncher-src/Cargo.toml"
+          s = open(p).read()
+          s = re.sub(r'(?m)^version = "[^"]*"', f'version = "{v}"', s, count=1)
+          open(p, "w").write(s)
+          PY
           grep -m1 '^version = ' OneLauncher-src/Cargo.toml
 
       - uses: dtolnay/rust-toolchain@stable
@@ -119,6 +133,17 @@ jobs:
         if: env.SIGN == 'true'
         run: cp signed-setup/*-setup.exe dist-windows/
 
+      # after code signing: the updater checks this .sig against the installer exactly as players download it
+      - name: Updater signature
+        env:
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.UPDATER_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATER_KEY_PASSWORD }}
+        run: |
+          if [ -z "$CARGO_PACKAGER_SIGN_PRIVATE_KEY" ]; then echo "No UPDATER_KEY secret: no .sig"; exit 0; fi
+          rm -f dist-windows/*-setup.exe.sig
+          for f in dist-windows/*-setup.exe; do cargo packager signer sign "$f"; done
+          ls dist-windows
+
       - name: Check signatures
         shell: pwsh
         run: |
@@ -131,5 +156,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: solar-client-windows
-          path: dist-windows/*-setup.exe
+          path: |
+            dist-windows/*-setup.exe
+            dist-windows/*-setup.exe.sig
           retention-days: 14
