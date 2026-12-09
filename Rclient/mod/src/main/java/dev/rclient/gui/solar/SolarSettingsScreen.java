@@ -130,11 +130,31 @@ public class SolarSettingsScreen extends Screen {
     private int cx() { return px() + sidebar() + 10; }
     private int cw() { return pw() - sidebar() - 20; }
     /** Top of the scrolled list: under the page header (and the chips on the Mods tab). */
-    private int cy() { return py() + (showChips() ? 50 : 32); }
+    private int cy() { return py() + (showChips() ? 50 + 16 * (chipRows() - 1) : 32); }
+
+    /** Rows the Cosmetics tab's slot chips take (the Mods filters always fit on one). */
+    private int chipRows() {
+        if (tab != Tab.COSMETICS || wardrobe == null || wardrobe.wardrobe == null) return 1;
+        int x = 0, rows = 1;
+        for (String n : Wardrobe.SLOT_NAMES) {
+            int w = font.width(n) + 14;
+            if (x + w > cw()) {
+                rows++;
+                x = 0;
+            }
+            x += w + 4;
+        }
+        return rows;
+    }
     private int ch() { return py() + ph() - 8 - cy(); }
     private int controlW() { return Math.min(130, cw() / 2 - 8); }
 
     private boolean showChips() {
+        return (tab == Tab.MODS || tab == Tab.COSMETICS) && open == null && openExt == null;
+    }
+
+    /** The Mods tab's card grid scrolls by whole rows of cards. */
+    private boolean modGrid() {
         return tab == Tab.MODS && open == null && openExt == null;
     }
 
@@ -155,6 +175,7 @@ public class SolarSettingsScreen extends Screen {
         warnings.clear();
         labels.clear();
         inputs.clear();
+        items.clear();
         searchShown = false;
         playerY = -1;
         subtitle = "";
@@ -165,6 +186,7 @@ public class SolarSettingsScreen extends Screen {
             Tab t = tabs[i];
             addRenderableWidget(new NavButton(x + 6, navY(i), sidebar() - 12, 18, t, () -> {
                 tab = t;
+                dev.rclient.cosmetic.CapeManager.clearPreview();
                 listening = null;
                 optionQuery = "";
                 open = null;
@@ -184,7 +206,7 @@ public class SolarSettingsScreen extends Screen {
             case PROFILES -> profiles();
         }
         int maxScroll = Math.max(0, contentHeight - ch());
-        if (showChips()) maxScroll = (maxScroll + 57) / 58 * 58;
+        if (modGrid()) maxScroll = (maxScroll + 57) / 58 * 58;
         scroll = Math.max(0, Math.min(scroll, maxScroll));
     }
 
@@ -649,28 +671,210 @@ public class SolarSettingsScreen extends Screen {
 
     // ---------------------------------------------------------------- other tabs
 
+    // ---------------------------------------------------------------- Cosmetics tab (the wardrobe)
+
+    private static final int PREVIEW_W = 104, ITEM_H = 30, ITEM_GAP = 6, ITEM_MIN_W = 104;
+
+    /** An item card on the Cosmetics tab: drawn by renderBackground/render, hovered = previewed on your player. */
+    private record ItemCard(int x, int y, int w, int h, Wardrobe.Choice choice, boolean worn) {}
+
+    private Wardrobe wardrobe;
+    private final List<ItemCard> items = new ArrayList<>();
+
+    /** Opens on the Cosmetics tab (the Wardrobe buttons in the menus). */
+    public SolarSettingsScreen showingCosmetics() {
+        tab = Tab.COSMETICS;
+        return this;
+    }
+
+    /** True once the Cosmetics tab has loaded the wardrobe or failed (game tests). */
+    public boolean wardrobeSettled() {
+        return wardrobe != null && wardrobe.settled();
+    }
+
+    private int gridX() { return cx() + PREVIEW_W + 8; }
+    private int gridW() { return cw() - 4 - PREVIEW_W - 8; }
+
     private void cosmetics() {
         title = "Cosmetics";
-        subtitle = "Capes, hats, wings, pets and emotes";
-        int y = cy();
-        rows.add(new int[] {cx(), y, cw() - 4, 74});
-        labels.add(new Label("Wardrobe", cx() + 10, y + 9, Theme.TEXT, cw() - 20, true));
-        int ly = y + 22;
-        for (String line : wrap("Try on everything you own and pick what others see on you.", cw() - 24)) {
-            labels.add(new Label(line, cx() + 10, ly, SettingsWidgets.DIM, cw() - 20, false));
-            ly += 10;
+        if (wardrobe == null) {
+            wardrobe = new Wardrobe(this::rebuildWidgets);
+            wardrobe.load();
         }
-        addRenderableWidget(new Pill(cx() + 10, y + 50, 130, 18, Pill.Style.ACCENT, Icon.WARDROBE, "Open Wardrobe",
-                () -> show(new WardrobeScreen(this))));
-        y += 80;
-        rows.add(new int[] {cx(), y, cw() - 4, 46});
-        labels.add(new Label("Solar+", cx() + 10, y + 9, Theme.YELLOW, cw() - 20, true));
-        ly = y + 22;
-        for (String line : wrap("A blue badge, the Solar+ cape, wings, halo and coins. Open the launcher and choose Solar+.", cw() - 24)) {
-            labels.add(new Label(line, cx() + 10, ly, SettingsWidgets.DIM, cw() - 20, false));
-            ly += 10;
-        }
+        Wardrobe wd = wardrobe;
+        subtitle = wd.status != null ? wd.status
+                : wd.wardrobe != null ? wd.wardrobe.coins() + " coins  ·  hover an item to try it on" : "Capes, hats, wings, pets and emotes";
         contentHeight = 0;
+        if (wd.error != null) {
+            labels.add(new Label(wd.error, gridX(), cy() + 6, 0xFFFF6B6B, gridW(), false));
+            addRenderableWidget(new Pill(gridX(), cy() + 22, 90, 18, Pill.Style.ACCENT, Icon.RETRY, "Retry", () -> {
+                wd.load();
+                rebuildWidgets();
+            }));
+            return;
+        }
+        if (wd.wardrobe == null) {
+            labels.add(new Label("Loading…", gridX(), cy() + 6, SettingsWidgets.DIM, gridW(), false));
+            return;
+        }
+        // slot chips in the header row (like the Mods filters)
+        // the slot chips: on one row when they fit, else on two (the list then starts a row lower)
+        int chipGap = 4, chipY = py() + 31, chipX = cx();
+        for (int i = 0; i < Wardrobe.SLOTS.length; i++) {
+            int s = i;
+            String label = Wardrobe.SLOT_NAMES[i];
+            int w = font.width(label) + 14;
+            if (chipX + w > cx() + cw()) {
+                chipX = cx();
+                chipY += 16;
+            }
+            addRenderableWidget(new Pill(chipX, chipY, w, 14, Pill.Style.CHIP, (Icon) null, label, () -> {
+                wd.slot = s;
+                wd.status = null;
+                scroll = 0;
+                dev.rclient.cosmetic.CapeManager.clearPreview();
+                rebuildWidgets();
+            }).selected(wd.slot == i));
+            chipX += w + chipGap;
+        }
+        String slot = wd.slotId();
+        if (slot.equals(Wardrobe.OUTFITS)) {
+            outfitsPage(wd);
+            return;
+        }
+        addRenderableWidget(new Pill(px() + pw() - 28 - 62, py() + 8, 58, 16, Pill.Style.PLAIN, Icon.GIFT, "Gift", () ->
+                show(SocialScreens.gift(this, wd.slotItems(slot), wd.wardrobe.coins(), null, wd::refresh))));
+        List<Wardrobe.Choice> choices = wd.choices(slot);
+        int cols = Math.max(1, (gridW() + ITEM_GAP) / (ITEM_MIN_W + ITEM_GAP));
+        int w = (gridW() - (cols - 1) * ITEM_GAP) / cols;
+        contentHeight = ((choices.size() + cols - 1) / cols) * (ITEM_H + ITEM_GAP);
+        if (choices.isEmpty()) labels.add(new Label("Nothing here yet. The launcher's Store has more.", gridX(), cy() + 6, SettingsWidgets.DIM, gridW(), false));
+        String worn = wd.equipped(slot);
+        for (int i = 0; i < choices.size(); i++) {
+            Wardrobe.Choice c = choices.get(i);
+            int x = gridX() + (i % cols) * (w + ITEM_GAP), y = cy() + (i / cols) * (ITEM_H + ITEM_GAP) - scroll;
+            if (!visible(y, ITEM_H)) continue;
+            items.add(new ItemCard(x, y, w, ITEM_H, c, c.id().equals(worn)));
+            Hitbox hit = new Hitbox(x, y, w, ITEM_H, c.name(), () -> {
+                if (wd.press(c)) {
+                    dev.rclient.cosmetic.CapeManager.clearPreview();
+                    SolarMods.save();
+                    show(null);
+                }
+            });
+            hit.active = c.available() && !wd.busy;
+            addRenderableWidget(hit);
+        }
+    }
+
+    private void outfitsPage(Wardrobe wd) {
+        int x = gridX(), w = gridW(), y = cy() - scroll;
+        if (wd.outfits == null) {
+            if (wd.outfitsError == null) {
+                if (!wd.busy) wd.outfits(null, null);
+                labels.add(new Label("Loading…", x, cy() + 6, SettingsWidgets.DIM, w, false));
+            } else {
+                labels.add(new Label(wd.outfitsError, x, cy() + 6, 0xFFFF6B6B, w, false));
+                addRenderableWidget(new Pill(x, cy() + 22, 90, 18, Pill.Style.ACCENT, Icon.RETRY, "Retry", () -> {
+                    wd.outfitsError = null;
+                    rebuildWidgets();
+                }));
+            }
+            return;
+        }
+        if (visible(y, ROW_H)) {
+            rows.add(new int[] {x, y, w, ROW_H});
+            EditBox box = new EditBox(font, x + 8, y + 6, w - 80, 10, Component.literal("Outfit name"));
+            box.setBordered(false);
+            box.setMaxLength(20);
+            box.setHint(Component.literal("Name, e.g. PvP").withStyle(ChatFormatting.DARK_GRAY));
+            box.setValue(wd.outfitName);
+            box.setResponder(v -> wd.outfitName = v);
+            addRenderableWidget(box);
+            Pill save = new Pill(x + w - 66, ctrlY(y), 60, CTRL_H, Pill.Style.ACCENT, (Icon) null, "Save outfit", wd::saveOutfit);
+            save.active = !wd.busy;
+            addRenderableWidget(save);
+        }
+        y += ROW_H + ROW_GAP;
+        if (wd.outfits.outfits().isEmpty()) {
+            labels.add(new Label("Save what you wear now as an outfit.", x + 2, y + 6, SettingsWidgets.DIM, w, false));
+        }
+        for (dev.rclient.solar.SocialJson.Outfit o : wd.outfits.outfits()) {
+            if (visible(y, ROW_H)) {
+                rows.add(new int[] {x, y, w, ROW_H});
+                labels.add(new Label(o.name(), x + 8, y + 6, Theme.TEXT, w - 110, false));
+                Pill wear = new Pill(x + w - 92, ctrlY(y), 60, CTRL_H, Pill.Style.PLAIN, (Icon) null, "Wear", () -> wd.applyOutfit(o));
+                wear.active = !wd.busy;
+                addRenderableWidget(wear);
+                Pill del = new Pill(x + w - 28, ctrlY(y), 22, CTRL_H, Pill.Style.GHOST, (Icon) null,
+                        wd.pendingDelete == o.id() ? "?" : "✖", () -> wd.deleteOutfit(o));
+                del.active = !wd.busy;
+                addRenderableWidget(del);
+            }
+            y += ROW_H + ROW_GAP;
+        }
+        contentHeight = y + scroll - cy();
+    }
+
+    /** Hovered item previews on your player; otherwise what you wear. */
+    private void previewHovered(int mouseX, int mouseY) {
+        if (tab != Tab.COSMETICS || wardrobe == null || open != null) return;
+        String slot = wardrobe.slotId();
+        if (!slot.equals("emote") && !slot.equals(Wardrobe.OUTFITS)) {
+            for (ItemCard c : items) {
+                if (mouseX >= c.x() && mouseX < c.x() + c.w() && mouseY >= c.y() && mouseY < c.y() + c.h()) {
+                    dev.rclient.cosmetic.CapeManager.preview(slot, c.choice().id());
+                    return;
+                }
+            }
+        }
+        dev.rclient.cosmetic.CapeManager.clearPreview();
+    }
+
+    private void drawItemBack(GuiGraphics ctx, ItemCard c, int mouseX, int mouseY) {
+        boolean hot = c.choice().available() && mouseX >= c.x() && mouseX < c.x() + c.w() && mouseY >= c.y() && mouseY < c.y() + c.h();
+        float hov = SettingsWidgets.anim("item:" + c.choice().id(), hot ? 1 : 0, 16);
+        int border = c.worn() ? 0xDDFFC400 : Theme.lerp(0x22FFFFFF, 0xAAFFC400, hov);
+        int fill = c.choice().available() ? Theme.lerp(SettingsWidgets.CARD, SettingsWidgets.CARD_HOT, hov) : 0xFF121216;
+        SolarUi.roundBorder(ctx, c.x(), c.y(), c.w(), c.h(), 6, fill, border);
+        if (c.worn()) SolarUi.gradient(ctx, c.x() + 2, c.y() + 1, c.w() - 4, 9, 0x22FFC400, 0x00FFC400);
+    }
+
+    private void drawItemText(GuiGraphics ctx, ItemCard c) {
+        Wardrobe.Choice ch = c.choice();
+        int tx = c.x() + 8, tw = c.w() - 16;
+        int nameColor = ch.available() ? Theme.TEXT : 0xFF7A7A84;
+        ctx.drawString(font, Component.literal(SolarUi.fit(font, ch.name(), tw)).withStyle(ChatFormatting.BOLD), tx, c.y() + 6, nameColor, false);
+        String sub = c.worn() ? "✔ Wearing" : ch.available() ? (wardrobe.slotId().equals("emote") ? "Play" : "Owned") : "🔒 " + (ch.locked() == null ? "Locked" : ch.locked());
+        int subColor = c.worn() ? Theme.YELLOW_LIGHT : ch.available() ? SettingsWidgets.DIM : 0xFF8A6A3A;
+        ctx.drawString(font, SolarUi.fit(font, sub, tw), tx, c.y() + 17, subColor, false);
+    }
+
+    /** Your player beside the items: live 3D in a world, a flat skin view on the title screen. */
+    private void drawWardrobePreview(GuiGraphics ctx, int mouseX, int mouseY) {
+        Minecraft mc = Minecraft.getInstance();
+        int x1 = cx(), y1 = cy(), x2 = cx() + PREVIEW_W, y2 = cy() + ch();
+        if (mc.player != null) {
+            int size = Math.max(30, Math.min(58, (y2 - y1) / 3));
+            net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventoryFollowsMouse(ctx, x1, y1, x2, y2, size, 0.0625f, mouseX, mouseY, mc.player);
+            return;
+        }
+        ResourceLocation skin;
+        try {
+            skin = dev.rclient.util.Branding.playerSkin();
+        } catch (Throwable t) {
+            return;
+        }
+        int s = 3, w = 16 * s, px0 = (x1 + x2) / 2 - w / 2, py0 = y1 + 14;
+        Gfx.blit(ctx, skin, px0 + 4 * s, py0, 8, 8, 8 * s, 8 * s, 8, 8, 64, 64, -1);
+        Gfx.blit(ctx, skin, px0 + 4 * s, py0, 40, 8, 8 * s, 8 * s, 8, 8, 64, 64, -1);
+        Gfx.blit(ctx, skin, px0 + 4 * s, py0 + 8 * s, 20, 20, 8 * s, 12 * s, 8, 12, 64, 64, -1);
+        Gfx.blit(ctx, skin, px0, py0 + 8 * s, 44, 20, 4 * s, 12 * s, 4, 12, 64, 64, -1);
+        Gfx.blit(ctx, skin, px0 + 12 * s, py0 + 8 * s, 36, 52, 4 * s, 12 * s, 4, 12, 64, 64, -1);
+        Gfx.blit(ctx, skin, px0 + 4 * s, py0 + 20 * s, 4, 20, 4 * s, 12 * s, 4, 12, 64, 64, -1);
+        Gfx.blit(ctx, skin, px0 + 8 * s, py0 + 20 * s, 20, 52, 4 * s, 12 * s, 4, 12, 64, 64, -1);
+        String note = "3D in a world";
+        ctx.drawString(font, note, (x1 + x2 - font.width(note)) / 2, y2 - 12, SettingsWidgets.DIM, false);
     }
 
     private void profiles() {
@@ -725,10 +929,10 @@ public class SolarSettingsScreen extends Screen {
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
         int max = Math.max(0, contentHeight - ch());
         // the Mods tab moves by whole rows of cards, so the top row is never cut off
-        int step = showChips() ? 58 : 24;
-        if (showChips()) max = (max + step - 1) / step * step;
+        int step = modGrid() ? 58 : tab == Tab.COSMETICS ? ITEM_H + ITEM_GAP : 24;
+        if (modGrid()) max = (max + step - 1) / step * step;
         int next = Math.max(0, Math.min(max, scroll - (int) Math.signum(scrollY) * step));
-        if (showChips()) next = next / step * step;
+        if (modGrid()) next = next / step * step;
         if (next != scroll) {
             scroll = next;
             rebuildWidgets();
@@ -777,6 +981,11 @@ public class SolarSettingsScreen extends Screen {
         }
         if (playerY >= 0) drawPlayer(ctx, playerY);
         for (Card c : cards) drawCardBack(ctx, c, mouseX, mouseY);
+        if (tab == Tab.COSMETICS && open == null && openExt == null) {
+            SolarUi.round(ctx, cx(), cy(), PREVIEW_W, ch(), 6, 0xFF101014);
+            SolarUi.gradient(ctx, cx() + 1, cy() + ch() / 2, PREVIEW_W - 2, ch() / 2 - 1, 0x00FFC400, 0x14FFC400);
+            for (ItemCard c : items) drawItemBack(ctx, c, mouseX, mouseY);
+        }
         // scrollbar
         if (contentHeight > ch()) {
             int tx = cx() + cw() - 1, th = Math.max(16, ch() * ch() / contentHeight);
@@ -802,8 +1011,13 @@ public class SolarSettingsScreen extends Screen {
 
     @Override
     public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+        previewHovered(mouseX, mouseY);
         super.render(ctx, mouseX, mouseY, delta);
         int x = px(), y = py(), sb = sidebar();
+        if (tab == Tab.COSMETICS && open == null && openExt == null && wardrobe != null && wardrobe.wardrobe != null) {
+            drawWardrobePreview(ctx, mouseX, mouseY);
+            for (ItemCard c : items) drawItemText(ctx, c);
+        }
         Gfx.blit(ctx, LOGO, x + 10, y + 11, 0, 0, 18, 18, 512, 512, 512, 512, 0xFFFFFFFF);
         ctx.drawString(font, Component.literal("Solar").withStyle(ChatFormatting.BOLD), x + 33, y + 12, Theme.YELLOW, false);
         ctx.drawString(font, "Settings", x + 33, y + 22, SettingsWidgets.DIM, false);
@@ -872,6 +1086,7 @@ public class SolarSettingsScreen extends Screen {
     @Override
     public void onClose() {
         SolarMods.save();
+        dev.rclient.cosmetic.CapeManager.clearPreview();
         show(parent);
     }
 

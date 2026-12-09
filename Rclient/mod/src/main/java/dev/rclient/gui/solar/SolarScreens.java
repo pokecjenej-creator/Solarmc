@@ -6,8 +6,9 @@ import net.minecraft.client.gui.screens.Screen;
 public final class SolarScreens {
     private SolarScreens() {}
 
+    /** The wardrobe is the Cosmetics tab of Solar Settings. */
     public static Screen wardrobe(Screen parent) {
-        return new WardrobeScreen(parent);
+        return new SolarSettingsScreen(parent, null).showingCosmetics();
     }
 
     public static Screen news(Screen parent) {

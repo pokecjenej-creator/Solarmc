@@ -37,6 +37,11 @@ public final class SolarApi {
     }
 
     public static CompletableFuture<Json.Wardrobe> wardrobe(String mcToken) {
+        // dev/game test: -Drclient.testStore and -Drclient.testCosmetics answer without the network
+        String testStore = System.getProperty("rclient.testStore"), testCosmetics = System.getProperty("rclient.testCosmetics");
+        if (testStore != null && testCosmetics != null) {
+            return CompletableFuture.supplyAsync(() -> Json.parseWardrobe(testStore, testCosmetics));
+        }
         CompletableFuture<String> store = call("store", mcToken, null);
         CompletableFuture<String> cosmetics = call("cosmetics", mcToken, null);
         return store.thenCombine(cosmetics, Json::parseWardrobe);

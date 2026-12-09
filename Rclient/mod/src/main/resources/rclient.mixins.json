@@ -30,6 +30,7 @@
     "ZoomMouseMixin",
     "ToggleKeyMappingMixin",
     "oneconfig.ModMenuIconMixin",
+    "oneconfig.EvergreenMediaHudMixin",
     "oneconfig.PauseMenuButtonMixin",
     "ConnectionScreenMixin",
     "ConnectionScreenRenderMixin",

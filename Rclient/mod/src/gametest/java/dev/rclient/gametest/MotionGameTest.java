@@ -35,6 +35,38 @@ public class MotionGameTest implements FabricClientGameTest {
         ctx.takeScreenshot("motion-screen-rest");
         ctx.setScreen(TitleScreen::new);
 
+        // the wardrobe as the Cosmetics tab of Solar Settings, with a fixed store (no network)
+        StringBuilder items = new StringBuilder();
+        String[] hats = {"halo_sun", "halo_frost", "crown_flame", "crown_star", "cat_ears", "horns_devil", "wizard_hat",
+                "headphones", "bunny_ears", "top_hat", "propeller_cap", "viking_helmet", "flower_crown", "cu_crown"};
+        for (int i = 0; i < hats.length; i++) {
+            if (i > 0) items.append(',');
+            items.append("{\"id\":\"").append(hats[i]).append("\",\"slot\":\"hat\",\"name\":\"")
+                    .append(hats[i].replace('_', ' ')).append("\",\"price\":").append(150 + i * 25)
+                    .append(",\"owned\":").append(i % 3 != 2).append('}');
+        }
+        System.setProperty("rclient.testStore", "{\"coins\":1240,\"equipped\":{\"hat\":\"crown_flame\"},\"items\":[" + items + "]}");
+        System.setProperty("rclient.testCosmetics", "{\"capes\":[{\"id\":\"classic\",\"name\":\"Classic\",\"unlocked\":true}]}");
+        ctx.setScreen(() -> dev.rclient.gui.solar.SolarScreens.wardrobe(new TitleScreen()));
+        ctx.waitFor(mc -> mc.screen instanceof dev.rclient.gui.solar.SolarSettingsScreen s && s.wardrobeSettled(), 20 * 20);
+        ctx.runOnClient(mc -> {
+            for (var c : mc.screen.children()) {
+                if (c instanceof dev.rclient.gui.solar.SolarButton b && b.getMessage().getString().equals("Hat")) {
+                    b.press();
+                    return;
+                }
+            }
+        });
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("motion-wardrobe-hats");
+        ctx.runOnClient(mc -> mc.screen.mouseScrolled(mc.screen.width / 2.0, mc.screen.height / 2.0, 0, -1));
+        ctx.runOnClient(mc -> mc.screen.mouseScrolled(mc.screen.width / 2.0, mc.screen.height / 2.0, 0, -1));
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("motion-wardrobe-scrolled");
+        System.clearProperty("rclient.testStore");
+        System.clearProperty("rclient.testCosmetics");
+        ctx.setScreen(TitleScreen::new);
+
         try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
             sp.getServer().runCommand("time set day");
             ctx.runOnClient(mc -> {
