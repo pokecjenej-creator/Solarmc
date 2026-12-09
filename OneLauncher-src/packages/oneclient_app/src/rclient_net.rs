@@ -205,6 +205,30 @@ pub struct Store {
     pub coins_per_invite: u32,
     pub equipped: Equipped,
     pub items: Vec<StoreItem>,
+    /// this week's discounted items (servers before 1.0.45 send none)
+    #[serde(default)]
+    pub offer: Option<Offer>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Offer {
+    /// Monday the offer started, "2026-12-07"
+    pub week: String,
+    /// when it ends (RFC 3339, the next Monday 00:00 UTC)
+    pub ends_at: String,
+    pub items: Vec<OfferItem>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct OfferItem {
+    pub id: String,
+    /// the offer price
+    pub price: u32,
+    /// the normal price
+    pub was: u32,
+    /// percent off
+    pub off: u32,
 }
 
 pub async fn store() -> Result<Store, String> {

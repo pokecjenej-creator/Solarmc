@@ -3,8 +3,8 @@
 
 use freya::prelude::*;
 
-use crate::components::{AssetImage, Button, ScrollArea, TextInput};
-use crate::rclient_net::{self, Equipped, Store, StoreItem};
+use crate::components::{AssetImage, Button, Icon, IconType, ScrollArea, TextInput};
+use crate::rclient_net::{self, Equipped, Offer, OfferItem, Store, StoreItem};
 use crate::theme::{colors, rounded, text_size};
 use crate::ui::border_all_color;
 
@@ -78,7 +78,7 @@ impl Component for OwnedCosmetics {
                         for item in row {
                             let equipped = store.equipped.get(&item.slot) == item.id;
                             let is_busy = busy.read().as_deref() == Some(item.id.as_str());
-                            line = line.child(item_card(item, store.coins, equipped, is_busy, act));
+                            line = line.child(item_card(item, store.coins, equipped, is_busy, None, act));
                         }
                         grid = grid.child(line);
                     }
@@ -118,6 +118,30 @@ const SLOTS: [(&str, &str); 8] = [
 ];
 
 /// Store items in this tab whose name contains the search text (any case).
+/// This week's offer items that are in the store, each with its store entry (at the offer price).
+fn offer_entries(store: &Store) -> Vec<(StoreItem, OfferItem)> {
+    let Some(offer) = &store.offer else { return Vec::new() };
+    offer
+        .items
+        .iter()
+        .filter_map(|o| store.items.iter().find(|i| i.id == o.id).map(|i| (StoreItem { price: o.price, ..i.clone() }, o.clone())))
+        .collect()
+}
+
+/// Items on offer cost the offer price everywhere in the store.
+fn with_offer_prices(store: &mut Store) {
+    let Some(offer) = store.offer.clone() else { return };
+    for item in &mut store.items {
+        if let Some(o) = offer.items.iter().find(|o| o.id == item.id) {
+            item.price = o.price;
+        }
+    }
+}
+
+fn deal_of<'a>(store: &'a Store, id: &str) -> Option<&'a OfferItem> {
+    store.offer.as_ref()?.items.iter().find(|o| o.id == id)
+}
+
 fn visible_items(items: &[StoreItem], slot: &str, search: &str) -> Vec<StoreItem> {
     let needle = search.trim().to_lowercase();
     items
@@ -174,7 +198,8 @@ impl Component for CosmeticsStore {
         let body: Element = match data.read().clone() {
             None => note("Loading the store..."),
             Some(Err(e)) => note(&e),
-            Some(Ok(store)) => {
+            Some(Ok(mut store)) => {
+                with_offer_prices(&mut store);
                 let current = *tab.read();
                 let items = visible_items(&store.items, current, &search.read());
                 let equipped = store.equipped.get(current).to_string();
@@ -194,7 +219,7 @@ impl Component for CosmeticsStore {
                     let mut line = rect().horizontal().spacing(16.);
                     for item in row {
                         let is_busy = busy.read().as_deref() == Some(item.id.as_str());
-                        line = line.child(item_card(item, store.coins, equipped == item.id, is_busy, act));
+                        line = line.child(item_card(item, store.coins, equipped == item.id, is_busy, deal_of(&store, &item.id), act));
                     }
                     grid = grid.child(line);
                 }
@@ -213,6 +238,7 @@ impl Component for CosmeticsStore {
                     .width(Size::fill())
                     .spacing(18.)
                     .child(balance_card(&store))
+                    .maybe_child(offer_section(&store, busy.read().as_deref(), act))
                     .child(tabs)
                     .child(grid)
                     .maybe_child(take_off)
@@ -256,6 +282,67 @@ impl Component for CosmeticsStore {
                 ),
             )
     }
+}
+
+/// "WEEKLY OFFER" with a countdown and the discounted items; None without an offer.
+fn offer_section(store: &Store, busy: Option<&str>, act: impl Fn(&'static str, String, String, String) + Clone + 'static) -> Option<Element> {
+    let entries = offer_entries(store);
+    let offer = store.offer.as_ref()?;
+    if entries.is_empty() {
+        return None;
+    }
+    let ends = chrono::DateTime::parse_from_rfc3339(&offer.ends_at).ok().map(|d| d.with_timezone(&chrono::Utc));
+    let left = ends.and_then(|e| super::home::countdown(chrono::Utc::now(), e));
+    let mut row = rect().horizontal().spacing(16.);
+    for (item, deal) in &entries {
+        let equipped = store.equipped.get(&item.slot) == item.id;
+        row = row.child(item_card(item, store.coins, equipped, busy == Some(item.id.as_str()), Some(deal), act.clone()));
+    }
+    Some(
+        rect()
+            .vertical()
+            .width(Size::fill())
+            .padding(Gaps::new_all(16.))
+            .spacing(14.)
+            .corner_radius(rounded(18.))
+            .background(
+                LinearGradient::new()
+                    .angle(90.)
+                    .stop((colors::with_alpha(colors::brand(), 34), 0.))
+                    .stop((colors::with_alpha(colors::brand(), 6), 100.)),
+            )
+            .border(border_all_color(1., colors::with_alpha(colors::brand(), 110)))
+            .child(
+                rect()
+                    .horizontal()
+                    .width(Size::fill())
+                    .cross_align(Alignment::Center)
+                    .main_align(Alignment::SpaceBetween)
+                    .child(
+                        rect()
+                            .horizontal()
+                            .spacing(10.)
+                            .cross_align(Alignment::Center)
+                            .child(Icon::new(IconType::Announcement01).size(18.).color(colors::brand()))
+                            .child(label().text("WEEKLY OFFER").font_size(text_size(15.)).font_weight(FontWeight::BOLD).color(colors::brand()))
+                            .child(label().text("New items every Monday").font_size(text_size(12.)).color(colors::fg_secondary())),
+                    )
+                    .maybe_child(left.map(|left| {
+                        rect()
+                            .horizontal()
+                            .spacing(6.)
+                            .cross_align(Alignment::Center)
+                            .padding(Gaps::new(5., 12., 5., 12.))
+                            .corner_radius(rounded(999.))
+                            .background(colors::with_alpha(colors::brand(), 40))
+                            .child(Icon::new(IconType::ClockRewind).size(13.).color(colors::brand()))
+                            .child(label().text(format!("Ends in {left}")).font_size(text_size(12.)).font_weight(FontWeight::BOLD).color(colors::brand()))
+                            .into_element()
+                    })),
+            )
+            .child(row)
+            .into_element(),
+    )
 }
 
 fn note(text: &str) -> Element {
@@ -478,7 +565,7 @@ fn badge(text: &str, fill: Color, fg: Color) -> Rect {
 }
 
 /// The preview art on a soft gradient tile tinted with the item's colour, with a wearing/owned badge on top.
-fn preview_tile(item: &StoreItem, equipped: bool) -> Rect {
+fn preview_tile(item: &StoreItem, equipped: bool, off: Option<u32>) -> Rect {
     let color = effect_color(&item.id);
     let badge_el: Option<Rect> = if equipped {
         Some(badge("WEARING", Color::from_af32rgb(0.92, 30, 14, 6), colors::brand()))
@@ -514,6 +601,19 @@ fn preview_tile(item: &StoreItem, equipped: bool) -> Rect {
                 .child(b)
                 .into_element()
         }))
+        // the offer's "-30 %", top-left so it never covers WEARING / OWNED
+        .maybe_child(off.map(|off| {
+            rect()
+                .width(Size::fill())
+                .height(Size::fill())
+                .position(Position::new_absolute())
+                .layer(Layer::Relative(5))
+                .padding(Gaps::new_all(8.))
+                .main_align(Alignment::Start)
+                .cross_align(Alignment::Start)
+                .child(badge(&format!("-{off} %"), Color::from_rgb(255, 122, 26), Color::from_rgb(40, 12, 4)))
+                .into_element()
+        }))
 }
 
 fn item_card(
@@ -521,6 +621,7 @@ fn item_card(
     coins: i64,
     equipped: bool,
     busy: bool,
+    deal: Option<&OfferItem>,
     act: impl Fn(&'static str, String, String, String) + Clone + 'static,
 ) -> Element {
     let (id, slot, name) = (item.id.clone(), item.slot.clone(), item.name.clone());
@@ -575,7 +676,7 @@ fn item_card(
     if equipped {
         card = card.shadow(Shadow::from((0., 8., 26., -6., colors::with_alpha(colors::brand(), 150))));
     }
-    card.child(preview_tile(item, equipped))
+    card.child(preview_tile(item, equipped, deal.map(|d| d.off)))
         .child(
             label()
                 .text(item.name.clone())
@@ -584,8 +685,17 @@ fn item_card(
                 .font_weight(FontWeight::BOLD)
                 .color(colors::fg_primary()),
         )
-        .child(
-            label()
+        .child(match deal.filter(|_| !item.owned) {
+            // on offer: what it normally costs instead of the description
+            Some(d) => label()
+                .text(format!("Normally {} coins", d.was))
+                .width(Size::fill())
+                .height(Size::px(32.))
+                .text_align(TextAlign::Center)
+                .font_size(text_size(12.))
+                .font_weight(FontWeight::BOLD)
+                .color(colors::brand()),
+            None => label()
                 .text(item.description.clone())
                 .width(Size::fill())
                 .height(Size::px(32.))
@@ -593,7 +703,7 @@ fn item_card(
                 .text_align(TextAlign::Center)
                 .font_size(text_size(12.))
                 .color(colors::fg_secondary()),
-        )
+        })
         .child(action)
         .into_element()
 }
@@ -653,18 +763,50 @@ mod shot {
                 si("crown_flame", "hat", "Flame Crown", 1200, "A crown that burns.", false),
                 si("boots_snow", "boots", "Snow Boots", 400, "Frost trails behind you.", false),
             ],
+            offer: Some(Offer {
+                week: "2026-12-07".into(),
+                ends_at: "2026-12-14T00:00:00.000Z".into(),
+                items: vec![
+                    OfferItem { id: "crown_flame".into(), price: 840, was: 1200, off: 30 },
+                    OfferItem { id: "aura_cherry".into(), price: 530, was: 700, off: 25 },
+                    OfferItem { id: "boots_snow".into(), price: 320, was: 400, off: 20 },
+                    OfferItem { id: "gone".into(), price: 1, was: 2, off: 50 },
+                ],
+            }),
         }
+    }
+
+    #[test]
+    fn the_offer_lists_known_items_with_their_store_entry() {
+        let store = fake();
+        let entries = offer_entries(&store);
+        let ids: Vec<_> = entries.iter().map(|(item, o)| (item.id.as_str(), o.off)).collect();
+        assert_eq!(ids, [("crown_flame", 30), ("aura_cherry", 25), ("boots_snow", 20)]);
+        // the store entry already carries the offer price
+        assert_eq!(entries[0].0.price, 840);
+        assert!(offer_entries(&Store { offer: None, ..fake() }).is_empty());
+    }
+
+    #[test]
+    fn offer_prices_apply_to_the_whole_store() {
+        let mut store = fake();
+        with_offer_prices(&mut store);
+        let price = |id: &str| store.items.iter().find(|i| i.id == id).unwrap().price;
+        assert_eq!(price("crown_flame"), 840);
+        assert_eq!(price("boots_snow"), 320);
+        assert_eq!(price("wizard_hat"), 450);
     }
 
     fn app() -> impl IntoElement {
         crate::hooks::use_provide_station(crate::state::AppState::default);
-        let store = fake();
+        let mut store = fake();
+        with_offer_prices(&mut store);
         let act = |_: &'static str, _: String, _: String, _: String| {};
         let mut grid = rect().vertical().width(Size::fill()).spacing(16.);
         for row in store.items.chunks(4) {
             let mut line = rect().horizontal().spacing(16.);
             for item in row {
-                line = line.child(item_card(item, store.coins, store.equipped.get(&item.slot) == item.id, false, act));
+                line = line.child(item_card(item, store.coins, store.equipped.get(&item.slot) == item.id, false, deal_of(&store, &item.id), act));
             }
             grid = grid.child(line);
         }
@@ -682,6 +824,7 @@ mod shot {
             .spacing(18.)
             .child(label().text("Cosmetics Store").font_size(text_size(32.)).font_weight(FontWeight::BOLD).color(colors::fg_primary()))
             .child(balance_card(&store))
+            .maybe_child(offer_section(&store, None, act))
             .child(tabs)
             .child(grid)
     }
@@ -691,7 +834,7 @@ mod shot {
     fn store_shot() {
         let path = std::env::var("SOLAR_STORE_PNG").expect("SOLAR_STORE_PNG");
         use freya_testing::prelude::*;
-        let mut test = TestingRunner::new(app as fn() -> _, Size2D::new(980., 1120.), |_| {}, 1.0).0;
+        let mut test = TestingRunner::new(app as fn() -> _, Size2D::new(980., 1560.), |_| {}, 1.0).0;
         test.poll(std::time::Duration::from_millis(16), std::time::Duration::from_millis(400));
         test.render_to_file(path);
     }
