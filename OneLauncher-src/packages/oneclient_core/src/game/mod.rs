@@ -12,6 +12,8 @@ mod log_replay;
 pub(crate) mod natives;
 mod process;
 mod reattach;
+mod fps_report;
+mod presets;
 mod server_ping;
 mod settings_backup;
 mod warm_up;
@@ -47,6 +49,8 @@ pub use game_options::{
 pub use heal::clear_zeroed_files;
 pub use last_server::{last_server, last_server_in_log};
 pub use server_ping::{ServerStatus, ping_server};
+pub use fps_report::{FpsReport, FpsVisit, fps_report, fps_visits};
+pub use presets::{Preset, apply_preset, preset_of};
 pub use settings_backup::{SettingsBackup, backup_settings, restore_settings, settings_backups};
 pub use warm_up::warm_up_cluster;
 pub use launch::{

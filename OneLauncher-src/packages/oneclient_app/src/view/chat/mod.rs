@@ -3,6 +3,7 @@ mod list;
 mod overlay;
 mod panel;
 mod people;
+mod solar_cards;
 mod thread;
 mod window;
 

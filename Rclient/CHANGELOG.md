@@ -16,6 +16,13 @@
 - Launcher: an event card on Home counts down to the start or the end of the current event (Winter Holidays, Corrupted Universe) and opens its rewards.
 - Launcher: a "This week" card on Home shows how long you played in the last 7 days and the server you played on most.
 - Launcher: your key binds, video settings, server list and mod settings are backed up before each launcher update and once a day before the first game. Settings → Launcher → Settings backups puts one back in one click.
+- Launcher: PvP, Balanced and Building under the version picker switch the game's video settings in one click (Building also turns Iris shaders on). Your settings are backed up first.
+- The game notes your FPS while you play; after the game the launcher tells you the average and 1% low and compares it with last week ("Last game" card on Home).
+- Launcher: "Invite to my server" on a friend (Friends page, "...") sends them an invite to the server you're on; in their launcher it's a card with Join.
+- Launcher: plan a game on the Friends page (what you play, the time, who). Friends get a card with "I'm in", and the launcher reminds you 10 minutes before and at the start, with Join.
+- Launcher: achievements on the Playtime page: badges for hours played, long sessions, day streaks, servers and the Winter Holidays event.
+- Launcher: a short tour of Home the first time the launcher opens.
+- Launcher: when Mojang releases a new Minecraft version you don't have yet, Home offers to add it in one click.
 - Launcher Admin: the Partners card is at the top and adds a server by default. A new partner server is pinged first, so you see straight away whether the address answers. Partner servers show on Home and at the top of Multiplayer in game.
 - Launcher: when a friend starts playing you get a notice like "Steve is playing on mc.hypixel.net" with Join, and the taskbar button flashes when the launcher is in the background or in the tray.
 

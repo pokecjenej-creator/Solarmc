@@ -421,6 +421,19 @@ fn friend_row(
             Button::new().secondary().small().text("Invite to party").on_press(move |_| party_action(&invite, error, social::party_invite(uuid.clone()))),
         );
     }
+    {
+        let (station, uuid, name) = (dispatch.station(), f.uuid.clone(), f.name.clone());
+        let mut error = error;
+        menu = menu.child(Button::new().secondary().small().text("Invite to my server").on_press(move |_| {
+            let (uuid, name) = (uuid.clone(), name.clone());
+            spawn(async move {
+                match crate::solar_extras::invite_to_my_server(station, &uuid).await {
+                    Ok(server) => error.set(Some(format!("Invited {name} to {server}."))),
+                    Err(e) => error.set(Some(e)),
+                }
+            });
+        }));
+    }
     if can_club_invite {
         let invite = dispatch.clone();
         let name = f.name.clone();

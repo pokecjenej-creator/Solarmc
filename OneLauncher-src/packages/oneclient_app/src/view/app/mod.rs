@@ -3,6 +3,7 @@ mod clusters;
 mod debug;
 mod home;
 mod admin;
+mod achievements;
 mod christmas;
 mod corrupted;
 pub mod friends;

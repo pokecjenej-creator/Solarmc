@@ -163,14 +163,7 @@ fn clip_actions(clip: Clip, friends: Vec<FriendEntry>, mut status: State<Option<
 }
 
 async fn send_clip(friend: &str, url: &str) -> Result<(), String> {
-    let client = social::client().ok_or("Sign in to send clips.")?;
-    let player = social::parse_uuid(friend).ok_or("Unknown friend.")?;
-    let dm = client.open_direct_message(player).await.map_err(|e| e.to_string())?;
-    client
-        .send_message(dm.id, &format!("Check out my clip: {url}"), uuid::Uuid::new_v4())
-        .await
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    crate::solar_extras::send_dm(friend, &format!("Check out my clip: {url}")).await
 }
 
 /// The gallery row on Home (nothing when the version has no screenshots or clips yet).

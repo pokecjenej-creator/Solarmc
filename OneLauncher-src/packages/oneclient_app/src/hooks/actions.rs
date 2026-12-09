@@ -323,6 +323,21 @@ impl Actions {
     }
 
     /// Solar: switches the launcher between the full window and the small PLAY-only one.
+    /// Solar: the Home tour was finished or skipped.
+    pub fn set_seen_tour(&self) {
+        if let Some(updated) = self.mutate_settings(|settings| settings.seen_tour = true) {
+            self.persist(updated);
+        }
+    }
+
+    /// Solar: hides the "Minecraft <version> is out" card until a newer release.
+    pub fn dismiss_mc_release(&self, version: impl Into<String>) {
+        let version = version.into();
+        if let Some(updated) = self.mutate_settings(|settings| settings.dismissed_mc_release = Some(version)) {
+            self.persist(updated);
+        }
+    }
+
     pub fn set_compact_window(&self, compact: bool) {
         if let Some(updated) = self.mutate_settings(|settings| settings.compact_window = compact) {
             self.persist(updated);

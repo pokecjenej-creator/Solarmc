@@ -141,15 +141,61 @@ pub(crate) fn week_card(week: i64, total: i64, top_server: Option<String>) -> El
         .into_element()
 }
 
-/// The event card and the week card side by side (either can be missing).
+pub(crate) fn fps_card(report: &oneclient_core::FpsReport) -> Element {
+    let change = match report.change_percent() {
+        Some(c) if c > 0 => format!("+{c} % vs last week"),
+        Some(c) if c < 0 => format!("{c} % vs last week"),
+        Some(_) => "same as last week".into(),
+        None => "first game measured".into(),
+    };
+    let place = match report.last.server.as_str() {
+        "" | "singleplayer" => "in singleplayer".to_string(),
+        s => format!("on {s}"),
+    };
+    card()
+        .border(border_all_color(1., colors::component_border()))
+        .child(
+            rect()
+                .horizontal()
+                .cross_align(Alignment::Center)
+                .spacing(8.)
+                .child(Icon::new(IconType::Rocket02).size(16.).color(colors::brand()))
+                .child(label().text("LAST GAME").font_size(text_size(11.)).font_weight(FontWeight::BOLD).color(colors::brand())),
+        )
+        .child(label().text(format!("{} FPS", report.last.avg)).font_size(text_size(22.)).font_weight(FontWeight::BOLD).color(colors::fg_primary()))
+        .child(label().text(format!("1% low {} · {change}", report.last.low1)).font_size(text_size(12.)).color(colors::fg_secondary()))
+        .child(label().text(format!("Played {place}")).font_size(text_size(12.)).color(colors::fg_secondary()))
+        .into_element()
+}
+
+/// The event card, the week card and the last game's FPS side by side (any can be missing).
 #[derive(PartialEq)]
-pub struct HomeCards;
+pub struct HomeCards {
+    pub game_dir: Option<std::path::PathBuf>,
+    /// re-reads the FPS summary when a game ends
+    pub running: bool,
+}
 
 impl Component for HomeCards {
     fn render(&self) -> impl IntoElement {
         let mut event = use_state(|| None::<CommunityEvent>);
         let mut tick = use_state(|| 0u32);
         let analytics = use_global_analytics();
+        let mut fps = use_state(|| None::<oneclient_core::FpsReport>);
+        let fps_key = (self.game_dir.clone(), self.running);
+        use_side_effect_with_deps(&fps_key, move |(dir, _)| {
+            let dir = dir.clone();
+            spawn(async move {
+                let report = match dir {
+                    Some(d) => tokio::task::spawn_blocking(move || oneclient_core::fps_report(&oneclient_core::fps_visits(&d)))
+                        .await
+                        .ok()
+                        .flatten(),
+                    None => None,
+                };
+                fps.set(report);
+            });
+        });
         use_hook(move || {
             spawn(async move {
                 let id = if crate::view::app::christmas_season() { "holiday" } else { "cu" };
@@ -182,6 +228,10 @@ impl Component for HomeCards {
             let week = week_secs(&a.playtime.daily, chrono::Local::now().date_naive());
             let top = a.servers.iter().filter(|s| !s.is_ip).max_by_key(|s| s.total_secs).map(|s| s.address.clone());
             row = row.child(week_card(week, a.playtime.total_secs, top));
+            any = true;
+        }
+        if let Some(report) = fps.read().as_ref() {
+            row = row.child(fps_card(report));
             any = true;
         }
         if any { row.into_element() } else { rect().into_element() }
@@ -217,6 +267,11 @@ mod tests {
                     .child(event_card("Winter Holidays".into(), "Starts in 10 d 12 h".into(), 0., Route::Christmas {}))
                     .child(week_card(22_800, 300_000, Some("mc.hypixel.net".into()))),
             )
+            .child(rect().horizontal().width(Size::fill()).content(Content::Flex).spacing(14.).child(fps_card(&oneclient_core::FpsReport {
+                last: oneclient_core::FpsVisit { start: 0, end: 0, avg: 132, low1: 60, min: 41, samples: 900, server: "mc.hypixel.net".into() },
+                week_avg: Some(105),
+                week_low1: Some(42),
+            })).child(rect().width(Size::flex(1.))))
     }
 
     /// `SOLAR_CARDS_PNG=out.png cargo test -p oneclient_app --lib home_cards_picture -- --ignored`

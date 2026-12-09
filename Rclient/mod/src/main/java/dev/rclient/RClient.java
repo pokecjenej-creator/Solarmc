@@ -31,6 +31,7 @@ public class RClient implements ClientModInitializer {
         dev.rclient.mods.SolarMods.init(); // built-in Solar mods (Coordinates, Crosshair, ...) and their HUD
         dev.rclient.gui.ScreenTransitions.init(); // one menu opening another settles in smoothly instead of cutting
         dev.rclient.crash.CrashWatcher.init(); // opt-in crash reports: asks once after a crash, sends nothing by default
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> dev.rclient.perf.FpsRecorder.stopping());
         LOG.info("{} {} loaded (by {})", NAME, VERSION, OWNER);
     }
 
@@ -46,5 +47,6 @@ public class RClient implements ClientModInitializer {
         dev.rclient.emote.Emotes.tick(mc);
         dev.rclient.clips.Clips.tick(mc);
         dev.rclient.crash.CrashWatcher.tick(mc);
+        dev.rclient.perf.FpsRecorder.tick(mc); // FPS summary per visit, shown by the launcher after the game
     }
 }

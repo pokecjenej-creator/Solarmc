@@ -62,6 +62,11 @@ impl Component for Home {
             });
         });
 
+        let all_versions: Vec<String> = settled_or_loading(&clusters_query)
+            .unwrap_or_default()
+            .iter()
+            .map(|c| c.mc_version.clone())
+            .collect();
         let sorted: Vec<Cluster> = sort_clusters_for_home(settled_or_loading(&clusters_query).unwrap_or_default())
             .into_iter()
             .filter(crate::rclient::shown_on_home)
@@ -77,6 +82,7 @@ impl Component for Home {
             .or_else(|| sorted.first().cloned());
 
         let active_cid = active.as_ref().map(|c| c.id);
+        let active_dir = active.as_ref().and_then(|c| c.game_dir().ok());
         let game_on = active_cid.is_some_and(|id| game.stage(id).is_some());
         let last_server = super::rejoin::use_last_server(active_cid, game_on);
         let friends_el = super::friends_online::FriendsOnline { preferred: active_cid }.into_element();
@@ -191,6 +197,7 @@ impl Component for Home {
                         active: cluster.clone(),
                         on_select: EventHandler::new(move |id: i64| *active_id.write() = Some(id)),
                     })
+                    .child(super::presets::PresetChips { game_dir: cluster.game_dir().ok(), running: game_on })
                     .maybe_child(
                         launch_view(game.stage(cluster_id), game.is_launch_pending(cluster_id), &notifications.inbox)
                             .map(|view| LaunchBar { view }.into_element()),
@@ -215,14 +222,16 @@ impl Component for Home {
                         .padding(Gaps::new(top_pad, theme::HOME_PADDING_PX, theme::HOME_PADDING_PX, theme::HOME_PADDING_PX))
                         .spacing(56.)
                         .child(rect().width(Size::fill()).height(Size::px(first_screen)).child(hero))
+                        .child(super::new_release::NewRelease { have: all_versions.clone() })
                         .child(friends_el)
-                        .child(super::cards::HomeCards)
+                        .child(super::cards::HomeCards { game_dir: active_dir.clone(), running: game_on })
                         .maybe_child(gallery_el)
                         .maybe_child(partners_el)
                         .child(news_section(news.read().clone())),
                 ),
             )
             .child(super::whats_new::WhatsNewCard)
+            .child(super::tour::Tour)
             .maybe_child(msa.popup())
     }
 }

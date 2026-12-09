@@ -14,6 +14,17 @@ impl Component for Stats {
     fn render(&self) -> impl IntoElement {
         let query = use_global_analytics();
         let analytics = try_global_analytics(&query);
+        let mut event_hours = use_state(|| 0f64);
+        use_hook(move || {
+            spawn(async move {
+                if let Ok(ev) = crate::rclient_net::community_event_by_id("holiday").await {
+                    event_hours.set(ev.my_hours);
+                }
+            });
+        });
+        let badges = analytics
+            .as_ref()
+            .map(|a| super::achievements::achievements_section(&super::achievements::achievements(&a.playtime, &a.servers, *event_hours.read())));
 
         let body: Element = match &analytics {
             None => loading_state(),
@@ -39,6 +50,7 @@ impl Component for Stats {
                             .padding(Gaps::new(0., 40., 40., 40.))
                             .spacing(24.)
                             .child(header())
+                            .maybe_child(badges)
                             .child(body),
                     ),
             )

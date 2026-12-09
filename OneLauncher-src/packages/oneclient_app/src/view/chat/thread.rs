@@ -538,6 +538,7 @@ struct MessageRow {
 impl Component for MessageRow {
     fn render(&self) -> impl IntoElement {
         let dispatch = use_dispatch();
+        let card_dispatch = dispatch.clone();
         let name = use_player_name(self.message.sender);
         let mut menu = use_state(|| None::<(f32, f32)>);
         let editable = SOLAR_HAS_EDITS && self.own && self.message.invite.is_none();
@@ -582,7 +583,7 @@ impl Component for MessageRow {
                 .width(Size::fill())
                 .spacing(4.)
                 .maybe_child(self.show_head.then(|| {
-                    sender_line(name, self.message.sent_at.map(clock), self.message.edited)
+                    sender_line(name.clone(), self.message.sent_at.map(clock), self.message.edited)
                 }))
                 .child(match &self.message.invite {
                     Some(invite) => InviteCard {
@@ -600,9 +601,10 @@ impl Component for MessageRow {
                         .border(inset_border(colors::brand().with_a(140)))
                         .child(message_text(&self.message.content))
                         .into_element(),
-                    None => message_text(&self.message.content)
-                        .width(Size::fill())
-                        .into_element(),
+                    None => match super::solar_cards::solar_card(&self.message.content, name.clone(), self.own, self.group_id, &card_dispatch) {
+                        Some(card) => card,
+                        None => message_text(&self.message.content).width(Size::fill()).into_element(),
+                    },
                 })
                 .maybe_child((!self.show_head && self.message.edited).then(|| {
                     label()
