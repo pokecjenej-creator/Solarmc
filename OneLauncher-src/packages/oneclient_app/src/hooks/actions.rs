@@ -322,6 +322,13 @@ impl Actions {
         });
     }
 
+    /// Solar: switches the launcher between the full window and the small PLAY-only one.
+    pub fn set_compact_window(&self, compact: bool) {
+        if let Some(updated) = self.mutate_settings(|settings| settings.compact_window = compact) {
+            self.persist(updated);
+        }
+    }
+
     pub fn set_seen_changelog_version(&self, version: impl Into<String>) {
         let version = version.into();
         let mut changed = false;

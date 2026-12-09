@@ -124,7 +124,7 @@ pub use microsoft_login::{MicrosoftLogin, use_microsoft_login};
 pub use modpack_confirm_popup::ModpackConfirmPopup;
 pub(crate) use navbar::sidebar_pages;
 pub use navbar::{AppNavbar, OnboardingNavbar, Sidebar, sidebar_width, use_is_admin, use_sidebar_collapsed};
-pub(crate) use navbar::{window_controls, window_controls_with};
+pub(crate) use navbar::{close_launcher, window_controls, window_controls_with};
 pub use notifications::{ChevronToggle, NotificationCenter};
 pub(crate) use optional_mods_popup::OptionalModCard;
 pub use optional_mods_popup::OptionalModsPopup;

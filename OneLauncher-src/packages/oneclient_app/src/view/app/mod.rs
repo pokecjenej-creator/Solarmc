@@ -81,7 +81,7 @@ pub(crate) use clusters::{
     ClusterPickerButton, ClusterPickerModal, CreateInstanceModal, DeleteInstanceModal,
 };
 pub use debug::Debug;
-pub use home::Home;
+pub use home::{CompactLauncher, Home, use_compact_window};
 pub use admin::Admin;
 pub use christmas::{Christmas, in_season as christmas_season};
 pub use corrupted::CorruptedUniverse;

@@ -70,6 +70,8 @@ pub struct LauncherSettings {
     /// Solar: pixel snow falling over the whole launcher
     pub snow_enabled: bool,
     pub start_maximized: bool,
+    /// Solar: the small launcher window with only PLAY and the version (compact mode)
+    pub compact_window: bool,
     pub animations_enabled: bool,
     pub theme: String,
     pub accent_color: Option<String>,
@@ -134,6 +136,7 @@ impl Default for LauncherSettings {
             dynamic_background_enabled: true,
             snow_enabled: true,
             start_maximized: false,
+            compact_window: false,
             animations_enabled: true,
             theme: "dark".to_string(),
             accent_color: None,

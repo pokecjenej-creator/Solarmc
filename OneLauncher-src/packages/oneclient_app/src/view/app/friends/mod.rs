@@ -3,7 +3,7 @@
 
 mod club_tab;
 mod conversation;
-mod friends_tab;
+pub(crate) mod friends_tab;
 
 use freya::prelude::*;
 

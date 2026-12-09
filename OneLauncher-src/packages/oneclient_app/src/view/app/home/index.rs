@@ -36,6 +36,7 @@ impl Component for Home {
         let mut news = use_state(|| None::<Result<Vec<NewsItem>, String>>);
         let msa = use_microsoft_login();
         let mut partners = use_state(Vec::<Featured>::new);
+        let mut pings = use_state(std::collections::HashMap::<String, Option<oneclient_core::ServerStatus>>::new);
         // Solar: the hero fills the first screen so the winter scene behind it is fully visible;
         // partners and news start below the fold
         let mut view_h = use_state(|| 0f32);
@@ -44,7 +45,19 @@ impl Component for Home {
             spawn(async move { news.set(Some(rclient_net::news().await)) });
             spawn(async move {
                 if let Ok(list) = rclient_net::featured().await {
-                    partners.set(list);
+                    partners.set(list.clone());
+                    // live players and ping on the partner server cards, every minute while Home is open
+                    let servers: Vec<String> = list.into_iter().filter(|f| f.kind == "server").map(|f| f.value).collect();
+                    if servers.is_empty() {
+                        return;
+                    }
+                    loop {
+                        for address in &servers {
+                            let status = oneclient_core::ping_server(address).await;
+                            pings.write().insert(address.clone(), status);
+                        }
+                        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                    }
                 }
             });
         });
@@ -63,10 +76,15 @@ impl Component for Home {
             .and_then(|id| sorted.iter().find(|c| c.id == id).cloned())
             .or_else(|| sorted.first().cloned());
 
+        let active_cid = active.as_ref().map(|c| c.id);
+        let game_on = active_cid.is_some_and(|id| game.stage(id).is_some());
+        let last_server = super::rejoin::use_last_server(active_cid, game_on);
+        let friends_el = super::friends_online::FriendsOnline { preferred: active_cid }.into_element();
+
         let signed_in_account = try_default_account(&account);
         let signed_in = signed_in_account.is_some();
         let partner_cluster = active.as_ref().map(|c| c.id);
-        let partners_el = partners_section(partners.read().clone(), partner_cluster, dispatch.clone(), signed_in);
+        let partners_el = partners_section(partners.read().clone(), &pings.read(), partner_cluster, dispatch.clone(), signed_in);
 
         let player = signed_in_account
             .map(|a| a.username)
@@ -131,14 +149,29 @@ impl Component for Home {
                     .text(button_text)
                     .into_element();
 
+                let ready = signed_in && enabled;
                 hero = hero
-                    .child(PlayHalo {
-                        busy: starting,
-                        shine: button_enabled && signed_in,
-                        width: 280.,
-                        height: 64.,
-                        child: play,
-                    })
+                    .child(
+                        rect()
+                            .on_pointer_enter(move |_| {
+                                if ready {
+                                    super::rejoin::warm_up_on_hover(cluster_id);
+                                }
+                            })
+                            .child(PlayHalo {
+                                busy: starting,
+                                shine: button_enabled && signed_in,
+                                width: 280.,
+                                height: 64.,
+                                child: play,
+                            }),
+                    )
+                    .maybe_child(
+                        last_server
+                            .clone()
+                            .filter(|_| signed_in)
+                            .map(|server| super::rejoin::rejoin_button(&dispatch, cluster_id, server, enabled)),
+                    )
                     .maybe_child((!signed_in).then(|| {
                         label()
                             .text("Sign in with Microsoft to play, or use an offline account from Settings.")
@@ -178,6 +211,7 @@ impl Component for Home {
                         .padding(Gaps::new(top_pad, theme::HOME_PADDING_PX, theme::HOME_PADDING_PX, theme::HOME_PADDING_PX))
                         .spacing(56.)
                         .child(rect().width(Size::fill()).height(Size::px(first_screen)).child(hero))
+                        .child(friends_el)
                         .maybe_child(partners_el)
                         .child(news_section(news.read().clone())),
                 ),
@@ -187,10 +221,37 @@ impl Component for Home {
     }
 }
 
+/// "● 37 / 200 playing · 42 ms" under a partner server, or that it didn't answer.
+pub(crate) fn server_status_text(status: Option<&oneclient_core::ServerStatus>) -> (String, bool) {
+    match status {
+        Some(s) if s.max > 0 => (format!("{} / {} playing · {} ms", s.online, s.max, s.ping_ms), true),
+        Some(s) => (format!("{} playing · {} ms", s.online, s.ping_ms), true),
+        None => ("Not answering right now".to_string(), false),
+    }
+}
+
+pub(crate) fn server_status_line(status: Option<&oneclient_core::ServerStatus>) -> Element {
+    let (text, up) = server_status_text(status);
+    rect()
+        .horizontal()
+        .cross_align(Alignment::Center)
+        .spacing(6.)
+        .child(
+            rect()
+                .width(Size::px(8.))
+                .height(Size::px(8.))
+                .corner_radius(rounded(4.))
+                .background(if up { colors::success() } else { colors::fg_secondary() }),
+        )
+        .child(label().text(text).font_size(text_size(12.)).color(if up { colors::fg_primary() } else { colors::fg_secondary() }))
+        .into_element()
+}
+
 /// Partner modpacks (open their page to install) and servers (start the game and join them),
 /// pinned by admins on the Admin page.
 fn partners_section(
     list: Vec<Featured>,
+    pings: &std::collections::HashMap<String, Option<oneclient_core::ServerStatus>>,
     cluster_id: Option<i64>,
     dispatch: crate::hooks::Actions,
     signed_in: bool,
@@ -247,7 +308,9 @@ fn partners_section(
             card = card.child(label().text(item.description.clone()).font_size(text_size(12.)).color(colors::fg_secondary()));
         }
         if server {
-            card = card.child(label().text(item.value.clone()).font_size(text_size(12.)).color(colors::fg_secondary()));
+            card = card
+                .child(label().text(item.value.clone()).font_size(text_size(12.)).color(colors::fg_secondary()))
+                .maybe_child(pings.get(&item.value).map(|status| server_status_line(status.as_ref())));
         }
         row = row.child(card.child(button));
     }

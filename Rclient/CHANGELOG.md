@@ -6,6 +6,11 @@
 - EvergreenHUD's own now-playing card no longer shows next to Solar's Music Player (the same song twice, one in OneConfig's look).
 - Launcher: Ctrl+K opens a quick jump box over any page. Type a few letters of a page, one of your versions or a setting, pick it with the arrows and press Enter.
 - Launcher: after an update, Home shows a small "What's new" card with this version's first changes. "Got it" or "All changes" hides it until the next update.
+- Launcher: "Rejoin <server>" under PLAY starts the picked version and joins the server you played on last.
+- Launcher: friends who are online show under PLAY with where they are; Join takes you to their server.
+- Launcher: partner server cards show live players and ping, refreshed every minute.
+- Launcher: resting the pointer on PLAY gets the game's files ready in the background, so it starts sooner.
+- Launcher: compact mode (button in the top bar) shrinks the launcher to a small window with only PLAY, the version and Rejoin; the full-launcher button brings everything back. The launcher remembers it.
 
 ## 1.0.43 (2026-12-08)
 
