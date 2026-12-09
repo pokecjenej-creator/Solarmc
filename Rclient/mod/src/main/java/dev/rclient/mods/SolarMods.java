@@ -33,12 +33,15 @@ public final class SolarMods {
     public static final MusicPlayer MUSIC = new MusicPlayer();
     public static final Stopwatch STOPWATCH = new Stopwatch();
     public static final SessionTime SESSION_TIME = new SessionTime();
+    public static final SnowOverlay SNOW = new SnowOverlay();
 
     private static final List<SolarMod> ALL = List.of(
             new Coordinates(), CROSSHAIR, new Fps(), new Cps(), new Ping(), new Clock(), new Direction(), new Memory(),
             new Keystrokes(), new ArmorStatus(), new PotionEffects(), ZOOM, TOGGLE_SPRINT, WAYPOINTS,
             new PerformancePresets(), CHAT, ITEM_COUNTER, new ComboCounter(), new ResourcePackDisplay(),
-            MUSIC, new Speed(), new ServerAddress(), new PlayerCount(), SESSION_TIME, new DayCounter(), STOPWATCH);
+            MUSIC, new Speed(), new ServerAddress(), new PlayerCount(), SESSION_TIME, new DayCounter(), STOPWATCH,
+            // 1.0.45
+            new ReachDisplay(), new BiomeDisplay(), new DateDisplay(), new ChristmasCountdown(), new ChunkPosition(), new WorldTime(), SNOW);
 
     private static final Map<String, HudPosition> POSITIONS = new HashMap<>();
     /** A HUD layout per server (see HudProfiles). */
@@ -181,6 +184,7 @@ public final class SolarMods {
         Minecraft mc = Minecraft.getInstance();
         if (editing || Gfx.hudHidden() || mc.getDebugOverlay().showDebugScreen()) return;
         int sw = ctx.guiWidth(), sh = ctx.guiHeight();
+        if (SNOW.enabled()) SNOW.draw(ctx);
         try {
             WAYPOINTS.drawMarkers(ctx);
         } catch (RuntimeException e) {
