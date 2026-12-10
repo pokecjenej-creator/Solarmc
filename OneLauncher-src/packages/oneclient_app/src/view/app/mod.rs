@@ -7,6 +7,7 @@ mod achievements;
 mod christmas;
 mod corrupted;
 pub mod friends;
+mod shop_rotation;
 mod store;
 mod referral;
 mod offer_admin;

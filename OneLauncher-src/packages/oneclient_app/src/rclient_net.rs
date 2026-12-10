@@ -160,6 +160,12 @@ pub struct StoreItem {
     pub price: u32,
     pub description: String,
     pub owned: bool,
+    /// "mythic", "neon", "nature" or "sweet" for the 1.0.47 collections, "" for the rest
+    #[serde(default)]
+    pub collection: String,
+    /// sold in the store (event, gift and Solar+ items are not); servers before 1.0.47 do not say
+    #[serde(default)]
+    pub buyable: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]

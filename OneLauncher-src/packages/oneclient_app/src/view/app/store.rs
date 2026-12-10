@@ -3,7 +3,8 @@
 
 use freya::prelude::*;
 
-use crate::components::{AssetImage, Button, Icon, IconType, ScrollArea, TextInput};
+use super::shop_rotation::{self, Rarity};
+use crate::components::{AssetImage, Button, Icon, IconType, ScrollArea, Segment, SegmentedControl, TextInput};
 use crate::rclient_net::{self, Equipped, Offer, OfferItem, Store, StoreItem};
 use crate::theme::{colors, rounded, text_size};
 use crate::ui::border_all_color;
@@ -142,6 +143,222 @@ fn deal_of<'a>(store: &'a Store, id: &str) -> Option<&'a OfferItem> {
     store.offer.as_ref()?.items.iter().find(|o| o.id == id)
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum StoreView {
+    Shop,
+    Collections,
+    All,
+}
+
+impl StoreView {
+    fn label(self) -> &'static str {
+        match self {
+            StoreView::Shop => "Hourly Shop",
+            StoreView::Collections => "Collections",
+            StoreView::All => "All items",
+        }
+    }
+}
+
+/// The 1.0.47 collections: id, title and what they are about.
+const COLLECTIONS: [(&str, &str, &str); 4] = [
+    ("mythic", "Mythic Realms", "Dragons, knights, runes and old magic."),
+    ("neon", "Neon Future", "Neon lights, chrome, drones and robots."),
+    ("nature", "Wild Nature", "Animals, forests, deserts and the arctic."),
+    ("sweet", "Sweet Party", "Cake, candy, balloons and the dance floor."),
+];
+
+fn collection_title(id: &str) -> Option<&'static str> {
+    COLLECTIONS.iter().find(|c| c.0 == id).map(|c| c.1)
+}
+
+fn rarity_color(r: Rarity) -> Color {
+    match r {
+        Rarity::Common => Color::from_rgb(170, 178, 190),
+        Rarity::Rare => Color::from_rgb(86, 164, 255),
+        Rarity::Epic => Color::from_rgb(190, 110, 255),
+        Rarity::Legendary => Color::from_rgb(255, 190, 40),
+    }
+}
+
+/// (id, normal price) of everything the Hourly Shop may show: what the store sells
+/// (every item, on servers from before 1.0.47 that do not say).
+fn shop_pool(items: &[StoreItem]) -> Vec<(String, u32)> {
+    let sold: Vec<&StoreItem> = items.iter().filter(|i| i.buyable).collect();
+    let list: Vec<&StoreItem> = if sold.is_empty() { items.iter().collect() } else { sold };
+    list.into_iter().map(|i| (i.id.clone(), i.price)).collect()
+}
+
+/// The items of a collection: by slot (the store's tab order), rarest first, then by name.
+fn collection_items(items: &[StoreItem], collection: &str) -> Vec<StoreItem> {
+    let order = |slot: &str| SLOTS.iter().position(|(s, _)| *s == slot).unwrap_or(SLOTS.len());
+    let mut out: Vec<StoreItem> = items.iter().filter(|i| i.collection == collection).cloned().collect();
+    out.sort_by(|a, b| {
+        order(&a.slot)
+            .cmp(&order(&b.slot))
+            .then(Rarity::of_price(b.price).cmp(&Rarity::of_price(a.price)))
+            .then(a.name.cmp(&b.name))
+    });
+    out
+}
+
+/// Cards four to a row.
+fn card_grid(items: &[StoreItem], store: &Store, busy: Option<&str>, act: impl Fn(&'static str, String, String, String) + Clone + 'static) -> Rect {
+    let mut grid = rect().vertical().width(Size::fill()).spacing(16.);
+    for row in items.chunks(4) {
+        let mut line = rect().horizontal().spacing(16.);
+        for item in row {
+            let equipped = store.equipped.get(&item.slot) == item.id;
+            line = line.child(item_card(item, store.coins, equipped, busy == Some(item.id.as_str()), deal_of(store, &item.id), act.clone()));
+        }
+        grid = grid.child(line);
+    }
+    grid
+}
+
+/// "New items in 23:41", ticking every second (its own component so only the pill redraws).
+#[derive(PartialEq)]
+struct ShopCountdown;
+
+impl Component for ShopCountdown {
+    fn render(&self) -> impl IntoElement {
+        let mut tick = use_state(|| 0u64);
+        use_hook(move || {
+            spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                    *tick.write() += 1;
+                }
+            });
+        });
+        let _ = *tick.read();
+        rect()
+            .horizontal()
+            .spacing(6.)
+            .cross_align(Alignment::Center)
+            .padding(Gaps::new(6., 14., 6., 14.))
+            .corner_radius(rounded(999.))
+            .background(colors::with_alpha(colors::brand(), 40))
+            .child(Icon::new(IconType::ClockRewind).size(14.).color(colors::brand()))
+            .child(
+                label()
+                    .text(format!("New items in {}", shop_rotation::countdown(chrono::Utc::now())))
+                    .font_size(text_size(13.))
+                    .font_weight(FontWeight::BOLD)
+                    .color(colors::brand()),
+            )
+    }
+}
+
+fn shop_header() -> Element {
+    let mut legend = rect().horizontal().spacing(8.).cross_align(Alignment::Center);
+    for r in [Rarity::Common, Rarity::Rare, Rarity::Epic, Rarity::Legendary] {
+        legend = legend.child(badge(r.label(), colors::with_alpha(rarity_color(r), 40), rarity_color(r)));
+    }
+    rect()
+        .vertical()
+        .width(Size::fill())
+        .padding(Gaps::new_all(18.))
+        .spacing(12.)
+        .corner_radius(rounded(18.))
+        .background(
+            LinearGradient::new()
+                .angle(100.)
+                .stop((Color::from_af32rgb(0.30, 255, 150, 40), 0.))
+                .stop((Color::from_af32rgb(0.16, 190, 110, 255), 60.))
+                .stop((Color::from_af32rgb(0.06, 86, 164, 255), 100.)),
+        )
+        .border(border_all_color(1., colors::with_alpha(colors::brand(), 110)))
+        .child(
+            rect()
+                .horizontal()
+                .width(Size::fill())
+                .cross_align(Alignment::Center)
+                .main_align(Alignment::SpaceBetween)
+                .child(
+                    rect()
+                        .vertical()
+                        .spacing(3.)
+                        .child(
+                            rect()
+                                .horizontal()
+                                .spacing(10.)
+                                .cross_align(Alignment::Center)
+                                .child(Icon::new(IconType::Colors).size(20.).color(colors::brand()))
+                                .child(label().text("HOURLY SHOP").font_size(text_size(18.)).font_weight(FontWeight::BOLD).color(colors::brand())),
+                        )
+                        .child(label().text("200 items, 50 of them new every hour. Each item stays 4 hours - the rarer it is, the less often it shows up.").font_size(text_size(12.)).color(colors::fg_secondary())),
+                )
+                .child(ShopCountdown),
+        )
+        .child(legend)
+        .into_element()
+}
+
+fn row_title(hours_left: u8, count: usize) -> Element {
+    let (title, hint) = match hours_left {
+        4 => ("Just in", "here for 4 hours"),
+        3 => ("Fresh", "3 more hours"),
+        2 => ("Still here", "2 more hours"),
+        _ => ("Last chance", "gone at the next hour"),
+    };
+    rect()
+        .horizontal()
+        .spacing(10.)
+        .cross_align(Alignment::Center)
+        .child(label().text(title).font_size(text_size(17.)).font_weight(FontWeight::BOLD).color(if hours_left == 1 { colors::danger() } else { colors::fg_primary() }))
+        .child(label().text(format!("{hint} - {count} items")).font_size(text_size(12.)).color(colors::fg_secondary()))
+        .into_element()
+}
+
+fn shop_view(store: &Store, pool: &[(String, u32)], busy: Option<&str>, act: impl Fn(&'static str, String, String, String) + Clone + 'static) -> Element {
+    let slots = shop_rotation::shop(pool, shop_rotation::hour_of(chrono::Utc::now()));
+    let mut col = rect().vertical().width(Size::fill()).spacing(16.).child(shop_header());
+    if slots.is_empty() {
+        return col.child(note("The shop is empty right now.")).into_element();
+    }
+    for hours in (1..=shop_rotation::ROWS as u8).rev() {
+        let items: Vec<StoreItem> = slots
+            .iter()
+            .filter(|s| s.hours_left == hours)
+            .filter_map(|s| store.items.iter().find(|i| i.id == s.id).cloned())
+            .collect();
+        if !items.is_empty() {
+            col = col.child(row_title(hours, items.len())).child(card_grid(&items, store, busy, act.clone()));
+        }
+    }
+    col.into_element()
+}
+
+fn collections_view(store: &Store, mut current: State<&'static str>, busy: Option<&str>, act: impl Fn(&'static str, String, String, String) + Clone + 'static) -> Element {
+    let pick = *current.read();
+    let mut chips = rect().horizontal().spacing(8.);
+    for (id, title, _) in COLLECTIONS {
+        let b = Button::new().text(title).on_press(move |_| current.set(id));
+        chips = chips.child(if id == pick { b.primary() } else { b.secondary() });
+    }
+    let (_, title, about) = COLLECTIONS.iter().find(|c| c.0 == pick).copied().unwrap_or(COLLECTIONS[0]);
+    let items = collection_items(&store.items, pick);
+    let owned = items.iter().filter(|i| i.owned).count();
+    let head = rect()
+        .vertical()
+        .width(Size::fill())
+        .padding(Gaps::new_all(18.))
+        .spacing(4.)
+        .corner_radius(rounded(18.))
+        .background(colors::card())
+        .border(border_all_color(1., colors::component_border()))
+        .child(label().text(title).font_size(text_size(22.)).font_weight(FontWeight::BOLD).color(colors::fg_primary()))
+        .child(label().text(about).font_size(text_size(13.)).color(colors::fg_secondary()))
+        .child(label().text(format!("{} items - you own {owned}", items.len())).font_size(text_size(12.)).font_weight(FontWeight::BOLD).color(colors::brand()));
+    let body: Element = if items.is_empty() {
+        note("This collection comes with the next server update.")
+    } else {
+        card_grid(&items, store, busy, act).into_element()
+    };
+    rect().vertical().width(Size::fill()).spacing(16.).child(chips).child(head).child(body).into_element()
+}
+
 fn visible_items(items: &[StoreItem], slot: &str, search: &str) -> Vec<StoreItem> {
     let needle = search.trim().to_lowercase();
     items
@@ -155,6 +372,20 @@ impl Component for CosmeticsStore {
     fn render(&self) -> impl IntoElement {
         let mut data = use_state(|| None::<Result<Store, String>>);
         let mut tab = use_state(|| "cape");
+        let view = use_state(|| StoreView::Shop);
+        let collection = use_state(|| "mythic");
+        // the Hourly Shop moves on at every full hour
+        let mut hour_tick = use_state(|| 0u64);
+        use_hook(move || {
+            spawn(async move {
+                loop {
+                    let secs = 3600 - chrono::Utc::now().timestamp().rem_euclid(3600) + 1;
+                    tokio::time::sleep(std::time::Duration::from_secs(secs as u64)).await;
+                    *hour_tick.write() += 1;
+                }
+            });
+        });
+        let _ = *hour_tick.read();
         let search = use_state(String::new);
         let busy = use_state(|| None::<String>);
         let status = use_state(|| None::<(bool, String)>);
@@ -199,6 +430,8 @@ impl Component for CosmeticsStore {
             None => note("Loading the store..."),
             Some(Err(e)) => note(&e),
             Some(Ok(mut store)) => {
+                // rarity and the shop come from the normal prices, before this week's offer
+                let pool = shop_pool(&store.items);
                 with_offer_prices(&mut store);
                 let current = *tab.read();
                 let items = visible_items(&store.items, current, &search.read());
@@ -211,17 +444,9 @@ impl Component for CosmeticsStore {
                 }
                 tabs = tabs.child(rect().width(Size::px(200.)).child(TextInput::new(search).placeholder("Search")));
 
-                let mut grid = rect().vertical().width(Size::fill()).spacing(16.);
+                let mut grid = card_grid(&items, &store, busy.read().as_deref(), act);
                 if items.is_empty() {
                     grid = grid.child(note("Nothing here matches your search."));
-                }
-                for row in items.chunks(4) {
-                    let mut line = rect().horizontal().spacing(16.);
-                    for item in row {
-                        let is_busy = busy.read().as_deref() == Some(item.id.as_str());
-                        line = line.child(item_card(item, store.coins, equipped == item.id, is_busy, deal_of(&store, &item.id), act));
-                    }
-                    grid = grid.child(line);
                 }
 
                 let take_off: Option<Element> = (equipped != "none" && current != "cape" && current != "emote").then(|| {
@@ -233,15 +458,24 @@ impl Component for CosmeticsStore {
                         .into_element()
                 });
 
+                let mut views = SegmentedControl::new(view).height(34.);
+                for v in [StoreView::Shop, StoreView::Collections, StoreView::All] {
+                    views = views.segment(Segment::new(v).label(v.label()));
+                }
+                let page: Element = match *view.read() {
+                    StoreView::Shop => shop_view(&store, &pool, busy.read().as_deref(), act),
+                    StoreView::Collections => collections_view(&store, collection, busy.read().as_deref(), act),
+                    StoreView::All => rect().vertical().width(Size::fill()).spacing(18.).child(tabs).child(grid).maybe_child(take_off).into_element(),
+                };
+
                 rect()
                     .vertical()
                     .width(Size::fill())
                     .spacing(18.)
                     .child(balance_card(&store))
                     .maybe_child(offer_section(&store, busy.read().as_deref(), act))
-                    .child(tabs)
-                    .child(grid)
-                    .maybe_child(take_off)
+                    .child(views)
+                    .child(page)
                     .into_element()
             }
         };
@@ -676,6 +910,11 @@ fn item_card(
     if equipped {
         card = card.shadow(Shadow::from((0., 8., 26., -6., colors::with_alpha(colors::brand(), 150))));
     }
+    let rarity = Rarity::of_price(deal.map(|d| d.was).unwrap_or(item.price));
+    let tag = match collection_title(&item.collection) {
+        Some(c) => format!("{} - {c}", rarity.label()),
+        None => rarity.label().to_string(),
+    };
     card.child(preview_tile(item, equipped, deal.map(|d| d.off)))
         .child(
             label()
@@ -685,6 +924,7 @@ fn item_card(
                 .font_weight(FontWeight::BOLD)
                 .color(colors::fg_primary()),
         )
+        .child(label().text(tag).max_lines(1).font_size(text_size(10.)).font_weight(FontWeight::BOLD).color(rarity_color(rarity)))
         .child(match deal.filter(|_| !item.owned) {
             // on offer: what it normally costs instead of the description
             Some(d) => label()
@@ -713,7 +953,7 @@ mod tests {
     use super::*;
 
     fn item(id: &str, slot: &str, name: &str) -> StoreItem {
-        StoreItem { id: id.into(), slot: slot.into(), name: name.into(), price: 300, description: String::new(), owned: false }
+        StoreItem { id: id.into(), slot: slot.into(), name: name.into(), price: 300, description: String::new(), owned: false, collection: String::new(), buyable: true }
     }
 
     #[test]
@@ -744,7 +984,7 @@ mod shot {
     use super::*;
 
     fn si(id: &str, slot: &str, name: &str, price: u32, desc: &str, owned: bool) -> StoreItem {
-        StoreItem { id: id.into(), slot: slot.into(), name: name.into(), price, description: desc.into(), owned }
+        StoreItem { id: id.into(), slot: slot.into(), name: name.into(), price, description: desc.into(), owned, collection: String::new(), buyable: true }
     }
 
     fn fake() -> Store {
@@ -827,6 +1067,104 @@ mod shot {
             .maybe_child(offer_section(&store, None, act))
             .child(tabs)
             .child(grid)
+    }
+
+    #[test]
+    fn the_shop_only_offers_what_the_store_sells() {
+        let mut store = fake();
+        store.items[0].buyable = false;
+        let pool = shop_pool(&store.items);
+        assert_eq!(pool.len(), store.items.len() - 1);
+        assert!(!pool.iter().any(|(id, _)| id == "gold"));
+        // old servers do not say what is sold: everything is
+        for i in &mut store.items {
+            i.buyable = false;
+        }
+        assert_eq!(shop_pool(&store.items).len(), store.items.len());
+    }
+
+    #[test]
+    fn collections_sort_by_slot_then_rarity() {
+        let mut items = fake().items;
+        for i in &mut items {
+            i.collection = "mythic".into();
+        }
+        items[0].collection = "neon".into();
+        let sorted = collection_items(&items, "mythic");
+        let got: Vec<&str> = sorted.iter().map(|i| i.id.as_str()).collect();
+        assert_eq!(got, ["crown_flame", "halo_sun", "wizard_hat", "aura_galaxy", "aura_cherry", "boots_flame", "boots_snow"]);
+        assert_eq!(collection_title("sweet"), Some("Sweet Party"));
+        assert_eq!(collection_title(""), None);
+    }
+
+    /// Every item of the real catalog, as the store sends it (some owned).
+    fn real_store() -> Store {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../Rclient/cosmetics/catalog.json");
+        let items: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let items = items
+            .iter()
+            .enumerate()
+            .map(|(n, v)| StoreItem {
+                id: v["id"].as_str().unwrap().into(),
+                slot: v["slot"].as_str().unwrap().into(),
+                name: v["name"].as_str().unwrap().into(),
+                price: v["price"].as_u64().unwrap() as u32,
+                description: v["description"].as_str().unwrap().into(),
+                owned: n % 37 == 0,
+                collection: v["collection"].as_str().unwrap_or("").into(),
+                buyable: true,
+            })
+            .collect();
+        Store { items, offer: None, ..fake() }
+    }
+
+    fn page(body: Element, view: StoreView) -> impl IntoElement {
+        let v = use_state(move || view);
+        let mut views = SegmentedControl::new(v).height(34.);
+        for s in [StoreView::Shop, StoreView::Collections, StoreView::All] {
+            views = views.segment(Segment::new(s).label(s.label()));
+        }
+        rect()
+            .vertical()
+            .width(Size::fill())
+            .height(Size::fill())
+            .background(colors::page())
+            .padding(Gaps::new_all(32.))
+            .spacing(18.)
+            .child(label().text("Cosmetics Store").font_size(text_size(32.)).font_weight(FontWeight::BOLD).color(colors::fg_primary()))
+            .child(views)
+            .child(body)
+    }
+
+    fn shop_app() -> impl IntoElement {
+        crate::hooks::use_provide_station(crate::state::AppState::default);
+        let store = real_store();
+        let act = |_: &'static str, _: String, _: String, _: String| {};
+        page(shop_view(&store, &shop_pool(&store.items), None, act), StoreView::Shop)
+    }
+
+    fn collections_app() -> impl IntoElement {
+        crate::hooks::use_provide_station(crate::state::AppState::default);
+        let store = real_store();
+        let act = |_: &'static str, _: String, _: String, _: String| {};
+        let current = use_state(|| "mythic");
+        page(collections_view(&store, current, None, act), StoreView::Collections)
+    }
+
+    /// `SOLAR_SHOP_PNG=shop.png SOLAR_COLLECTION_PNG=col.png cargo test -p oneclient_app --lib shop_shot -- --ignored`
+    #[test]
+    #[ignore]
+    fn shop_shot() {
+        use freya_testing::prelude::*;
+        // the countdown pill ticks on a tokio timer
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let _guard = rt.enter();
+        let mut test = TestingRunner::new(shop_app as fn() -> _, Size2D::new(980., 1400.), |_| {}, 1.0).0;
+        test.poll(std::time::Duration::from_millis(16), std::time::Duration::from_millis(500));
+        test.render_to_file(std::env::var("SOLAR_SHOP_PNG").expect("SOLAR_SHOP_PNG"));
+        let mut test = TestingRunner::new(collections_app as fn() -> _, Size2D::new(980., 1400.), |_| {}, 1.0).0;
+        test.poll(std::time::Duration::from_millis(16), std::time::Duration::from_millis(500));
+        test.render_to_file(std::env::var("SOLAR_COLLECTION_PNG").expect("SOLAR_COLLECTION_PNG"));
     }
 
     #[test]

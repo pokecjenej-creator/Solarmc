@@ -66,7 +66,7 @@ const COINS_PER_INVITE = 100;
 const SLOTS = ["cape", "hat", "aura", "boots", "back", "face", "pet", "emote"] as const;
 const EQUIP_SLOTS = ["cape", "hat", "aura", "boots", "back", "face", "pet"];
 export type Slot = (typeof SLOTS)[number];
-export type Item = { id: string; slot: Slot; name: string; price: number; description: string; event?: string; only?: string; plus?: number };
+export type Item = { id: string; slot: Slot; name: string; price: number; description: string; event?: string; only?: string; plus?: number; collection?: string };
 const STORE: Item[] = [
   { id: "aurora", slot: "cape", name: "Aurora", price: 500, description: "Northern lights in green and violet." },
   { id: "ember", slot: "cape", name: "Ember", price: 400, description: "Glowing coals on black." },
@@ -810,7 +810,7 @@ async function store(uuid: string) {
       back: p.equipped_back ?? "none", face: p.equipped_face ?? "none", pet: p.equipped_pet ?? "none",
     },
     // event items appear once the community unlocked them, free for everyone
-    items: [...STORE.map((i) => ({ ...i, owned: owned.has(i.id) })),
+    items: [...STORE.map((i) => ({ ...i, owned: owned.has(i.id), buyable: true })),
       ...EVENT_ITEMS.filter((i) => unlocked.has(i.id)).map((i) => ({ ...i, owned: true })),
       // winter cosmetics from the advent calendar: listed once their door was opened
       ...ADVENT_ITEMS.filter((i) => owned.has(i.id)).map((i) => ({ ...i, owned: true })),

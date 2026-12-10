@@ -16,6 +16,9 @@
 - Launcher: pick a background for your chats in Settings → Appearance: Solar Night, Sunrise, Winter, Aurora, Forest, Candy Cane or Plain.
 - Launcher: a new Christmas scene on Home - LilReaper6 and VETRIXX swap presents by the tree. It takes turns with the snowman.
 - Launcher Admin: a sunrise header with the player numbers, and tabs (Overview, Post, Players, Updates, Community, Store) instead of one long page.
+- Four new collections, 800 cosmetics: Mythic Realms (dragon helms, seraph wings, a mimic, a stone golem), Neon Future (cyber helmets, hover drones, an arc reactor, a robo cat), Wild Nature (flower crowns, a beehive, a capybara, a sloth) and Sweet Party (a birthday cake hat, a boombox, a balloon dog, a disco ball). 50 new designs in each, each in 3 colour editions of its own (Runic, Neon, Jungle, Bubblegum and more).
+- Launcher: the Cosmetics Store opens on the new Hourly Shop: 200 items, 50 of them new every hour, with a live countdown. Each item stays 4 hours, and the rarer it is (Common, Rare, Epic, Legendary), the less often it shows up.
+- Launcher: a Collections view in the store with all 200 items of each collection and how many you own; every card shows its rarity.
 - The Legends collection, 200 new cosmetics: 100 new designs - Viking helm, halo, wizard hat, angel, galaxy and lava wings, a teddy bear and twin katanas on your back, a panda, lion cub, octopus and baby dino as pets, planets and shooting stars around you, hover rings and cloud boots, aviators, a laser visor and more - plus Frost, Inferno, Royal and other editions of 25 of them.
 - Five new mods in Solar Settings: Moon Phase, Day/Night (real time until night or morning), Wear Alert (warns before your armour or tools break), Death Point (where you last died) and Break Time (a reminder to rest after an hour of play, or the time you choose).
 - Solar Settings: long mod names no longer run under the NEW badge.
