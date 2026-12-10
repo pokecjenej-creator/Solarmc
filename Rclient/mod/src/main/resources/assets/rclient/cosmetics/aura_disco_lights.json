@@ -1,0 +1,1 @@
+{"id":"aura_disco_lights","slot":"aura","attach":"root","parts":[{"name":"p","origin":[0,0,0],"size":[0.01,0.01,0.01],"pivot":[0,0,0],"rot":[0,0,0],"swatch":0},{"name":"p1","origin":[-1,-0.5,-0.15],"size":[2,1,0.3],"pivot":[0,0,0],"rot":[0,0,0],"swatch":0,"parent":"p","glow":true}],"anims":[{"type":"bob","args":[4,0.2],"part":"p"},{"type":"orbit","args":[8,10,0.05,6]}]}

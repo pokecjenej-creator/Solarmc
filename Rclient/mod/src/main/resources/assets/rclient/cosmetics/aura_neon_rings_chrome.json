@@ -1,0 +1,1 @@
+{"id":"aura_neon_rings_chrome","slot":"aura","attach":"root","parts":[{"name":"p","origin":[0,0,0],"size":[0.01,0.01,0.01],"pivot":[0,0,0],"rot":[0,0,0],"swatch":0},{"name":"p1","origin":[-1.4,-1.4,-0.2],"size":[2.8,2.8,0.4],"pivot":[0,0,0],"rot":[0,0,0],"swatch":0,"parent":"p","glow":true}],"anims":[{"type":"spin","args":[5,1],"part":"p"},{"type":"orbit","args":[8,6,0.03,2]}]}

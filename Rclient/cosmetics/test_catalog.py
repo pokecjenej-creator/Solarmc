@@ -9,7 +9,7 @@ HERE = Path(__file__).resolve().parent
 SERVER = HERE.parent / "server" / "rclient" / "index.ts"
 
 # 1.0.22 set + the 1.0.45 collection (add_1045.py)
-COUNTS = {"back": 116, "pet": 87, "face": 57, "emote": 65, "hat": 104, "aura": 70, "boots": 56, "cape": 55}
+COUNTS = {"back": 276, "pet": 247, "face": 169, "emote": 65, "hat": 264, "aura": 182, "boots": 152, "cape": 55}
 
 
 def existing_ids():
@@ -28,7 +28,7 @@ class CatalogTest(unittest.TestCase):
         for i in self.items:
             per[i["slot"]] = per.get(i["slot"], 0) + 1
         self.assertEqual(per, COUNTS)
-        self.assertEqual(len(self.items), 610)
+        self.assertEqual(len(self.items), 1410)
 
     def test_ids_unique_and_valid(self):
         ids = [i["id"] for i in self.items]
