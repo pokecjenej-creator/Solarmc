@@ -34,6 +34,7 @@ public final class SolarMods {
     public static final Stopwatch STOPWATCH = new Stopwatch();
     public static final SessionTime SESSION_TIME = new SessionTime();
     public static final SnowOverlay SNOW = new SnowOverlay();
+    public static final DeathPoint DEATH_POINT = new DeathPoint();
 
     private static final List<SolarMod> ALL = List.of(
             new Coordinates(), CROSSHAIR, new Fps(), new Cps(), new Ping(), new Clock(), new Direction(), new Memory(),
@@ -41,7 +42,8 @@ public final class SolarMods {
             new PerformancePresets(), CHAT, ITEM_COUNTER, new ComboCounter(), new ResourcePackDisplay(),
             MUSIC, new Speed(), new ServerAddress(), new PlayerCount(), SESSION_TIME, new DayCounter(), STOPWATCH,
             // 1.0.45
-            new ReachDisplay(), new BiomeDisplay(), new DateDisplay(), new ChristmasCountdown(), new ChunkPosition(), new WorldTime(), SNOW);
+            new ReachDisplay(), new BiomeDisplay(), new DateDisplay(), new ChristmasCountdown(), new ChunkPosition(), new WorldTime(), SNOW,
+            new MoonPhase(), new DayNightTimer(), new LowDurability(), DEATH_POINT, new BreakReminder());
 
     private static final Map<String, HudPosition> POSITIONS = new HashMap<>();
     /** A HUD layout per server (see HudProfiles). */
@@ -93,6 +95,7 @@ public final class SolarMods {
                 mc.execute(() -> {
                     useLayout(null);
                     ComboCounter.TRACKER.reset();
+                    DEATH_POINT.reset();
                 }));
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             TOGGLE_SPRINT.tick(mc);
@@ -101,6 +104,7 @@ public final class SolarMods {
             ITEM_COUNTER.tick(mc);
             MUSIC.tick(mc);
             STOPWATCH.tick();
+            DEATH_POINT.tick(mc);
         });
     }
 

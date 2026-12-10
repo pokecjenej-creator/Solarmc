@@ -55,6 +55,7 @@ public abstract class TextHudMod extends HudMod {
     public void draw(GuiGraphics ctx, boolean preview) {
         Font font = Minecraft.getInstance().font;
         List<String> l = shown(preview);
+        if (l.isEmpty()) return; // nothing to say right now (e.g. no worn-out items)
         if (background.get()) ctx.fill(0, 0, width(), height(), 0x66000000);
         int color = textColor.get() | (textColor.get() >>> 24 == 0 ? 0xFF000000 : 0);
         for (int i = 0; i < l.size(); i++) ctx.drawString(font, l.get(i), PAD, PAD + i * LINE, color, shadow.get());

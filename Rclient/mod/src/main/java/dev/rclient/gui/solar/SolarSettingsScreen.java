@@ -1033,7 +1033,7 @@ public class SolarSettingsScreen extends Screen {
         // page header
         int tx = (open != null || openExt != null) ? cx() + 22 : cx();
         int maxTitle = (searchShown ? searchX() - 6 : px() + pw() - 70) - tx;
-        String t = SolarUi.fit(font, title, maxTitle);
+        String t = SolarUi.fitBold(font, title, maxTitle);
         ctx.drawString(font, Component.literal(t).withStyle(ChatFormatting.BOLD), tx, y + 10, Theme.TEXT, false);
         if (!subtitle.isEmpty()) ctx.drawString(font, SolarUi.fit(font, subtitle, maxTitle), tx, y + 21, SettingsWidgets.DIM, false);
         for (Card c : cards) {
@@ -1053,7 +1053,7 @@ public class SolarSettingsScreen extends Screen {
                 ctx.drawString(font, "NEW", c.x() + c.w() - tw - 3, c.y() + 7, 0xFF16130A, false);
                 nw -= tw + 2;
             }
-            ctx.drawString(font, Component.literal(SolarUi.fit(font, c.name(), nw)).withStyle(ChatFormatting.BOLD), nx, c.y() + 8, Theme.TEXT, false);
+            ctx.drawString(font, Component.literal(SolarUi.fitBold(font, c.name(), nw)).withStyle(ChatFormatting.BOLD), nx, c.y() + 8, Theme.TEXT, false);
             boolean risky = ExternalMod.warning(c.name()) != null;
             String d = risky ? "Banned on some servers" : c.desc().isEmpty() ? c.tag() : c.desc();
             ctx.drawString(font, SolarUi.fit(font, d, c.w() - 40), nx, c.y() + 19, risky ? ExternalMod.WARNING_COLOR : SettingsWidgets.DIM, false);

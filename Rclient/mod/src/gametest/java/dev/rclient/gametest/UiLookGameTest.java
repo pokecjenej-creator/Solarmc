@@ -89,6 +89,33 @@ public class UiLookGameTest implements FabricClientGameTest {
         ctx.setScreen(() -> new dev.rclient.gui.solar.SolarSettingsScreen(null, null));
         ctx.waitTicks(40);
         ctx.takeScreenshot("ui-solar-settings");
+        ctx.runOnClient(mc -> { // the "New" chip: this release's mods
+            try {
+                Field f = mc.screen.getClass().getDeclaredField("filter");
+                f.setAccessible(true);
+                @SuppressWarnings({"unchecked", "rawtypes"})
+                Object v = Enum.valueOf((Class) f.getType(), "NEW");
+                f.set(mc.screen, v);
+                mc.setScreen(mc.screen);
+            } catch (Exception e) {
+                throw new AssertionError("could not pick the New filter", e);
+            }
+        });
+        ctx.waitTicks(20);
+        ctx.takeScreenshot("ui-solar-settings-new");
+        ctx.runOnClient(mc -> { // scrolled to the end, where this release's mods are
+            try {
+                Field f = mc.screen.getClass().getDeclaredField("scroll");
+                f.setAccessible(true);
+                f.setInt(mc.screen, 10_000); // clamped to the last row when the page is rebuilt
+                mc.setScreen(mc.screen);
+                mc.setScreen(mc.screen); // and drawn there
+            } catch (Exception e) {
+                throw new AssertionError("could not scroll the mods page", e);
+            }
+        });
+        ctx.waitTicks(20);
+        ctx.takeScreenshot("ui-solar-settings-new-end");
         ctx.setScreen(() -> null);
     }
 }

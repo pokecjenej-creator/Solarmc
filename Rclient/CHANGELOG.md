@@ -16,6 +16,9 @@
 - Launcher: pick a background for your chats in Settings → Appearance: Solar Night, Sunrise, Winter, Aurora, Forest, Candy Cane or Plain.
 - Launcher: a new Christmas scene on Home - LilReaper6 and VETRIXX swap presents by the tree. It takes turns with the snowman.
 - Launcher Admin: a sunrise header with the player numbers, and tabs (Overview, Post, Players, Updates, Community, Store) instead of one long page.
+- The Legends collection, 200 new cosmetics: 100 new designs - Viking helm, halo, wizard hat, angel, galaxy and lava wings, a teddy bear and twin katanas on your back, a panda, lion cub, octopus and baby dino as pets, planets and shooting stars around you, hover rings and cloud boots, aviators, a laser visor and more - plus Frost, Inferno, Royal and other editions of 25 of them.
+- Five new mods in Solar Settings: Moon Phase, Day/Night (real time until night or morning), Wear Alert (warns before your armour or tools break), Death Point (where you last died) and Break Time (a reminder to rest after an hour of play, or the time you choose).
+- Solar Settings: long mod names no longer run under the NEW badge.
 
 ## 1.0.44 (2026-12-09)
 
