@@ -147,6 +147,8 @@ timestamp-url = "https://timestamp.digicert.com"
 sidebar-image = "distribution/windows/sidebar.bmp"
 header-image = "distribution/windows/header.bmp"
 installer-icon = "icons/icon.ico"
+# our copy of the packager template: bigger LZMA window (see the file)
+template = "distribution/windows/installer.nsi"
 preinstall-section = """
 ; The app was called "Rclient" before; remove that old install (per-user) quietly so the
 ; rename doesn't leave two launchers. User data lives in %APPDATA%\\LilReaper6\\Rclient and stays.

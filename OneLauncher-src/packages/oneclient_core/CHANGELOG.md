@@ -1,5 +1,57 @@
 # Solar Client changelog
 
+## 1.0.45 (2026-12-10)
+
+### New
+- Hourly Shop with rarities, and a Collections view.
+- Four collections, 800 new cosmetics.
+- Five new mods - Moon Phase, Day/Night, Wear Alert, Death Point, Break Time.
+- The Legends collection, 200 new cosmetics.
+- Admin page in tabs with a sunrise header.
+- A second Christmas scene, swapping presents.
+- Chat backgrounds.
+- Chat bubbles and a warmer Solar Settings.
+- Seven new SolarConfig mods.
+- The 1.0.45 collection, 210 new items.
+- Emotes for two players.
+- Solar Client .dmg window instead of OneClient's.
+- Crash dialog in the Solar style.
+- Settings rows in the store's style.
+- Weekly offer editor in Admin.
+- Weekly offer in the Cosmetics Store.
+- Home cards in the store's sunrise style.
+- Match the Wardrobe cards to the refreshed store.
+- Visual refresh of the Cosmetics Store.
+- Settings presets, FPS after a game, invites and play plans, achievements, Home tour, new Minecraft release card.
+- Partner servers first in Admin, pinged when added.
+- Gallery, PC check, event and week cards, settings backups, friend-started notices.
+- Rejoin, friends online, live partner servers, PLAY head start, compact mode.
+- Ctrl+K quick jump and a What's new card on Home after an update.
+- The wardrobe is the Cosmetics tab of Solar Settings, with scrolling.
+
+## Unreleased
+
+- Launcher: a weekly offer in the Cosmetics Store: four items 20 to 40 % off from Monday to Monday, with a countdown, a "-30 %" badge and the normal price next to the offer price.
+- Launcher Admin: pick the week's offer and its discounts yourself, or leave it on the automatic pick.
+- Launcher: the Home cards got the store's look: the event card has the sunrise, This week shows a bar for each of the last 7 days, and Last game shows if your FPS went up or down and how steady the game ran.
+- Launcher: Settings and the crash window match the store too: icons in coloured chips, softer cards.
+- Solar Client for macOS: the installer window says Solar Client (it still said OneClient).
+- solarmc.fun links show a big Solar Client preview in Discord and other apps.
+- Emotes for two: play the same duo emote while standing next to a friend (up to 4 blocks) and you do it together - swap Christmas presents, high five, hug, waltz, snowball fight, rock-paper-scissors and 14 more, with hearts, snow, notes or fireworks between you. Both players need the emote.
+- 210 new cosmetics: 30 new designs (capes, hats, pets, auras, boots, face items), 10 new animated capes and 20 still ones, and themed editions (Frost, Ember, Aurora and more) of the favourites.
+- Seven new mods in Solar Settings: Reach Display (how far away your last hit landed), Biome, Calendar, Christmas Countdown, Chunk Position, World Time and Snow Overlay (snowflakes drifting over the screen).
+- Solar chat in game (friends, clubs, party): messages are bubbles - yours on the right in orange - over a night sky, and every chat in the list has a coloured tile with its first letter.
+- Solar Settings has a warmer look: a night tint, a sunrise line on top and a glow behind the logo.
+- Launcher: pick a background for your chats in Settings → Appearance: Solar Night, Sunrise, Winter, Aurora, Forest, Candy Cane or Plain.
+- Launcher: a new Christmas scene on Home - LilReaper6 and VETRIXX swap presents by the tree. It takes turns with the snowman.
+- Launcher Admin: a sunrise header with the player numbers, and tabs (Overview, Post, Players, Updates, Community, Store) instead of one long page.
+- Four new collections, 800 cosmetics: Mythic Realms (dragon helms, seraph wings, a mimic, a stone golem), Neon Future (cyber helmets, hover drones, an arc reactor, a robo cat), Wild Nature (flower crowns, a beehive, a capybara, a sloth) and Sweet Party (a birthday cake hat, a boombox, a balloon dog, a disco ball). 50 new designs in each, each in 3 colour editions of its own (Runic, Neon, Jungle, Bubblegum and more).
+- Launcher: the Cosmetics Store opens on the new Hourly Shop: 200 items, 50 of them new every hour, with a live countdown. Each item stays 4 hours, and the rarer it is (Common, Rare, Epic, Legendary), the less often it shows up.
+- Launcher: a Collections view in the store with all 200 items of each collection and how many you own; every card shows its rarity.
+- The Legends collection, 200 new cosmetics: 100 new designs - Viking helm, halo, wizard hat, angel, galaxy and lava wings, a teddy bear and twin katanas on your back, a panda, lion cub, octopus and baby dino as pets, planets and shooting stars around you, hover rings and cloud boots, aviators, a laser visor and more - plus Frost, Inferno, Royal and other editions of 25 of them.
+- Five new mods in Solar Settings: Moon Phase, Day/Night (real time until night or morning), Wear Alert (warns before your armour or tools break), Death Point (where you last died) and Break Time (a reminder to rest after an hour of play, or the time you choose).
+- Solar Settings: long mod names no longer run under the NEW badge.
+
 ## 1.0.44 (2026-12-09)
 
 - Launcher: the Wardrobe cards now match the store - item previews sit on the same soft sunrise tile, warmer on what you're wearing.

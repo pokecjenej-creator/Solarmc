@@ -1,5 +1,34 @@
 # Solar Client changelog
 
+## 1.0.45 (2026-12-10)
+
+### New
+- Hourly Shop with rarities, and a Collections view.
+- Four collections, 800 new cosmetics.
+- Five new mods - Moon Phase, Day/Night, Wear Alert, Death Point, Break Time.
+- The Legends collection, 200 new cosmetics.
+- Admin page in tabs with a sunrise header.
+- A second Christmas scene, swapping presents.
+- Chat backgrounds.
+- Chat bubbles and a warmer Solar Settings.
+- Seven new SolarConfig mods.
+- The 1.0.45 collection, 210 new items.
+- Emotes for two players.
+- Solar Client .dmg window instead of OneClient's.
+- Crash dialog in the Solar style.
+- Settings rows in the store's style.
+- Weekly offer editor in Admin.
+- Weekly offer in the Cosmetics Store.
+- Home cards in the store's sunrise style.
+- Match the Wardrobe cards to the refreshed store.
+- Visual refresh of the Cosmetics Store.
+- Settings presets, FPS after a game, invites and play plans, achievements, Home tour, new Minecraft release card.
+- Partner servers first in Admin, pinged when added.
+- Gallery, PC check, event and week cards, settings backups, friend-started notices.
+- Rejoin, friends online, live partner servers, PLAY head start, compact mode.
+- Ctrl+K quick jump and a What's new card on Home after an update.
+- The wardrobe is the Cosmetics tab of Solar Settings, with scrolling.
+
 ## Unreleased
 
 - Launcher: a weekly offer in the Cosmetics Store: four items 20 to 40 % off from Monday to Monday, with a countdown, a "-30 %" badge and the normal price next to the offer price.

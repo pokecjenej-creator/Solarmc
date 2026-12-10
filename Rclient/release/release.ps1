@@ -171,7 +171,8 @@ $setup = Get-ChildItem $Out -Filter "*_${Version}_*-setup.exe" -ErrorAction Sile
 $sig = if ($setup) { Get-Item "$($setup.FullName).sig" -ErrorAction SilentlyContinue }
 if (-not $setup -or -not $sig) { throw "Installer for $Version or its .sig not found in $Out" }
 Write-Host "Installer: $($setup.Name) ($([math]::Round($setup.Length / 1MB, 1)) MB)"
-if ($setup.Length -gt 50MB) { throw "Installer is over the 50 MB upload limit." }
+# the Solar VPS takes uploads up to 300 MB (server/shared/file-storage.ts, Caddyfile); 50 MB was the old Supabase cap
+if ($setup.Length -gt 300MB) { throw "Installer is over the 300 MB upload limit." }
 $authenticode = Get-AuthenticodeSignature $setup.FullName
 if ($authenticode.Status -eq 'Valid') {
     Write-Host "Code signed by: $($authenticode.SignerCertificate.Subject)"
@@ -186,7 +187,7 @@ if ($BuildLinux) {
     $appimageSig = if ($appimage) { Get-Item "$($appimage.FullName).sig" -ErrorAction SilentlyContinue }
     if (-not $appimage -or -not $appimageSig) { throw "Linux AppImage for $Version or its .sig not found in $LinuxOut" }
     Write-Host "Linux AppImage: $($appimage.Name) ($([math]::Round($appimage.Length / 1MB, 1)) MB)"
-    if ($appimage.Length -gt 50MB) { throw "AppImage is over the 50 MB upload limit." }
+    if ($appimage.Length -gt 300MB) { throw "AppImage is over the 300 MB upload limit." }
 }
 
 # 3. upload (signed one-time URLs from the rclient-release function)

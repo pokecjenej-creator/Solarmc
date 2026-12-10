@@ -1,4 +1,4 @@
-<#
+﻿<#
   Builds the Solar mod jars for every Minecraft version the launcher ships (Fabric: Rclient\mod, Ornithe: Rclient\mod-1.8.9,
   Fabric lite 1.14-1.20: Rclient\mod-fabric-lite)
   into Rclient\dist\builds\rclient-<mc>.jar. With -Bundle they are also copied into the launcher
@@ -24,22 +24,24 @@ $ModDir = Resolve-Path "$PSScriptRoot\..\mod"
 $jdk = Get-ChildItem 'C:\Program Files\Eclipse Adoptium' -Directory -Filter 'jdk-25*' -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $jdk) { throw "JDK 25 not found in C:\Program Files\Eclipse Adoptium (needed to build the mod)" }
 $oldJava = $env:JAVA_HOME
+# SOLAR_GRADLE_OFFLINE=1 builds from Gradle's cache (when HTTPS to Mojang/Fabric fails, e.g. an antivirus intercepting it)
+$Offline = @(if ($env:SOLAR_GRADLE_OFFLINE) { '--offline' })
 $env:JAVA_HOME = $jdk.FullName
 Push-Location $ModDir
 try {
-    Invoke-Tool 'Mod build' { & .\gradlew.bat distAll --console=plain -q }
+    Invoke-Tool 'Mod build' { & .\gradlew.bat distAll --console=plain -q @Offline }
     # 1.8 - 1.13 (Ornithe) is its own Gradle project next to the main mod, one build per version
     Push-Location (Resolve-Path "$PSScriptRoot\..\mod-1.8.9")
     try {
         foreach ($mc in $OrnitheVersions) {
-            Invoke-Tool "Mod build $mc" { & .\gradlew.bat dist "-Pmc=$mc" --console=plain -q }
+            Invoke-Tool "Mod build $mc" { & .\gradlew.bat dist "-Pmc=$mc" --console=plain -q @Offline }
         }
     } finally { Pop-Location }
     # Fabric 1.14 - 1.20 "lite" (branding + capes) is a third Gradle project
     Push-Location (Resolve-Path "$PSScriptRoot\..\mod-fabric-lite")
     try {
         foreach ($mc in $LiteVersions) {
-            Invoke-Tool "Mod build $mc" { & .\gradlew.bat dist "-Pmc=$mc" --console=plain -q }
+            Invoke-Tool "Mod build $mc" { & .\gradlew.bat dist "-Pmc=$mc" --console=plain -q @Offline }
         }
     } finally { Pop-Location }
 } finally { Pop-Location; $env:JAVA_HOME = $oldJava }
