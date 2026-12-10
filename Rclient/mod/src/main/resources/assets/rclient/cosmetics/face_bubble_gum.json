@@ -1,0 +1,1 @@
+{"id":"face_bubble_gum","slot":"face","attach":"head","parts":[{"name":"bubble","origin":[-1.4,-1.4,-2.4],"size":[2.8,2.8,2.4],"pivot":[0,-1.8,-4.5],"rot":[0,0,0],"swatch":0}],"anims":[{"type":"pulse","args":[0.4,1.0,0.12],"part":"bubble"}]}

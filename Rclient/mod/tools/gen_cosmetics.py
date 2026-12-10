@@ -1707,6 +1707,9 @@ WONDER = {
 for _id, (_b, _t) in WONDER.items():
     item(_id, _b, _t)
 
+# 1.0.46 Legends collection lives in its own file
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "legends.py"), encoding="utf-8").read())
+
 
 def main():
     with open(CATALOG, encoding="utf-8") as f:

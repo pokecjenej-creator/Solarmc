@@ -1,0 +1,1 @@
+{"id":"aura_glowbugs","slot":"aura","attach":"root","parts":[{"name":"p","origin":[0,0,0],"size":[0.01,0.01,0.01],"pivot":[0,0,0],"rot":[0,0,0],"swatch":0},{"name":"p1","origin":[-0.25,-0.25,-0.25],"size":[0.5,0.5,0.5],"pivot":[0,0,0],"rot":[0,0,0],"swatch":0,"parent":"p","glow":true}],"anims":[{"type":"bob","args":[8,0.06],"part":"p"},{"type":"orbit","args":[7,14,0.012,8]}]}
