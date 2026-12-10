@@ -1,12 +1,3 @@
-# ZPRÁVA
-Jak dostaneš zpět účet, tak mi napiš na discord nebo email
-
-
-
-
-
-
-
 # Solar Client
 
 A performance-focused Minecraft client: a launcher built on [OneClient](https://github.com/Polyfrost/OneLauncher) with the OneClient performance bundles, the SolarConfig in-game menu (Right Shift), playtime-based capes, referrals, news and automatic updates. No cheats.
