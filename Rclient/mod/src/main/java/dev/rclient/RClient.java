@@ -3,9 +3,11 @@ package dev.rclient;
 import dev.rclient.cosmetic.CapeManager;
 import dev.rclient.cosmetic.CosmeticLayer;
 import dev.rclient.oneconfig.Rconfig;
+import dev.rclient.solar.Validation;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ServerData;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -21,6 +23,9 @@ public class RClient implements ClientModInitializer {
     public static final String VERSION = "1.2.0";
     public static final String OWNER = "LilReaper6";
     public static final Logger LOG = LoggerFactory.getLogger("Solar Client");
+
+    /** The address of the server we last validated for, to avoid re-fetching on every tick. */
+    private static String lastValidatedServer;
 
     @Override
     public void onInitializeClient() {
@@ -45,5 +50,16 @@ public class RClient implements ClientModInitializer {
         dev.rclient.emote.Emotes.tick(mc);
         dev.rclient.clips.Clips.tick(mc);
         dev.rclient.crash.CrashWatcher.tick(mc);
+
+        // Solar Client attestation: obtain a validation key when the player joins a server.
+        ServerData server = mc.getCurrentServer();
+        String addr = server == null ? null : server.ip;
+        if (mc.player != null && mc.getConnection() != null && !mc.isLocalServer() && addr != null && !addr.equals(lastValidatedServer)) {
+            lastValidatedServer = addr;
+            Validation.onJoinServer(mc);
+        }
+        if (mc.player == null || mc.getConnection() == null || mc.isLocalServer()) {
+            lastValidatedServer = null;
+        }
     }
 }

@@ -1,0 +1,7 @@
+.env
+.env.local
+.*.local
+deno.lock
+node_modules/
+.DS_Store
+*.log

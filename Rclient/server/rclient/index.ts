@@ -407,6 +407,57 @@ async function sha(s: string) {
   return Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+let solarClientKey: CryptoKey | null = null;
+
+async function getSolarClientKey(): Promise<CryptoKey> {
+  if (!solarClientKey) {
+    const secret = Deno.env.get("SOLAR_CLIENT_SECRET") ?? "";
+    solarClientKey = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign", "verify"],
+    );
+  }
+  return solarClientKey;
+}
+
+async function hmacHex(key: CryptoKey, message: string): Promise<string> {
+  const sig = new Uint8Array(
+    await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message)),
+  );
+  return Array.from(sig).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Constant-time string comparison to avoid timing leaks. */
+function timingSafeEquals(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function issueValidationKey(profile: Profile) {
+  const key = crypto.randomUUID();
+  await sql`
+    insert into rclient.validation_keys (key, uuid, expires_at)
+    values (${key}, ${profile.uuid}, now() + interval '10 minutes')`;
+  return { key, expires_at: new Date(Date.now() + 10 * 60_000).toISOString() };
+}
+
+async function verifyValidationKey(key: string, uuid: string) {
+  const [row] = await sql`
+    select uuid, used, expires_at from rclient.validation_keys where key = ${key} for update`;
+  if (!row) return { valid: false, reason: "unknown key" };
+  if (row.used) return { valid: false, reason: "key already used" };
+  if (new Date(row.expires_at) < new Date()) return { valid: false, reason: "key expired" };
+  if (String(row.uuid).toLowerCase() !== String(uuid).toLowerCase())
+    return { valid: false, reason: "key not for this player" };
+  await sql`update rclient.validation_keys set used = true where key = ${key}`;
+  return { valid: true, uuid: String(row.uuid) };
+}
+
 async function profileOf(token: string): Promise<Profile | null> {
   const key = await sha(token);
   const hit = profileCache.get(key);
@@ -1326,6 +1377,59 @@ Deno.serve(async (req) => {
     const url = new URL(req.url);
     const clip = url.searchParams.get("clip");
     if (clip !== null) return await openClip(clip);
+
+    // ---- Solar Client: get a one-time challenge nonce ----
+    if (url.pathname === "/verification/challenge") {
+      const nonce = crypto.randomUUID();
+      await sql`
+        insert into rclient.solar_client_nonces (nonce, expires_at)
+        values (${nonce}, now() + interval '5 minutes')`;
+      return json({ nonce, expires_at: new Date(Date.now() + 5 * 60_000).toISOString() });
+    }
+
+    // ---- Solar Client: prove identity, receive a validation key ----
+    if (url.pathname === "/verification/client") {
+      const token = req.headers.get("X-MC-Token") ?? "";
+      const profile = token.length >= 20 ? await profileOf(token) : null;
+      if (!profile) {
+        return json({ error: "Sign in with a Minecraft account first." }, 401);
+      }
+      await ensurePlayer(profile);
+
+      const nonce = req.headers.get("X-Solar-Nonce") ?? "";
+      const signature = req.headers.get("X-Solar-Signature") ?? "";
+      if (!nonce || !signature) {
+        return json({ error: "Solar Client proof required." }, 401);
+      }
+
+      const [row] = await sql`
+        select used, expires_at from rclient.solar_client_nonces where nonce = ${nonce} for update`;
+      if (!row) return json({ error: "Unknown or expired challenge." }, 401);
+      if (row.used) return json({ error: "Challenge already used." }, 401);
+      if (new Date(row.expires_at) < new Date()) return json({ error: "Challenge expired." }, 401);
+
+      const key = await getSolarClientKey();
+      const expected = await hmacHex(key, `${nonce}:${profile.uuid}`);
+      if (!timingSafeEquals(expected, signature)) {
+        return json({ error: "Invalid Solar Client proof." }, 401);
+      }
+
+      await sql`update rclient.solar_client_nonces set used = true where nonce = ${nonce}`;
+      return json(await issueValidationKey(profile));
+    }
+
+    // ---- Minecraft server: verify a validation key ----
+    if (url.pathname === "/verification/server") {
+      const secret = req.headers.get("X-Server-Secret") ?? "";
+      if (secret !== (Deno.env.get("VERIFICATION_SERVER_SECRET") ?? "")) {
+        return json({ error: "Unauthorized server." }, 401);
+      }
+      const key = url.searchParams.get("key") ?? "";
+      const uuid = url.searchParams.get("uuid") ?? "";
+      if (!key || !uuid) return json({ error: "key and uuid required." }, 400);
+      return json(await verifyValidationKey(key, uuid));
+    }
+
     if (url.searchParams.get("action") !== "update") return json({ error: "unknown action" }, 400);
     try {
       const update = await updateFor(url.searchParams, req.headers.get("X-MC-Token") ?? "");

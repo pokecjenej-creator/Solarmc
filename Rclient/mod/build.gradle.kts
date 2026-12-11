@@ -61,6 +61,9 @@ sourceSets.named("test") {
 }
 tasks.withType<Test>().configureEach { useJUnitPlatform() }
 
+// Solar Client attestation secret: pass -Drclient.solarSecret=<secret> when building or running.
+// Never commit the real secret to the repo. If unset, attestation is disabled.
+
 // Dev-only client game test (src/gametest, not shipped): gradlew :<node>:runClientGameTest
 fabricApi {
     configureTests {
