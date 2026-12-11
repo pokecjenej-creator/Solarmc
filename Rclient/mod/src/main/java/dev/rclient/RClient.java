@@ -35,6 +35,7 @@ public class RClient implements ClientModInitializer {
         dev.rclient.clips.Clips.init(); // instant-replay clips (F8), off until turned on in Solar > Clips
         dev.rclient.mods.SolarMods.init(); // built-in Solar mods (Coordinates, Crosshair, ...) and their HUD
         dev.rclient.crash.CrashWatcher.init(); // opt-in crash reports: asks once after a crash, sends nothing by default
+        dev.rclient.solar.ValidationPacket.init(); // respond to Minecraft server validation key requests
         LOG.info("{} {} loaded (by {})", NAME, VERSION, OWNER);
     }
 
