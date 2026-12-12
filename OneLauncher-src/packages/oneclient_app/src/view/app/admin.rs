@@ -1,9 +1,10 @@
 //! Solar Client admin page (only shown to admins; the server checks every action too):
-//! announcements, news, capes, tags, admin access and player stats.
+//! a sunrise header with the stats, then tabs: Overview (players), Post (announcements, news),
+//! Players (capes, coins, tags, admin access), Updates, Community (partners, events), Store.
 
 use freya::prelude::*;
 
-use crate::components::{Button, Dropdown, ScrollArea, TextInput};
+use crate::components::{Button, Dropdown, ScrollArea, Segment, SegmentedControl, TextInput};
 use crate::rclient_net::{self, AdminEvent, AdminPlayer, AdminStats, Featured, NewsItem, Release, format_hours};
 use crate::view::app::home::rich_text;
 use crate::theme::{colors, rounded, text_size};
@@ -11,6 +12,32 @@ use crate::ui::border_all_color;
 
 #[derive(PartialEq)]
 pub struct Admin;
+
+/// The admin page's tabs, so each job has its own place instead of one long page.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum AdminTab {
+    Overview,
+    Post,
+    Players,
+    Updates,
+    Community,
+    Store,
+}
+
+impl AdminTab {
+    const ALL: [AdminTab; 6] = [Self::Overview, Self::Post, Self::Players, Self::Updates, Self::Community, Self::Store];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Overview => "Overview",
+            Self::Post => "Post",
+            Self::Players => "Players",
+            Self::Updates => "Updates",
+            Self::Community => "Community",
+            Self::Store => "Store",
+        }
+    }
+}
 
 impl Component for Admin {
     fn render(&self) -> impl IntoElement {
@@ -31,11 +58,13 @@ impl Component for Admin {
         let mut audience_index = use_state(|| 0usize);
         let audience_value = use_state(String::new);
         let mut partners = use_state(|| None::<Result<Vec<Featured>, String>>);
-        let mut partner_kind = use_state(|| 0usize);
+        // Server first: partner servers show on Home and at the top of Multiplayer in game
+        let mut partner_kind = use_state(|| 1usize);
         let partner_title = use_state(String::new);
         let partner_value = use_state(String::new);
         let partner_desc = use_state(String::new);
         let mut events = use_state(|| None::<Result<Vec<AdminEvent>, String>>);
+        let tab = use_state(|| AdminTab::Overview);
 
         use_hook(move || {
             spawn(async move {
@@ -233,13 +262,19 @@ impl Component for Admin {
             );
             let (mut partner_title, mut partner_value, mut partner_desc) = (partner_title, partner_value, partner_desc);
             spawn(async move {
+                // a server is pinged first, so a typo in the address shows straight away
+                let answer = if kind == "server" {
+                    Some(oneclient_core::ping_server(&value).await)
+                } else {
+                    None
+                };
                 match rclient_net::admin_featured_add(kind.to_string(), title.clone(), value, desc).await {
                     Ok(list) => {
                         partners.set(Some(Ok(list)));
                         partner_title.set(String::new());
                         partner_value.set(String::new());
                         partner_desc.set(String::new());
-                        report(Ok(format!("{title} is pinned on everyone's Home.")));
+                        report(Ok(partner_added_text(&title, answer.as_ref().map(|a| a.as_ref()))));
                     }
                     Err(e) => report(Err(e)),
                 }
@@ -276,6 +311,12 @@ impl Component for Admin {
                     .child(rect().width(Size::px(260.)).child(TextInput::new(partner_desc).placeholder("Short description (optional)")))
                     .child(Button::new().primary().text("Add").on_press(move |_| add_partner())),
             )
+            .child(
+                label()
+                    .text("A server shows on everyone's Home and at the top of the Multiplayer list in game (the game refreshes the list every 10 minutes). A modpack shows on Home.")
+                    .font_size(text_size(12.))
+                    .color(colors::fg_secondary()),
+            )
             .child(partners_list(partners.read().clone(), partner_action));
 
         // ---- community events: launch / stop
@@ -311,93 +352,113 @@ impl Component for Admin {
         let image_label = if *uploading.read() { "Uploading..." } else { "Add image" };
         let news_text = news_body.read().clone();
 
+        let announcement_card = card()
+            .width(Size::fill())
+            .child(title("ANNOUNCEMENT  (pop-up for every player, up to 1000 characters)"))
+            .child(TextInput::new(announcement).multiline(true).placeholder("Write an announcement..."))
+            .child(Button::new().primary().text("Send to everyone").on_press(move |_| send_announcement()));
+        let news_card = card()
+            .width(Size::fill())
+            .child(title("NEWS  (shown on Home, up to 4000 characters)"))
+            .child(TextInput::new(news_title).placeholder("Title"))
+            .child(TextInput::new(news_body).multiline(true).placeholder("Text: # heading, **bold**, - list, images with Add image..."))
+            .child(
+                rect()
+                    .horizontal()
+                    .spacing(10.)
+                    .child(Button::new().primary().text("Post news").on_press(move |_| post_news()))
+                    .child(Button::new().secondary().text(image_label).on_press(move |_| add_image(news_body))),
+            )
+            .child(formatting_help())
+            .maybe_child(preview(&news_text));
+        let player_card = card()
+            .width(Size::fill())
+            .child(title("PLAYER  (Minecraft name of someone who has used Solar Client)"))
+            .child(
+                rect()
+                    .horizontal()
+                    .spacing(10.)
+                    .cross_align(Alignment::Center)
+                    .child(rect().width(Size::px(220.)).child(TextInput::new(player).placeholder("Player name")))
+                    .child(
+                        Dropdown::new(
+                            selected_cape.clone().map(|(_, n)| n).unwrap_or_else(|| "Cape".into()),
+                            cape_names,
+                        )
+                        .width(Size::px(170.))
+                        .on_select(move |i: usize| cape_index.set(i)),
+                    )
+                    .child(Button::new().secondary().text("Give cape").on_press({ let f = player_action.clone(); move |_| f("give") }))
+                    .child(Button::new().ghost().text("Take cape").on_press({ let f = player_action.clone(); move |_| f("take") }))
+                    .child(rect().width(Size::px(110.)).child(TextInput::new(coin_amount).placeholder("Coins")))
+                    .child(Button::new().secondary().text("Give coins").on_press({ let f = player_action.clone(); move |_| f("coins") })),
+            )
+            .child(
+                rect()
+                    .horizontal()
+                    .spacing(10.)
+                    .cross_align(Alignment::Center)
+                    .child(rect().width(Size::px(400.)).child(TextInput::new(tags).placeholder("Tags, comma separated (e.g. Partner, Tester)")))
+                    .child(Button::new().secondary().text("Set tags").on_press({ let f = player_action.clone(); move |_| f("tags") }))
+                    .child(Button::new().secondary().text("Make admin").on_press({ let f = player_action.clone(); move |_| f("admin") }))
+                    .child(Button::new().ghost().text("Remove admin").on_press({ let f = player_action.clone(); move |_| f("unadmin") })),
+            );
+        let tags = tags_card(&stats.read(), move |tag: String, color: String| {
+            spawn(async move {
+                match rclient_net::admin_tag_color(tag.clone(), color).await {
+                    Ok(s) => {
+                        stats.set(Some(Ok(s)));
+                        report(Ok(format!("Tag \"{tag}\" has a new colour. Players see it within 30 seconds.")));
+                    }
+                    Err(e) => report(Err(e)),
+                }
+            });
+        });
+
+        let current = *tab.read();
+        let page: Vec<Element> = match current {
+            AdminTab::Overview => vec![stat_tiles(&stats.read()), players_table(&stats.read())],
+            AdminTab::Post => vec![
+                announcement_card.into_element(),
+                news_card.into_element(),
+                news_list(news.read().clone(), delete_news),
+            ],
+            AdminTab::Players => vec![player_card.into_element(), tags],
+            AdminTab::Updates => vec![updates_card.into_element()],
+            AdminTab::Community => vec![partners_card.into_element(), events_card.into_element()],
+            AdminTab::Store => vec![
+                super::offer_admin::OfferAdminCard.into_element(),
+                super::solar_plus::PlusAdminCard.into_element(),
+            ],
+        };
+        let mut tabs = SegmentedControl::new(tab).height(32.);
+        for t in AdminTab::ALL {
+            tabs = tabs.segment(Segment::new(t).label(t.label()));
+        }
+
         let body = rect()
             .vertical()
             .width(Size::fill())
-            .padding(Gaps::new(0., 40., 40., 40.))
-            .spacing(20.)
+            .padding(Gaps::new(24., 40., 40., 40.))
+            .spacing(18.)
             .child(header(&stats.read()))
+            .child(tabs)
             .maybe_child(status.read().clone().map(|(ok, text)| {
-                label()
-                    .text(text)
-                    .font_size(text_size(14.))
-                    .color(if ok { colors::success() } else { colors::danger() })
+                rect()
+                    .width(Size::fill())
+                    .padding(Gaps::new(10., 14., 10., 14.))
+                    .corner_radius(rounded(10.))
+                    .background(if ok { colors::success().with_a(28) } else { colors::danger().with_a(28) })
+                    .border(border_all_color(1., if ok { colors::success().with_a(90) } else { colors::danger().with_a(90) }))
+                    .child(
+                        label()
+                            .text(text)
+                            .font_size(text_size(13.))
+                            .color(if ok { colors::success() } else { colors::danger() }),
+                    )
                     .into_element()
             }))
-            .child(
-                card()
-                    .width(Size::fill())
-                    .child(title("ANNOUNCEMENT  (pop-up for every player, up to 1000 characters)"))
-                    .child(TextInput::new(announcement).multiline(true).placeholder("Write an announcement..."))
-                    .child(Button::new().primary().text("Send to everyone").on_press(move |_| send_announcement())),
-            )
-            .child(
-                card()
-                    .width(Size::fill())
-                    .child(title("NEWS  (shown on Home, up to 4000 characters)"))
-                    .child(TextInput::new(news_title).placeholder("Title"))
-                    .child(TextInput::new(news_body).multiline(true).placeholder("Text: # heading, **bold**, - list, images with Add image..."))
-                    .child(
-                        rect()
-                            .horizontal()
-                            .spacing(10.)
-                            .child(Button::new().primary().text("Post news").on_press(move |_| post_news()))
-                            .child(Button::new().secondary().text(image_label).on_press(move |_| add_image(news_body))),
-                    )
-                    .child(formatting_help())
-                    .maybe_child(preview(&news_text)),
-            )
-            .child(
-                card()
-                    .width(Size::fill())
-                    .child(title("PLAYER  (Minecraft name of someone who has used Solar Client)"))
-                    .child(
-                        rect()
-                            .horizontal()
-                            .spacing(10.)
-                            .cross_align(Alignment::Center)
-                            .child(rect().width(Size::px(220.)).child(TextInput::new(player).placeholder("Player name")))
-                            .child(
-                                Dropdown::new(
-                                    selected_cape.clone().map(|(_, n)| n).unwrap_or_else(|| "Cape".into()),
-                                    cape_names,
-                                )
-                                .width(Size::px(170.))
-                                .on_select(move |i: usize| cape_index.set(i)),
-                            )
-                            .child(Button::new().secondary().text("Give cape").on_press({ let f = player_action.clone(); move |_| f("give") }))
-                            .child(Button::new().ghost().text("Take cape").on_press({ let f = player_action.clone(); move |_| f("take") }))
-                            .child(rect().width(Size::px(110.)).child(TextInput::new(coin_amount).placeholder("Coins")))
-                            .child(Button::new().secondary().text("Give coins").on_press({ let f = player_action.clone(); move |_| f("coins") })),
-                    )
-                    .child(
-                        rect()
-                            .horizontal()
-                            .spacing(10.)
-                            .cross_align(Alignment::Center)
-                            .child(rect().width(Size::px(400.)).child(TextInput::new(tags).placeholder("Tags, comma separated (e.g. Partner, Tester)")))
-                            .child(Button::new().secondary().text("Set tags").on_press({ let f = player_action.clone(); move |_| f("tags") }))
-                            .child(Button::new().secondary().text("Make admin").on_press({ let f = player_action.clone(); move |_| f("admin") }))
-                            .child(Button::new().ghost().text("Remove admin").on_press({ let f = player_action.clone(); move |_| f("unadmin") })),
-                    ),
-            )
-            .child(tags_card(&stats.read(), move |tag: String, color: String| {
-                spawn(async move {
-                    match rclient_net::admin_tag_color(tag.clone(), color).await {
-                        Ok(s) => {
-                            stats.set(Some(Ok(s)));
-                            report(Ok(format!("Tag \"{tag}\" has a new colour. Players see it within 30 seconds.")));
-                        }
-                        Err(e) => report(Err(e)),
-                    }
-                });
-            }))
-            .child(updates_card)
-            .child(partners_card)
-            .child(events_card)
-            .child(super::solar_plus::PlusAdminCard)
-            .child(news_list(news.read().clone(), delete_news))
-            .child(players_table(&stats.read()));
+            .children(page);
 
         rect()
             .vertical()
@@ -418,37 +479,127 @@ fn card() -> Rect {
         .border(border_all_color(1., colors::component_border()))
 }
 
+/// "NEWS  (shown on Home)" -> ("News", Some("Shown on Home")): the card's name and a hint under it.
+fn split_title(text: &str) -> (String, Option<String>) {
+    let (name, hint) = match text.split_once("  (") {
+        Some((name, rest)) => (name, Some(rest.trim_end_matches(')'))),
+        None => (text, None),
+    };
+    let mut words = String::new();
+    for (i, w) in name.split(' ').enumerate() {
+        if i > 0 {
+            words.push(' ');
+        }
+        let lower = w.to_lowercase();
+        if i == 0 {
+            let mut chars = lower.chars();
+            if let Some(first) = chars.next() {
+                words.extend(first.to_uppercase());
+                words.push_str(chars.as_str());
+            }
+        } else {
+            words.push_str(&lower);
+        }
+    }
+    let hint = hint.filter(|h| !h.is_empty()).map(|h| {
+        let mut chars = h.chars();
+        chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
+    });
+    (words, hint)
+}
+
 fn title(text: &str) -> Element {
-    label()
-        .text(text.to_string())
-        .font_size(text_size(12.))
-        .font_weight(FontWeight::SEMI_BOLD)
-        .color(colors::fg_secondary())
+    let (name, hint) = split_title(text);
+    rect()
+        .horizontal()
+        .spacing(10.)
+        .cross_align(Alignment::Center)
+        .child(rect().width(Size::px(3.)).height(Size::px(if hint.is_some() { 30. } else { 16. })).corner_radius(rounded(2.)).background(colors::brand()))
+        .child(
+            rect()
+                .vertical()
+                .spacing(2.)
+                .child(
+                    label()
+                        .text(name)
+                        .font_size(text_size(15.))
+                        .font_weight(FontWeight::SEMI_BOLD)
+                        .color(colors::fg_primary()),
+                )
+                .maybe_child(hint.map(|h| label().text(h).font_size(text_size(12.)).color(colors::fg_secondary()).into_element())),
+        )
         .into_element()
 }
 
+/// A sunrise banner with the page name and how things stand.
 fn header(stats: &Option<Result<AdminStats, String>>) -> Element {
     let sub = match stats {
-        Some(Ok(s)) => format!(
-            "{} players  ·  {} online now  ·  {} played in total",
-            s.totals.players,
-            s.totals.online,
-            format_hours(s.totals.hours)
-        ),
+        Some(Ok(s)) => format!("{} online right now", s.totals.online),
         Some(Err(e)) => e.clone(),
         None => "Loading...".into(),
     };
     rect()
-        .vertical()
-        .spacing(2.)
-        .child(
-            label()
-                .text("Admin")
-                .font_size(text_size(32.))
-                .font_weight(FontWeight::BOLD)
-                .color(colors::fg_primary()),
+        .horizontal()
+        .width(Size::fill())
+        .padding(Gaps::new(22., 24., 22., 24.))
+        .corner_radius(rounded(16.))
+        .cross_align(Alignment::Center)
+        .spacing(16.)
+        .background(
+            LinearGradient::new()
+                .angle(90.)
+                .stop((Color::from_rgb(58, 20, 48), 0.))
+                .stop((Color::from_rgb(150, 56, 34), 60.))
+                .stop((Color::from_rgb(214, 128, 30), 100.)),
         )
-        .child(label().text(sub).font_size(text_size(14.)).color(colors::fg_secondary()))
+        .border(border_all_color(1., Color::from_argb(70, 255, 210, 120)))
+        .child(
+            rect()
+                .width(Size::px(46.))
+                .height(Size::px(46.))
+                .corner_radius(rounded(23.))
+                .center()
+                .background(Color::from_argb(60, 255, 220, 120))
+                .child(label().text("☀").font_size(text_size(24.)).color(Color::from_rgb(255, 214, 90))),
+        )
+        .child(
+            rect()
+                .vertical()
+                .spacing(2.)
+                .child(
+                    label()
+                        .text("Solar Admin")
+                        .font_size(text_size(28.))
+                        .font_weight(FontWeight::BOLD)
+                        .color(Color::WHITE),
+                )
+                .child(label().text(sub).font_size(text_size(14.)).color(Color::from_argb(210, 255, 240, 220))),
+        )
+        .into_element()
+}
+
+/// Three tiles: players, online now, hours played.
+fn stat_tiles(stats: &Option<Result<AdminStats, String>>) -> Element {
+    let (players, online, hours) = match stats {
+        Some(Ok(s)) => (s.totals.players.to_string(), s.totals.online.to_string(), format_hours(s.totals.hours)),
+        _ => ("–".into(), "–".into(), "–".into()),
+    };
+    let tile = |name: &str, value: String, accent: Color| {
+        card()
+            .width(Size::flex(1.))
+            .spacing(4.)
+            .child(label().text(name.to_string()).font_size(text_size(12.)).color(colors::fg_secondary()))
+            .child(label().text(value).font_size(text_size(26.)).font_weight(FontWeight::BOLD).color(accent))
+            .into_element()
+    };
+    rect()
+        .horizontal()
+        .width(Size::fill())
+        .spacing(14.)
+        .content(Content::Flex)
+        .child(tile("Players", players, colors::fg_primary()))
+        .child(tile("Online now", online, colors::success()))
+        .child(tile("Played in total", hours, colors::brand()))
         .into_element()
 }
 
@@ -559,6 +710,20 @@ fn partners_list(list: Option<Result<Vec<Featured>, String>>, act: impl Fn(i64, 
         );
     }
     c.into_element()
+}
+
+/// What the admin sees after adding a partner: for a server also whether it answered.
+fn partner_added_text(title: &str, ping: Option<Option<&oneclient_core::ServerStatus>>) -> String {
+    match ping {
+        None => format!("{title} is pinned on everyone's Home."),
+        Some(Some(s)) => format!(
+            "{title} is pinned on Home and in Multiplayer. It answers: {} players online, {} ms.",
+            s.online, s.ping_ms
+        ),
+        Some(None) => format!(
+            "{title} is pinned on Home and in Multiplayer, but it doesn't answer right now. Check the address; Delete removes it."
+        ),
+    }
 }
 
 /// Who a release can go to: (server value, label).
@@ -791,4 +956,79 @@ fn player_row(p: &AdminPlayer, tag_colors: &std::collections::BTreeMap<String, S
         .child(cell(format!("cape: {}", p.cape), 150.))
         .child(tags)
         .into_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn card_titles_split_into_a_name_and_a_hint() {
+        assert_eq!(
+            split_title("NEWS  (shown on Home, up to 4000 characters)"),
+            ("News".to_string(), Some("Shown on Home, up to 4000 characters".to_string()))
+        );
+        assert_eq!(split_title("POSTED NEWS"), ("Posted news".to_string(), None));
+        assert_eq!(split_title("PREVIEW"), ("Preview".to_string(), None));
+    }
+
+    fn picture_app() -> impl IntoElement {
+        let stats = Some(Ok(AdminStats {
+            players: Vec::new(),
+            totals: rclient_net::AdminTotals { players: 1284, online: 37, hours: 9312.5 },
+            capes: Vec::new(),
+            tag_colors: Default::default(),
+            tag_palette: Vec::new(),
+        }));
+        let tab = use_state(|| AdminTab::Post);
+        let mut tabs = SegmentedControl::new(tab).height(32.);
+        for t in AdminTab::ALL {
+            tabs = tabs.segment(Segment::new(t).label(t.label()));
+        }
+        rect()
+            .vertical()
+            .width(Size::fill())
+            .height(Size::fill())
+            .background(colors::page())
+            .padding(Gaps::new(24., 40., 24., 40.))
+            .spacing(18.)
+            .child(header(&stats))
+            .child(tabs)
+            .child(stat_tiles(&stats))
+            .child(
+                card()
+                    .width(Size::fill())
+                    .child(title("ANNOUNCEMENT  (pop-up for every player, up to 1000 characters)"))
+                    .child(label().text("Merry Christmas from the Solar team!").color(colors::fg_primary())),
+            )
+    }
+
+    /// `SOLAR_ADMIN_PNG=out.png cargo test -p oneclient_app --lib admin_picture -- --ignored`
+    #[test]
+    #[ignore]
+    fn admin_picture() {
+        let path = std::env::var("SOLAR_ADMIN_PNG").expect("SOLAR_ADMIN_PNG");
+        use freya_testing::prelude::*;
+        let mut test = TestingRunner::new(picture_app as fn() -> _, Size2D::new(1000., 560.), |_| {}, 1.0).0;
+        test.poll(std::time::Duration::from_millis(16), std::time::Duration::from_millis(300));
+        test.render_to_file(path);
+    }
+
+    #[test]
+    fn every_tab_has_its_own_name() {
+        let names: Vec<_> = AdminTab::ALL.iter().map(|t| t.label()).collect();
+        let mut unique = names.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), names.len());
+        assert_eq!(AdminTab::ALL[0], AdminTab::Overview);
+    }
+
+    #[test]
+    fn adding_a_server_says_whether_it_answers() {
+        let up = oneclient_core::ServerStatus { online: 37, max: 200, ping_ms: 42 };
+        assert_eq!(partner_added_text("Hypixel", Some(Some(&up))), "Hypixel is pinned on Home and in Multiplayer. It answers: 37 players online, 42 ms.");
+        assert!(partner_added_text("Typo", Some(None)).contains("doesn't answer"));
+        assert_eq!(partner_added_text("FO", None), "FO is pinned on everyone's Home.");
+    }
 }

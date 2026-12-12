@@ -22,7 +22,12 @@ public class SolarHomeScreen extends HudEditorScreen {
     private final Screen oneConfig;
 
     public SolarHomeScreen(Screen oneConfig) {
-        super(null, Component.literal("Solar"));
+        this(null, oneConfig);
+    }
+
+    /** {@code parent}: where Done goes back to (null = the game). */
+    public SolarHomeScreen(Screen parent, Screen oneConfig) {
+        super(parent, Component.literal("Solar"));
         this.oneConfig = oneConfig;
     }
 

@@ -98,7 +98,7 @@ fn entry_from_item(
         .as_ref()
         .and_then(|project_id| meta.get(&(item.provider, project_id.clone())));
 
-    PackageEntry {
+    super::package_row::solar_branded(PackageEntry {
         essential: crate::essential::lookup(item.provider, &package_id),
         package_id,
         bundle_name: item.offer.as_ref().map(|(bundle, _)| bundle.clone()),
@@ -138,7 +138,7 @@ fn entry_from_item(
         modpack: None,
         added_at: None,
         published_at: None,
-    }
+    })
 }
 
 fn dialog(

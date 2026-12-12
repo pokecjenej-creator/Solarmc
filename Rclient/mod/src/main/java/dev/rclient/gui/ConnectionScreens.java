@@ -195,7 +195,7 @@ public final class ConnectionScreens {
             float fx = frac(seed), fy = frac(seed >>> 13), speed = 2f + 10f * frac(seed >>> 27);
             float tw = 0.35f + 0.65f * (0.5f + 0.5f * (float) Math.sin(now / (500.0 + 900 * frac(seed >>> 41)) + i));
             int x = (int) (fx * w);
-            int y = (int) (((fy * (h + 10) - now / 1000f * speed) % (h + 10) + h + 10) % (h + 10)) - 5;
+            int y = (int) (((fy * (h + 10) - now / 1000.0 * speed) % (h + 10) + h + 10) % (h + 10)) - 5;
             int size = frac(seed >>> 7) > 0.85f ? 2 : 1;
             int col = frac(seed >>> 19) > 0.7f ? 0xFFD54A : 0xFFF3C4;
             ctx.fill(x, y, x + size, y + size, Theme.withAlpha(col, tw * (size == 2 ? 0.9f : 0.6f)));

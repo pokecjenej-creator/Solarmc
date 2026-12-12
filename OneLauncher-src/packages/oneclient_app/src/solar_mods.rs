@@ -234,10 +234,12 @@ mod tests {
     // Test-only key pair made with `cargo packager signer generate` (password "test"); not a release key.
     const TEST_PUBKEY: &str = include_str!("../tests/fixtures/solar_mods/test.key.pub");
     const SIGNED: &[u8] = include_bytes!("../tests/fixtures/solar_mods/mods.json");
+    // the fixture was signed when the files were on Supabase; its jar urls start here
+    const SIGNED_PREFIX: &str = "https://ovuqtzkvkpfdubvoejvx.supabase.co/storage/v1/object/public/rclient-updates/mods/";
 
     #[test]
     fn verifies_a_signed_manifest() {
-        let m = verify_manifest(SIGNED, TEST_PUBKEY.trim(), JAR_URL_PREFIX).expect("valid manifest");
+        let m = verify_manifest(SIGNED, TEST_PUBKEY.trim(), SIGNED_PREFIX).expect("valid manifest");
         let e = &m.mods["1.21.11"];
         assert_eq!(e.size, 4);
         assert_eq!(e.published, 2_000_000_000);
@@ -245,12 +247,12 @@ mod tests {
 
     #[test]
     fn rejects_the_wrong_key_and_tampering() {
-        assert!(verify_manifest(SIGNED, UPDATER_PUBKEY, JAR_URL_PREFIX).is_err());
+        assert!(verify_manifest(SIGNED, UPDATER_PUBKEY, SIGNED_PREFIX).is_err());
         let mut signed: serde_json::Value = serde_json::from_slice(SIGNED).unwrap();
         let payload = String::from_utf8(b64(signed["payload"].as_str().unwrap()).unwrap()).unwrap();
         let evil = payload.replace("2000000000", "2000000001");
         signed["payload"] = base64::engine::general_purpose::STANDARD.encode(evil).into();
-        assert!(verify_manifest(&serde_json::to_vec(&signed).unwrap(), TEST_PUBKEY.trim(), JAR_URL_PREFIX).is_err());
+        assert!(verify_manifest(&serde_json::to_vec(&signed).unwrap(), TEST_PUBKEY.trim(), SIGNED_PREFIX).is_err());
     }
 
     fn entry(bytes: &[u8], published: u64) -> ModEntry {

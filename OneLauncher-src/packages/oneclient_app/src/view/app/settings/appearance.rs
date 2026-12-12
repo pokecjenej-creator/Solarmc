@@ -93,7 +93,8 @@ impl Component for SettingsAppearance {
                         defaults.dynamic_background_enabled,
                     ))
                     .child(animations_row(animations_on, defaults.animations_enabled))
-                    .child(snow_row(snow_on, defaults.snow_enabled)),
+                    .child(snow_row(snow_on, defaults.snow_enabled))
+                    .child(chat_background_row(settings.chat_background.clone(), dispatch.clone())),
             )
             .child(
                 rect().padding(Gaps::new(8., 0., 0., 0.)).child(
@@ -464,6 +465,41 @@ fn snow_row(snow_on: State<bool>, default: bool) -> impl IntoElement {
         "Snow",
         "Pixel snowflakes falling over the whole launcher.",
         resettable(toggle(snow_on), snow_on, default),
+    )
+}
+
+/// Solar: a swatch per chat background; the chosen one has an accent ring.
+fn chat_background_row(selected: String, dispatch: Actions) -> impl IntoElement {
+    let swatches = crate::view::chat::CHAT_BACKGROUNDS.iter().map(|(id, name)| {
+        let id = id.to_string();
+        let on = selected == id;
+        let pick = dispatch.clone();
+        let chosen = id.clone();
+        let swatch = rect()
+            .width(Size::px(26.))
+            .height(Size::px(26.))
+            .corner_radius(CornerRadius::new_all(7.))
+            .border(border_all_color(if on { 2. } else { 1. }, if on { colors::brand() } else { colors::fg_secondary().with_a(60) }))
+            .cursor(CursorIcon::Pointer)
+            .a11y_alt(name.to_string())
+            .on_press(move |_| {
+                let chosen = chosen.clone();
+                pick.edit_settings(move |settings| settings.chat_background = chosen);
+            });
+        match crate::view::chat::chat_gradient(&id, 1.) {
+            Some(g) => swatch.background(g).into_element(),
+            None => swatch.background(colors::component_bg()).into_element(),
+        }
+    });
+    let name = crate::view::chat::CHAT_BACKGROUNDS
+        .iter()
+        .find(|(id, _)| *id == selected)
+        .map_or("Solar Night", |(_, name)| name);
+    settings_row(
+        IconType::Colors,
+        "Chat background",
+        format!("Behind your Solar chat messages: {name}."),
+        rect().horizontal().spacing(6.).cross_align(Alignment::Center).children(swatches.collect::<Vec<_>>()),
     )
 }
 

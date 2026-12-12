@@ -147,6 +147,8 @@ impl SentryExclusion for LauncherError {
             LauncherError::IoError(e) => e.is_sentry_excluded(),
             LauncherError::RequestError(e) => e.is_transient(),
             LauncherError::JavaError(e) => e.is_transient(),
+            // A blocked cheat mod is the launcher working, not a bug
+            LauncherError::GameError(crate::game::GameError::CheatMod { .. }) => true,
             _ => false,
         }
     }

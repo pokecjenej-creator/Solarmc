@@ -13,7 +13,9 @@
 # System Settings -> Privacy & Security -> Open Anyway).
 set -euo pipefail
 SRC="$(cd "$1" && pwd)"
-OUT="$2"
+# absolute, because the build cds into $WORK (a relative dist-macos would land inside the source copy)
+mkdir -p "$2"
+OUT="$(cd "$2" && pwd)"
 TARGET="${3:-$(uname -m | sed 's/arm64/aarch64/')-apple-darwin}"
 WORK="${SOLAR_BUILD_DIR:-$HOME/solar-build}"
 [ -f "$HOME/.cargo/env" ] && source "$HOME/.cargo/env"

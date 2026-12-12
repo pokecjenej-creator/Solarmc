@@ -69,7 +69,11 @@ pub struct LauncherSettings {
     pub dynamic_background_enabled: bool,
     /// Solar: pixel snow falling over the whole launcher
     pub snow_enabled: bool,
+    /// Solar: the look behind chat messages ("none", "night", "sunrise", "winter", "aurora", "forest", "candy")
+    pub chat_background: String,
     pub start_maximized: bool,
+    /// Solar: the small launcher window with only PLAY and the version (compact mode)
+    pub compact_window: bool,
     pub animations_enabled: bool,
     pub theme: String,
     pub accent_color: Option<String>,
@@ -83,6 +87,10 @@ pub struct LauncherSettings {
     pub declined_tos: bool,
     pub seen_versions: Vec<String>,
     pub seen_changelog_version: Option<String>,
+    /// Solar: the short tour of Home was shown (or skipped)
+    pub seen_tour: bool,
+    /// Solar: the newest Minecraft release whose "new version" card was closed
+    pub dismissed_mc_release: Option<String>,
     pub acknowledged_disable_warnings: Vec<String>,
     pub pending_release_migrations: Vec<String>,
     pub modrinth_api_key: Option<String>,
@@ -133,7 +141,9 @@ impl Default for LauncherSettings {
             show_tray_icon: true,
             dynamic_background_enabled: true,
             snow_enabled: true,
+            chat_background: "night".to_string(),
             start_maximized: false,
+            compact_window: false,
             animations_enabled: true,
             theme: "dark".to_string(),
             accent_color: None,
@@ -147,6 +157,8 @@ impl Default for LauncherSettings {
             declined_tos: false,
             seen_versions: Vec::new(),
             seen_changelog_version: None,
+            seen_tour: false,
+            dismissed_mc_release: None,
             acknowledged_disable_warnings: Vec::new(),
             pending_release_migrations: Vec::new(),
             modrinth_api_key: None,

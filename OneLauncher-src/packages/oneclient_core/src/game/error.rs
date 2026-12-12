@@ -59,6 +59,11 @@ pub enum GameError {
     )]
     ModCopyFailed(String),
 
+    #[error(
+        "{file} looks like a cheat mod ({found}). Remove it from the mods folder to play with Solar Client."
+    )]
+    CheatMod { file: String, found: String },
+
     #[error("failed to spawn the game process: {0}")]
     Spawn(String),
 

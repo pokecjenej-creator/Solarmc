@@ -8,7 +8,8 @@ import catalog
 HERE = Path(__file__).resolve().parent
 SERVER = HERE.parent / "server" / "rclient" / "index.ts"
 
-COUNTS = {"back": 40, "pet": 25, "face": 20, "emote": 25, "hat": 30, "aura": 20, "boots": 15, "cape": 25}
+# 1.0.22 set + the 1.0.45 collection (add_1045.py)
+COUNTS = {"back": 276, "pet": 247, "face": 169, "emote": 65, "hat": 264, "aura": 182, "boots": 152, "cape": 55}
 
 
 def existing_ids():
@@ -27,7 +28,7 @@ class CatalogTest(unittest.TestCase):
         for i in self.items:
             per[i["slot"]] = per.get(i["slot"], 0) + 1
         self.assertEqual(per, COUNTS)
-        self.assertEqual(len(self.items), 200)
+        self.assertEqual(len(self.items), 1410)
 
     def test_ids_unique_and_valid(self):
         ids = [i["id"] for i in self.items]
@@ -48,7 +49,7 @@ class CatalogTest(unittest.TestCase):
         self.assertEqual(len(names), len(set(names)))
 
     def test_cape_animated_count(self):
-        self.assertEqual(sum(1 for i in self.items if i["slot"] == "cape" and i.get("animated")), 8)
+        self.assertEqual(sum(1 for i in self.items if i["slot"] == "cape" and i.get("animated")), 18)
 
     def test_validate_reports_nothing(self):
         self.assertEqual(catalog.validate(self.items), [])
@@ -65,6 +66,9 @@ class CatalogTest(unittest.TestCase):
         for i in self.items:
             if i["slot"] == "emote":
                 need = [mod / "emotes" / f"{i['id']}.json"]
+                if i["id"].startswith("duo_"):
+                    # what both players do once they pair up (DuoEmotes.java)
+                    need.append(mod / "emotes" / f"{i['id']}_go.json")
             elif i["slot"] == "cape":
                 need = [HERE / "capes" / f"{i['id']}.png", HERE / "previews" / f"{i['id']}.png"]
                 if i.get("animated"):
@@ -75,6 +79,12 @@ class CatalogTest(unittest.TestCase):
                 need = [mod / "cosmetics" / f"{i['id']}.json", mod / "textures" / "cosmetics" / f"{i['id']}.png"]
             missing += [str(n.relative_to(HERE.parent)) for n in need if not n.exists()]
         self.assertEqual(missing, [], f"{len(missing)} missing, e.g. {missing[:3]}")
+
+    def test_launcher_has_every_store_picture(self):
+        launcher = HERE.parent.parent / "OneLauncher-src" / "packages" / "oneclient_app" / "assets"
+        missing = [i["id"] for i in self.items
+                   if not (launcher / ("rclient_capes" if i["slot"] == "cape" else "rclient_cosmetics") / f"{i['id']}.png").exists()]
+        self.assertEqual(missing, [])
 
 
 if __name__ == "__main__":

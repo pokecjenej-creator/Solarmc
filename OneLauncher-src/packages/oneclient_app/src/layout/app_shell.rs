@@ -82,6 +82,25 @@ impl Component for AppShell {
             }
         });
 
+        // Solar: compact mode shows only the small PLAY window
+        if crate::view::app::use_compact_window() {
+            return rect()
+                .width(Size::fill())
+                .height(Size::fill())
+                .child(crate::view::app::CompactLauncher)
+                .maybe_child(
+                    game.error
+                        .clone()
+                        .map(|message| LaunchErrorDialog { message }.into_element()),
+                )
+                .maybe_child(
+                    game.current_crash()
+                        .filter(|_| game.error.is_none())
+                        .map(|crash| CrashDialog { crash }.into_element()),
+                )
+                .into_element();
+        }
+
         rect()
             .vertical()
             .width(Size::fill())
@@ -119,6 +138,8 @@ impl Component for AppShell {
                     .filter(|_| game.error.is_none())
                     .map(|crash| CrashDialog { crash }.into_element()),
             )
+            .child(crate::layout::QuickJump)
+            .into_element()
     }
 }
 

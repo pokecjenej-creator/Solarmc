@@ -207,6 +207,8 @@ async fn download_and_install(update: Update, events: EventBus) -> anyhow::Resul
     let label = tf("oneclient.updater.downloading", &[&version]);
 
     events.progress(progress_id, &label, 0, 0);
+    // Solar: keep the game settings as they were before this update
+    crate::settings_backup::before_update(&version).await;
 
     tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
         let downloaded = Cell::new(0u64);

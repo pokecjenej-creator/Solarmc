@@ -57,7 +57,7 @@ pub(crate) struct SearchItem {
 
 inventory::collect!(SearchItem);
 
-fn search_index() -> Vec<SearchItem> {
+pub(crate) fn search_index() -> Vec<SearchItem> {
     let mut items: Vec<SearchItem> = inventory::iter::<SearchItem>
         .into_iter()
         .map(|item| SearchItem {

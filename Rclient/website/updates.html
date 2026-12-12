@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solar Client updates</title>
+<meta name="description" content="Every Solar Client update: what changed, when, and for which systems.">
+<link rel="canonical" href="https://solarmc.fun/updates.html">
+<meta name="theme-color" content="#1A0F1C">
+<meta property="og:site_name" content="Solar Client">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Solar Client updates">
+<meta property="og:description" content="Every Solar Client update: what changed, when, and for which systems.">
+<meta property="og:url" content="https://solarmc.fun/updates.html">
+<meta property="og:image" content="https://solarmc.fun/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,700;12..96,800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<style>
+.bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 36px; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.filters button { font: 600 14px "Bricolage Grotesque", sans-serif; color: var(--ash); background: transparent; border: 1px solid var(--line);
+  border-radius: 999px; padding: 7px 14px; cursor: pointer; transition: color .15s, border-color .15s, background .15s; }
+.filters button:hover { color: var(--light); border-color: #FFC40066; }
+.filters button[aria-pressed="true"] { color: #2A1400; background: var(--sun); border-color: var(--sun); }
+.timeline { position: relative; padding-left: 34px; }
+.timeline::before { content: ""; position: absolute; left: 9px; top: 8px; bottom: 8px; width: 2px;
+  background: linear-gradient(var(--sun), var(--ember) 40%, #FF7A1A00); }
+.rel { position: relative; margin-bottom: 44px; scroll-margin-top: 90px; }
+.rel::before { content: ""; position: absolute; left: -31px; top: 10px; width: 14px; height: 14px; border-radius: 3px;
+  background: var(--night); border: 2px solid var(--sun); transform: rotate(45deg); }
+.rel.first::before { background: var(--sun); box-shadow: 0 0 18px 4px #FFC40088; }
+.card { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: linear-gradient(180deg, #2A1626, #1F111E); }
+.rel.first .card { border-color: #FFC40066; }
+.card img { width: 100%; aspect-ratio: 1200 / 420; object-fit: cover; background: #2A1626; }
+.card .body { padding: 22px 26px 24px; }
+.meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.meta h2 { margin: 0; font-size: 30px; }
+.meta h2 a { text-decoration: none; }
+.meta h2 a:hover { color: var(--sun); }
+.meta time { color: var(--ash); font-size: 15px; margin-right: auto; }
+.notes { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+.notes li { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: baseline; color: #FFF3C4dd; }
+.notes li::before { content: ""; width: 6px; height: 6px; background: var(--sun); transform: translateY(-3px) rotate(45deg); }
+.notes .tag { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ember); margin-right: 6px; }
+.more { margin-top: 12px; background: none; border: 0; color: var(--sun); font: 600 15px "Bricolage Grotesque", sans-serif; cursor: pointer; padding: 0; }
+.state { text-align: center; color: var(--ash); padding: 60px 0; }
+.skeleton { height: 220px; border-radius: 12px; margin-bottom: 30px; background: linear-gradient(90deg, #2A1626 0%, #3A2034 50%, #2A1626 100%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.rss { font-size: 14px; color: var(--ash); }
+</style>
+</head>
+<body>
+<nav>
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="assets/icon.png" alt="">Solar Client</a>
+    <div class="links">
+      <a class="hide-sm" href="index.html#features">Features</a>
+      <a href="updates.html" aria-current="page">Updates</a>
+      <a class="btn btn-sun btn-sm" href="download.html">Download</a>
+    </div>
+  </div>
+</nav>
+
+<header class="head">
+  <div class="wrap">
+    <h1>Updates</h1>
+    <p>Everything new in Solar Client, newest first. This page fills itself in: every update that goes out to players shows up here the same minute.</p>
+  </div>
+</header>
+
+<main>
+  <section>
+    <div class="wrap" style="max-width: 860px">
+      <div class="bar">
+        <div class="filters" role="group" aria-label="Show updates for">
+          <button aria-pressed="true" data-f="all">All systems</button>
+          <button aria-pressed="false" data-f="windows">Windows</button>
+          <button aria-pressed="false" data-f="macos">macOS</button>
+          <button aria-pressed="false" data-f="linux">Linux</button>
+        </div>
+        <span class="rss" id="count"></span>
+      </div>
+      <div id="list"><div class="skeleton"></div><div class="skeleton"></div></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© <span id="year">2026</span> Solar Client by LilReaper6. Not affiliated with Mojang or Microsoft.</span>
+    <span><a href="privacy.html">Privacy Policy</a> · <a href="code-signing.html">Code Signing</a> · <a href="https://github.com/pokecjenej-creator/Solarmc" rel="noopener">GitHub</a> · <a href="https://discord.gg/E5XSaURdcv" rel="noopener">Discord</a></span>
+  </div>
+</footer>
+
+<script src="assets/solar.js"></script>
+<script>
+const list = document.getElementById("list"), count = document.getElementById("count");
+const OS = { windows: "Windows", macos: "macOS", linux: "Linux" };
+const SHOW = 6;   // notes shown before "Show all"
+let all = [], filter = "all";
+
+function card(r, first) {
+  const items = Solar.noteItems(r.notes);
+  const li = (n) => `<li><span>${n.tag ? `<span class="tag">${Solar.esc(n.tag)}</span>` : ""}${Solar.esc(n.text)}</span></li>`;
+  const id = "v" + r.version.replace(/\./g, "-");
+  return `<article class="rel reveal${first ? " first" : ""}" id="${id}"><div class="card">
+    ${r.banner ? `<img src="${Solar.esc(r.banner)}" alt="Solar Client ${Solar.esc(r.version)}" loading="lazy" onerror="this.remove()">` : ""}
+    <div class="body">
+      <div class="meta"><h2><a href="#${id}">${Solar.esc(r.version)}</a></h2>
+        ${first ? '<span class="chip">Latest</span>' : ""}
+        <time datetime="${r.date}">${Solar.dateText(r.date)}</time>
+        ${Object.keys(OS).map((k) => `<span class="chip${r[k] ? "" : " off"}">${OS[k]}</span>`).join("")}</div>
+      <ul class="notes">${items.slice(0, SHOW).map(li).join("")}</ul>
+      ${items.length > SHOW ? `<ul class="notes" hidden>${items.slice(SHOW).map(li).join("")}</ul>
+        <button class="more" type="button">Show all ${items.length} changes</button>` : ""}
+    </div></div></article>`;
+}
+
+function render() {
+  const shown = all.filter((r) => filter === "all" || r[filter]);
+  count.textContent = shown.length ? `${shown.length} update${shown.length === 1 ? "" : "s"}` : "";
+  list.innerHTML = shown.length
+    ? `<div class="timeline">${shown.map((r, i) => card(r, i === 0 && filter === "all")).join("")}</div>`
+    : `<p class="state">No updates for ${OS[filter] || "this system"} yet.</p>`;
+  list.querySelectorAll(".reveal").forEach((el) => Solar.observe(el));
+  list.querySelectorAll(".more").forEach((b) => b.addEventListener("click", () => {
+    b.previousElementSibling.hidden = false; b.remove();
+  }));
+}
+
+document.querySelectorAll(".filters button").forEach((b) => b.addEventListener("click", () => {
+  filter = b.dataset.f;
+  document.querySelectorAll(".filters button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  render();
+}));
+
+Solar.releases().then((r) => {
+  all = r;
+  render();
+  if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+}).catch(() => {
+  list.innerHTML = `<p class="state">Updates couldn't be loaded right now. Try again in a minute, or see the
+    <a href="https://github.com/pokecjenej-creator/Solarmc/blob/main/Rclient/CHANGELOG.md" rel="noopener">changelog on GitHub</a>.</p>`;
+});
+</script>
+</body>
+</html>

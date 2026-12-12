@@ -1,0 +1,1 @@
+{"id":"face_bandaid","slot":"face","attach":"head","parts":[{"name":"p0","origin":[-1.6,-0.5,-0.2],"size":[3.2,1,0.3],"pivot":[2,-2.6,-4.55],"rot":[0,0,-25],"swatch":0},{"name":"p1","origin":[-0.5,-0.45,-0.25],"size":[1,0.9,0.3],"pivot":[2,-2.6,-4.6],"rot":[0,0,-25],"swatch":2}],"anims":[]}

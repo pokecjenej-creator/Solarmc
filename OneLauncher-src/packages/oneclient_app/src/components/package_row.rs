@@ -195,7 +195,7 @@ pub struct PackageRow {
 impl PackageRow {
     pub fn new(item: PackageEntry, cluster_id: i64, package_type: &'static str) -> Self {
         Self {
-            item,
+            item: solar_branded(item),
             cluster_id,
             package_type,
             layout: CardLayout::List,
@@ -1121,7 +1121,36 @@ pub(crate) fn package_icon(
     icon_query: &freya::query::UseQuery<crate::hooks::CachedImageQuery>,
     size: f32,
 ) -> Element {
+    if is_oneconfig(item) {
+        return crate::components::AssetImage::new("solar-logo.png", size).into_element();
+    }
     remote_icon(item.icon_url.as_deref(), icon_query, size)
+}
+
+/// OneConfig's Modrinth project
+const ONECONFIG_PROJECT: &str = "AibBIVmj";
+
+/// OneConfig, which players know as Solar Settings
+pub(crate) fn is_oneconfig(item: &PackageEntry) -> bool {
+    item.package_id == ONECONFIG_PROJECT
+        || item.file_name.to_ascii_lowercase().starts_with("oneconfig")
+        || item.name.eq_ignore_ascii_case("oneconfig")
+}
+
+/// OneConfig's row shows Solar's name and logo, never OneConfig's (or OneClient's)
+/// A bundle's name as players see it: OneClient's bundles ("OneClient 1.21.11 Fabric [QoL]") are Solar's.
+pub(crate) fn solar_bundle_name(name: &str) -> String {
+    name.replace("OneClient", "Solar")
+}
+
+pub(crate) fn solar_branded(mut item: PackageEntry) -> PackageEntry {
+    if is_oneconfig(&item) {
+        item.name = "Solar Settings".to_string();
+        item.author = "Solar Client".to_string();
+        item.description = "The settings menu of Solar Client and its mods (Right Shift).".to_string();
+        item.icon_url = None;
+    }
+    item
 }
 
 pub(crate) fn remote_icon(
@@ -1288,4 +1317,71 @@ pub(crate) fn pill(icon: Option<Element>, text: String, accent: Color) -> Elemen
                 .color(accent),
         )
         .into_element()
+}
+
+#[cfg(test)]
+mod solar_brand_tests {
+    use super::*;
+
+    #[test]
+    fn bundle_names_say_solar() {
+        assert_eq!(solar_bundle_name("OneClient 1.21.11 Fabric [QoL]"), "Solar 1.21.11 Fabric [QoL]");
+    }
+
+    fn entry(package_id: &str, name: &str, file_name: &str) -> PackageEntry {
+        PackageEntry {
+            package_id: package_id.into(),
+            bundle_name: None,
+            provider: ProviderId::Modrinth,
+            github_hosted: false,
+            github_url: None,
+            name: name.into(),
+            file_name: file_name.into(),
+            author: "Polyfrost".into(),
+            version: None,
+            description: String::new(),
+            icon_url: Some("https://cdn.modrinth.com/oneconfig.png".into()),
+            size: 0,
+            categories: Vec::new(),
+            enabled: true,
+            installed: true,
+            hash: None,
+            manifest_default: false,
+            hidden: false,
+            opted_in: true,
+            advanced: false,
+            deleted: false,
+            update_available: false,
+            copy_status: None,
+            copies: Vec::new(),
+            seen_status: SeenStatus::default(),
+            essential: None,
+            bisect_role: None,
+            locked: false,
+            modpack: None,
+            added_at: None,
+            published_at: None,
+        }
+    }
+
+    #[test]
+    fn oneconfig_shows_as_solar_settings_without_its_icon() {
+        for item in [
+            entry(ONECONFIG_PROJECT, "OneConfig", "x.jar"),
+            entry("local", "Something", "OneConfig-1.21.11-fabric-1.11.0.jar"),
+        ] {
+            let branded = solar_branded(item);
+            assert_eq!(branded.name, "Solar Settings");
+            assert_eq!(branded.author, "Solar Client");
+            assert!(branded.icon_url.is_none());
+            assert!(is_oneconfig(&branded));
+        }
+    }
+
+    #[test]
+    fn other_mods_keep_their_name_and_icon() {
+        let branded = solar_branded(entry("AANobbMI", "Sodium", "sodium.jar"));
+        assert_eq!(branded.name, "Sodium");
+        assert!(branded.icon_url.is_some());
+    }
 }

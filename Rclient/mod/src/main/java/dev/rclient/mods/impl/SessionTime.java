@@ -22,6 +22,9 @@ public final class SessionTime extends TextHudMod {
     /** Called when you join a world or server. */
     public void joined(long now) { joined = now; }
 
+    /** Milliseconds since you joined, 0 outside a world. */
+    public long played(long now) { return joined == 0 ? 0 : now - joined; }
+
     @Override
     protected List<String> lines(Minecraft mc, boolean preview) {
         if (preview || joined == 0) return List.of("Session: " + HudFormat.duration(preview ? 1_547_000 : 0));

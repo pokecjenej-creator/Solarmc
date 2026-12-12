@@ -463,6 +463,360 @@ STATIC.update({"cape_sunrise": sunrise, "cape_desert": desert, "cape_circuit": c
                "cape_glacier": glacier, "cape_dragon_scale": dragon_scale, "cape_mushroom": mushroom, "cape_hearts": hearts})
 
 
+# ---------------------------------------------------------------- 1.0.45: the Winter Wonder capes and more
+
+def _bg(fy, top, low):
+    return mix(hexc(top), hexc(low), fy / 15)
+
+
+def xmas_lights(fx, fy, f):
+    base = _bg(fy, "0E3A22", "06200F")
+    # three strings of lights sagging across the cape
+    for row in (3, 8, 13):
+        y = row + int(round(1.2 * math.sin(fx * 0.6)))
+        if fy == y:
+            k = (fx + row + f) % 4
+            on = (fx + f // 2) % 2 == 0
+            cols = ["FF3A4A", "FFD23A", "3AFF7A", "3A9AFF"]
+            return hexc(cols[k]) if on else mix(hexc(cols[k]), base, 0.55)
+        if fy == y - 1 and fx % 2 == 0:
+            return hexc("1A1A1A")
+    return base
+
+
+def snow_night(fx, fy, f):
+    c = _bg(fy, "0A0F2E", "26305E")
+    if (fx - 7) ** 2 + (fy - 3) ** 2 <= 2.2:
+        return hexc("F4F0D8")
+    for k in range(7):
+        sx = int(h(k, 3) * 10)
+        sy = (int(h(k, 9) * 16) + f * 2) % 16
+        if fx == sx and fy == sy:
+            return hexc("FFFFFF")
+    if fy >= 14:
+        return hexc("E8F0FF")
+    return c
+
+
+def fireplace(fx, fy, f):
+    if fy >= 12 or fx in (0, 9):
+        brick = ((fx + (2 if fy % 2 else 0)) % 4 == 0) or fy % 2 == 0 and fx % 4 == 0
+        return hexc("5A2418") if brick else hexc("A8442A")
+    if fy < 3:
+        return hexc("3A2A22")
+    heat = (fy - 3) / 9 + 0.35 * math.sin(fx * 1.3 + f * 0.9) * h(fx, f) - 0.15
+    if heat > 0.75:
+        return hexc("FFE07A")
+    if heat > 0.5:
+        return hexc("FF9A2A")
+    if heat > 0.3:
+        return hexc("D8402A")
+    return hexc("1A0E0A")
+
+
+def tree_lights(fx, fy, f):
+    c = _bg(fy, "101838", "1A2A50")
+    half = (fy - 1) * 0.42
+    if 2 <= fy <= 12 and abs(fx - 4.5) <= half:
+        if (fx * 3 + fy * 5) % 7 == 0:
+            cols = ["FF3A4A", "FFD23A", "3A9AFF", "FF7AE0"]
+            k = (fx + fy + f) % 4
+            return hexc(cols[k]) if (fx + fy + f) % 3 else hexc("FFFFFF")
+        return hexc("1F7A3A") if (fx + fy) % 3 else hexc("2A9A4A")
+    if fy == 1 and fx in (4, 5):
+        return hexc("FFD23A") if f % 2 == 0 else hexc("FFF4B0")
+    if 13 <= fy <= 14 and fx in (4, 5):
+        return hexc("6A4428")
+    return c
+
+
+def shooting_star(fx, fy, f):
+    c = _bg(fy, "060818", "1A1440")
+    if h(fx, fy, 5) > 0.93:
+        c = hexc("C8C8FF")
+    hx, hy = (f * 1.6 + 4) % 13, (f * 1.2 + 4) % 10 + 1
+    d = (fx - hx) + (fy - hy)
+    if abs((fy - hy) - 0.75 * (fx - hx)) < 0.6 and -5 < d <= 0.5:
+        return mix(hexc("FFFFFF"), c, min(1, -d / 5))
+    return c
+
+
+def matrix_rain(fx, fy, f):
+    head = (int(h(fx, 1) * 16) + f * 2) % 20
+    dist = head - fy
+    if dist == 0:
+        return hexc("D8FFD8")
+    if 0 < dist < 7:
+        return mix(hexc("3AFF5A"), hexc("021006"), dist / 7) if (fx + fy) % 2 == 0 or dist < 3 else hexc("0A3A12")
+    return hexc("021006")
+
+
+def bubbles(fx, fy, f):
+    c = _bg(fy, "1A8ACF", "0A2A6A")
+    for k in range(5):
+        bx = 1 + int(h(k, 7) * 8)
+        by = (int(h(k, 2) * 16) - f * 2) % 18
+        if (fx - bx) ** 2 + (fy - by) ** 2 <= 1.2:
+            return hexc("DFF6FF") if fx <= bx else hexc("9AD8FF")
+    return c
+
+
+def disco(fx, fy, f):
+    cols = ["FF3AC8", "3AF0FF", "FFE03A", "7A3AFF", "3AFF8A"]
+    k = (fx // 2 + fy // 2 * 3 + f) % 5
+    lit = (fx // 2 + fy // 2 + f) % 3 == 0
+    return hexc(cols[k]) if lit else mix(hexc(cols[k]), hexc("120820"), 0.7)
+
+
+def candle(fx, fy, f):
+    c = _bg(fy, "120A1A", "24121A")
+    glow = max(0, 1 - ((fx - 4.5) ** 2 + (fy - 5) ** 2) / 22)
+    c = mix(c, hexc("FF9A2A"), glow * (0.5 + 0.15 * math.sin(f * 1.7)))
+    if 8 <= fy <= 15 and 3 <= fx <= 6:
+        return hexc("F4EEDC") if fx != 6 else hexc("D8CFB8")
+    sway = 1 if f % 4 in (1, 2) else 0
+    if fy in (5, 6, 7) and fx in (4 + (sway if fy == 5 else 0), 5 + (sway if fy == 5 else 0) - (1 if fy == 5 else 0)):
+        return hexc("FFE07A") if fy > 5 else hexc("FFF8D0")
+    return c
+
+
+def lighthouse(fx, fy, f):
+    c = _bg(fy, "101A3A", "26305E")
+    if fy >= 13:
+        return hexc("1A3A6A") if (fx + f) % 3 else hexc("3A6A9A")
+    angle = (f / 8) * 2 * math.pi
+    bx, by = 5, 5
+    dx, dy = fx - bx, fy - by
+    if dx * math.sin(angle) - dy * 0 > 0 and abs(dy) < 1 + abs(dx) * 0.4 and math.cos(angle) * dx > 0:
+        c = mix(c, hexc("FFF4B0"), 0.5)
+    if 4 <= fx <= 5 and 6 <= fy <= 12:
+        return hexc("F4F4F4") if (fy // 2) % 2 else hexc("D8202A")
+    if 4 <= fx <= 5 and fy == 5:
+        return hexc("FFE07A")
+    return c
+
+
+def xmas_tree(fx, fy, f):
+    c = _bg(fy, "0A1838", "203058")
+    if fy == 1 and fx in (4, 5):
+        return hexc("FFD23A")
+    half = (fy - 1) * 0.42
+    if 2 <= fy <= 12 and abs(fx - 4.5) <= half:
+        if (fx * 7 + fy * 3) % 9 == 0:
+            return hexc("D8202A")
+        if (fx * 5 + fy) % 11 == 0:
+            return hexc("FFD23A")
+        return hexc("1F7A3A")
+    if 13 <= fy <= 14 and fx in (4, 5):
+        return hexc("6A4428")
+    if fy == 15:
+        return hexc("F4F8FF")
+    return hexc("FFFFFF") if h(fx, fy, 3) > 0.94 else c
+
+
+def gingerbread(fx, fy, f):
+    c = hexc("F4E6CC")
+    body = abs(fx - 4.5) <= 1.6 and 3 <= fy <= 10 or (fx - 4.5) ** 2 + (fy - 2.5) ** 2 <= 3.2
+    arms = 5 <= fy <= 6 and 1 <= fx <= 8
+    legs = 10 <= fy <= 13 and fx in (2, 3, 6, 7)
+    if body or arms or legs:
+        if fy in (6, 8) and fx in (4, 5) or fy == 2 and fx in (3, 6):
+            return hexc("FFFFFF")
+        return hexc("B8723A")
+    return c if (fx + fy) % 4 else hexc("E8D4B0")
+
+
+def candy_cane(fx, fy, f):
+    return hexc("E8202A") if ((fx + fy) // 2) % 2 == 0 else hexc("FFFFFF")
+
+
+def present(fx, fy, f):
+    if fx in (4, 5) or fy in (7, 8):
+        return hexc("FFD24A") if (fx + fy) % 3 else hexc("FFF4B0")
+    return hexc("D8202A") if (fx + fy) % 5 else hexc("B8182A")
+
+
+def reindeer(fx, fy, f):
+    c = _bg(fy, "1A2A4A", "3A5A8A")
+    head = (fx - 4.5) ** 2 / 4 + (fy - 9) ** 2 / 9 <= 1
+    if head:
+        if fy == 12 and fx in (4, 5):
+            return hexc("FF2A2A")
+        if fy == 8 and fx in (3, 6):
+            return hexc("1A1A1A")
+        return hexc("8A5A34")
+    if fy <= 5 and fx in (2, 7) or fy == 3 and fx in (1, 3, 6, 8) or fy == 1 and fx in (0, 9):
+        return hexc("D8C49A")
+    return c
+
+
+def snowflake(fx, fy, f):
+    c = _bg(fy, "3A7ACF", "1A3A8A")
+    dx, dy = fx - 4.5, fy - 7.5
+    if abs(dx) < 0.6 or abs(dy) < 0.6 or abs(abs(dx) - abs(dy)) < 0.6:
+        if abs(dx) <= 4 and abs(dy) <= 5:
+            return hexc("F4FAFF")
+    return c
+
+
+def ornaments(fx, fy, f):
+    c = _bg(fy, "1A0E2A", "2A1640")
+    for k, (bx, by, col) in enumerate(((2, 4, "D8202A"), (7, 6, "FFD23A"), (3, 11, "3A9AFF"), (7, 13, "2E9A4A"))):
+        if (fx - bx) ** 2 + (fy - by) ** 2 <= 2.2:
+            return hexc("FFFFFF") if (fx, fy) == (bx - 1, by - 1) else hexc(col)
+        if fx == bx and fy < by - 1:
+            return hexc("8A8A9A")
+    return c
+
+
+def north_pole(fx, fy, f):
+    if 3 <= fx <= 6:
+        return hexc("E8202A") if ((fy + fx) // 2) % 2 == 0 else hexc("FFFFFF")
+    if fy <= 1 and 2 <= fx <= 7:
+        return hexc("FFD23A")
+    return mix(hexc("C8E4FF"), hexc("F4FAFF"), fy / 15)
+
+
+def sweater(fx, fy, f):
+    if fy in (2, 13):
+        return hexc("FFFFFF")
+    if 4 <= fy <= 11:
+        dx, dy = abs(fx - 4.5), abs(fy - 7.5)
+        if dx + dy <= 3.2 and (dx + dy) > 2.2:
+            return hexc("FFFFFF")
+        if fy == 7 and fx in (4, 5):
+            return hexc("FFD23A")
+        return hexc("1F7A3A")
+    return hexc("C8202A") if (fx + fy) % 2 else hexc("B01A24")
+
+
+def holly(fx, fy, f):
+    c = hexc("F4F0E4")
+    if (fx - 4) ** 2 + (fy - 8) ** 2 <= 1.3 or (fx - 6) ** 2 + (fy - 8) ** 2 <= 1.3 or (fx - 5) ** 2 + (fy - 6.6) ** 2 <= 1.3:
+        return hexc("D8202A")
+    if abs((fy - 9.5) - 0.6 * (fx - 2)) < 1 and 0 <= fx <= 4 or abs((fy - 9.5) + 0.6 * (fx - 7)) < 1 and 5 <= fx <= 9:
+        return hexc("1F7A3A")
+    return c
+
+
+def palms(fx, fy, f):
+    c = _bg(fy, "FF6A3A", "FFD23A")
+    if fy >= 13:
+        return hexc("3A9ACF") if fy < 15 else hexc("E8D49A")
+    if fx == 7 and fy >= 5:
+        return hexc("3A2418")
+    if fy in (4, 5) and 4 <= fx <= 9 or fy == 6 and fx in (4, 9):
+        return hexc("1A3A1A")
+    if (fx - 3) ** 2 + (fy - 9) ** 2 <= 4:
+        return hexc("FFF4B0")
+    return c
+
+
+def cherry_tree(fx, fy, f):
+    c = _bg(fy, "BFE6FF", "F4FAFF")
+    if fx in (4, 5) and fy >= 8:
+        return hexc("5A3A2A")
+    if (fx - 4.5) ** 2 / 20 + (fy - 5) ** 2 / 12 <= 1:
+        return hexc("FFB7D5") if h(fx, fy) > 0.3 else hexc("FF8FBF")
+    if fy >= 15:
+        return hexc("8AC86A")
+    return hexc("FFB7D5") if h(fx, fy, 9) > 0.93 else c
+
+
+def volcano(fx, fy, f):
+    c = _bg(fy, "2A0E0E", "5A1A0A")
+    if fy >= 7 and abs(fx - 4.5) <= (fy - 7) * 0.6 + 1:
+        if abs(fx - 4.5) <= 0.6 and fy <= 11:
+            return hexc("FF9A2A")
+        return hexc("3A2A2A")
+    if fy < 7 and abs(fx - 4.5 + math.sin(fy) * 0.8) < 1.2 and fy > 1:
+        return hexc("FF5A1A") if fy % 2 else hexc("FFD23A")
+    return c
+
+
+def deep_sea(fx, fy, f):
+    c = _bg(fy, "0A3A6A", "020A1A")
+    if (fx - 7) ** 2 + (fy - 7) ** 2 <= 1.0:
+        return hexc("FFF07A")
+    glow = max(0, 1 - ((fx - 7) ** 2 + (fy - 7) ** 2) / 10)
+    c = mix(c, hexc("7AC8FF"), glow * 0.5)
+    if fy == 6 and fx in (5, 6) or fx == 4 and fy in (7, 8):
+        return hexc("8A9AB0")
+    if (fx - 3) ** 2 / 6 + (fy - 10.5) ** 2 / 3 <= 1:
+        if (fx, fy) == (4, 10):
+            return hexc("FFF07A")
+        return hexc("5A6A8A") if fy < 11 else hexc("3A4A6A")
+    if fy == 12 and fx in (3, 5, 7) or fy == 11 and fx in (4, 6) and (fx - 3) ** 2 / 6 + (fy - 10.5) ** 2 / 3 > 1:
+        return hexc("E8F0FF")
+    return c
+
+
+def neon_grid(fx, fy, f):
+    if fy < 7:
+        c = _bg(fy * 2, "120428", "FF3AC8")
+        if (fx - 4.5) ** 2 + (fy - 6.5) ** 2 <= 8 and fy % 2 == 0:
+            return hexc("FFD23A")
+        return c
+    if fy == 7 or (fy - 7) in (2, 5, 8) or (fx - 4.5) * (fy - 6) % 3 == 0 and abs(fx - 4.5) < 0.6:
+        return hexc("3AF0FF")
+    if abs((fx - 4.5) / (fy - 6.5)) in (1.0,) or round((fx - 4.5) / max(1, fy - 6.5) * 2) != (fx - 4.5) / max(1, fy - 6.5) * 2:
+        return hexc("1A0A2E")
+    return hexc("3AF0FF")
+
+
+def tiger(fx, fy, f):
+    stripe = math.sin(fy * 0.9 + math.sin(fx * 0.7) * 1.5) > 0.6
+    return hexc("1A1A1A") if stripe else (hexc("FF8A1A") if (fx + fy) % 5 else hexc("FF9A3A"))
+
+
+def skyline(fx, fy, f):
+    c = _bg(fy, "1A0A3A", "FF7A4A")
+    heights = [8, 5, 9, 3, 6, 10, 4, 7, 9, 6]
+    top = heights[fx] + 2
+    if fy >= top:
+        if (fx * 7 + fy * 3) % 5 == 0 and fy < 15:
+            return hexc("FFE07A")
+        return hexc("1A1028") if fx % 2 else hexc("140C22")
+    return hexc("FFFFFF") if h(fx, fy, 4) > 0.95 else c
+
+
+def ice_cream(fx, fy, f):
+    c = hexc("BFF0E4")
+    if 9 <= fy <= 15 and abs(fx - 4.5) <= (15 - fy) * 0.45 + 0.3:
+        return hexc("D8A05A") if (fx + fy) % 2 else hexc("B8803A")
+    if (fx - 4.5) ** 2 + (fy - 7) ** 2 <= 6:
+        return hexc("FFB7D5")
+    if (fx - 4.5) ** 2 + (fy - 3.5) ** 2 <= 4:
+        return hexc("6A3A2A")
+    if (fx, fy) in ((5, 1), (4, 1)):
+        return hexc("D8202A")
+    return c
+
+
+def lemon(fx, fy, f):
+    c = hexc("FFF4A0")
+    for cx, cy in ((3, 4), (7, 11), (6, 3), (2, 12)):
+        d = (fx - cx) ** 2 + (fy - cy) ** 2
+        if d <= 3.5:
+            return hexc("FFFFFF") if d <= 0.4 or d >= 2.6 else hexc("FFD23A")
+    return c
+
+
+def chess(fx, fy, f):
+    dark = (fx // 2 + fy // 2) % 2 == 0
+    return hexc("2A2A2E") if dark else hexc("E8E4D8")
+
+
+DESIGNS.update({"anim_xmas_lights": xmas_lights, "anim_snow_night": snow_night, "anim_fireplace": fireplace,
+                "anim_tree_lights": tree_lights, "anim_shooting_star": shooting_star, "anim_matrix": matrix_rain,
+                "anim_bubbles": bubbles, "anim_disco": disco, "anim_candle": candle, "anim_lighthouse": lighthouse})
+STATIC.update({"cape_xmas_tree": xmas_tree, "cape_gingerbread": gingerbread, "cape_candy_cane": candy_cane,
+               "cape_present": present, "cape_reindeer": reindeer, "cape_snowflake": snowflake, "cape_ornaments": ornaments,
+               "cape_north_pole": north_pole, "cape_sweater": sweater, "cape_holly": holly, "cape_palms": palms,
+               "cape_cherry_tree": cherry_tree, "cape_volcano": volcano, "cape_deep_sea": deep_sea, "cape_neon_grid": neon_grid,
+               "cape_tiger": tiger, "cape_skyline": skyline, "cape_ice_cream": ice_cream, "cape_lemon": lemon, "cape_chess": chess})
+
+
 def frame(paint, f):
     img = Image.new("RGBA", (64, 32), (0, 0, 0, 0))
     px = img.load()

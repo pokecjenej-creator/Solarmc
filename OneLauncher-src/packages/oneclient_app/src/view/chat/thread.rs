@@ -57,6 +57,7 @@ pub(crate) struct ThreadView {
 impl Component for ThreadView {
     fn render(&self) -> impl IntoElement {
         let dispatch = use_dispatch();
+        let backdrop = crate::hooks::use_settings_snapshot().settings.chat_background.clone();
 
         let group_id = self.conversation.id;
         let own_id = self.own_id;
@@ -172,6 +173,8 @@ impl Component for ThreadView {
             .width(Size::flex(1.0))
             .height(Size::fill())
             .content(Content::Flex)
+            // Solar: the chat background picked in Settings > Appearance, soft enough to read over
+            .map(super::backdrop::gradient(&backdrop, 0.55), |el, g| el.background(g))
             .child(ThreadHeader {
                 conversation: self.conversation.clone(),
                 own_id,
@@ -538,6 +541,7 @@ struct MessageRow {
 impl Component for MessageRow {
     fn render(&self) -> impl IntoElement {
         let dispatch = use_dispatch();
+        let card_dispatch = dispatch.clone();
         let name = use_player_name(self.message.sender);
         let mut menu = use_state(|| None::<(f32, f32)>);
         let editable = SOLAR_HAS_EDITS && self.own && self.message.invite.is_none();
@@ -582,7 +586,7 @@ impl Component for MessageRow {
                 .width(Size::fill())
                 .spacing(4.)
                 .maybe_child(self.show_head.then(|| {
-                    sender_line(name, self.message.sent_at.map(clock), self.message.edited)
+                    sender_line(name.clone(), self.message.sent_at.map(clock), self.message.edited)
                 }))
                 .child(match &self.message.invite {
                     Some(invite) => InviteCard {
@@ -600,9 +604,10 @@ impl Component for MessageRow {
                         .border(inset_border(colors::brand().with_a(140)))
                         .child(message_text(&self.message.content))
                         .into_element(),
-                    None => message_text(&self.message.content)
-                        .width(Size::fill())
-                        .into_element(),
+                    None => match super::solar_cards::solar_card(&self.message.content, name.clone(), self.own, self.group_id, &card_dispatch) {
+                        Some(card) => card,
+                        None => message_text(&self.message.content).width(Size::fill()).into_element(),
+                    },
                 })
                 .maybe_child((!self.show_head && self.message.edited).then(|| {
                     label()

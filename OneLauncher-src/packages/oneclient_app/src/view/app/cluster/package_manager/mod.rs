@@ -426,7 +426,7 @@ fn export_line(item: &PackageEntry, content_type: ContentType) -> String {
                 version
             }
         })
-        .or_else(|| item.bundle_name.clone())
+        .or_else(|| item.bundle_name.as_deref().map(crate::components::package_row::solar_bundle_name))
         .filter(|version| !version.is_empty());
 
     let mut segments = vec![item.name.clone()];
@@ -1191,7 +1191,8 @@ mod tests {
             format!(
                 "- {} | {} | enabled",
                 kept.name,
-                kept.bundle_name.clone().unwrap()
+                // players see OneClient's bundles as Solar's
+                crate::components::package_row::solar_bundle_name(kept.bundle_name.as_deref().unwrap())
             )
         );
     }

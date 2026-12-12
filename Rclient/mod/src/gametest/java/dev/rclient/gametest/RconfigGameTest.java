@@ -167,8 +167,8 @@ public class RconfigGameTest implements FabricClientGameTest {
         ctx.waitFor(mc -> mc.screen instanceof dev.rclient.gui.solar.NewsScreen n && n.settled(), 20 * 20);
         ctx.waitTicks(10);
         ctx.takeScreenshot("news");
-        ctx.setScreen(() -> new dev.rclient.gui.solar.WardrobeScreen(new dev.rclient.gui.solar.SolarTitleScreen()));
-        ctx.waitFor(mc -> mc.screen instanceof dev.rclient.gui.solar.WardrobeScreen w && w.settled(), 20 * 20);
+        ctx.setScreen(() -> dev.rclient.gui.solar.SolarScreens.wardrobe(new dev.rclient.gui.solar.SolarTitleScreen()));
+        ctx.waitFor(mc -> mc.screen instanceof dev.rclient.gui.solar.SolarSettingsScreen w && w.wardrobeSettled(), 20 * 20);
         ctx.waitTicks(10);
         ctx.takeScreenshot("wardrobe-title");
         // Rewards with a fixed reply (no network): day 3 claimable, one quest done
@@ -260,8 +260,8 @@ public class RconfigGameTest implements FabricClientGameTest {
         ctx.setScreen(() -> new net.minecraft.client.gui.screens.PauseScreen(true));
         ctx.waitTicks(20);
         ctx.takeScreenshot("pause-buttons");
-        ctx.setScreen(() -> new dev.rclient.gui.solar.WardrobeScreen(null));
-        ctx.waitFor(mc -> mc.screen instanceof dev.rclient.gui.solar.WardrobeScreen w && w.settled(), 20 * 20);
+        ctx.setScreen(() -> dev.rclient.gui.solar.SolarScreens.wardrobe(null));
+        ctx.waitFor(mc -> mc.screen instanceof dev.rclient.gui.solar.SolarSettingsScreen w && w.wardrobeSettled(), 20 * 20);
         ctx.waitTicks(10);
         ctx.takeScreenshot("wardrobe-world");
         ctx.setScreen(() -> null);

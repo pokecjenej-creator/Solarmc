@@ -1,5 +1,7 @@
 package dev.rclient.mods;
 
+import dev.rclient.gui.Motion;
+
 import dev.rclient.RClient;
 import dev.rclient.compat.Gfx;
 import dev.rclient.mods.impl.*;
@@ -31,12 +33,17 @@ public final class SolarMods {
     public static final MusicPlayer MUSIC = new MusicPlayer();
     public static final Stopwatch STOPWATCH = new Stopwatch();
     public static final SessionTime SESSION_TIME = new SessionTime();
+    public static final SnowOverlay SNOW = new SnowOverlay();
+    public static final DeathPoint DEATH_POINT = new DeathPoint();
 
     private static final List<SolarMod> ALL = List.of(
             new Coordinates(), CROSSHAIR, new Fps(), new Cps(), new Ping(), new Clock(), new Direction(), new Memory(),
             new Keystrokes(), new ArmorStatus(), new PotionEffects(), ZOOM, TOGGLE_SPRINT, WAYPOINTS,
             new PerformancePresets(), CHAT, ITEM_COUNTER, new ComboCounter(), new ResourcePackDisplay(),
-            MUSIC, new Speed(), new ServerAddress(), new PlayerCount(), SESSION_TIME, new DayCounter(), STOPWATCH);
+            MUSIC, new Speed(), new ServerAddress(), new PlayerCount(), SESSION_TIME, new DayCounter(), STOPWATCH,
+            // 1.0.45
+            new ReachDisplay(), new BiomeDisplay(), new DateDisplay(), new ChristmasCountdown(), new ChunkPosition(), new WorldTime(), SNOW,
+            new MoonPhase(), new DayNightTimer(), new LowDurability(), DEATH_POINT, new BreakReminder());
 
     private static final Map<String, HudPosition> POSITIONS = new HashMap<>();
     /** A HUD layout per server (see HudProfiles). */
@@ -88,6 +95,7 @@ public final class SolarMods {
                 mc.execute(() -> {
                     useLayout(null);
                     ComboCounter.TRACKER.reset();
+                    DEATH_POINT.reset();
                 }));
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             TOGGLE_SPRINT.tick(mc);
@@ -96,6 +104,7 @@ public final class SolarMods {
             ITEM_COUNTER.tick(mc);
             MUSIC.tick(mc);
             STOPWATCH.tick();
+            DEATH_POINT.tick(mc);
         });
     }
 
@@ -179,15 +188,20 @@ public final class SolarMods {
         Minecraft mc = Minecraft.getInstance();
         if (editing || Gfx.hudHidden() || mc.getDebugOverlay().showDebugScreen()) return;
         int sw = ctx.guiWidth(), sh = ctx.guiHeight();
+        if (SNOW.enabled()) SNOW.draw(ctx);
         try {
             WAYPOINTS.drawMarkers(ctx);
         } catch (RuntimeException e) {
             RClient.LOG.warn("Solar waypoints failed, turning them off: {}", e.toString());
             WAYPOINTS.setEnabled(false);
         }
+        boolean animate = GLOBAL.hudAnimations.get();
+        long now = System.currentTimeMillis();
+        int index = 0;
         for (HudMod m : hudMods()) {
             if (!m.enabled()) continue;
-            drawWidget(ctx, m, false, sw, sh);
+            float p = animate ? HUD_INTRO.progress(m.id, index++, now) : 1f;
+            drawWidget(ctx, m, false, sw, sh, p);
         }
     }
 
@@ -202,11 +216,20 @@ public final class SolarMods {
     }
 
     public static void drawWidget(GuiGraphics ctx, HudMod m, boolean preview, int sw, int sh) {
+        drawWidget(ctx, m, preview, sw, sh, 1f);
+    }
+
+    /** Remembers when each widget appeared, for the slide-in (switch "Animated HUD"). */
+    private static final Motion.HudIntro HUD_INTRO = new Motion.HudIntro();
+
+    /** Draws a widget; below {@code intro} 1 it is still sliding in from its nearest screen edge. */
+    private static void drawWidget(GuiGraphics ctx, HudMod m, boolean preview, int sw, int sh, float intro) {
         try {
             int[] b = box(m, sw, sh, preview);
             float s = position(m).scale * GLOBAL.hudScale.get();
+            float[] d = Motion.slideFrom(b[0], b[1], b[2], b[3], sw, sh, intro);
             Gfx.push(ctx);
-            Gfx.translate(ctx, b[0], b[1]);
+            Gfx.translate(ctx, b[0] + d[0], b[1] + d[1]);
             Gfx.scale(ctx, s);
             m.draw(ctx, preview);
             Gfx.pop(ctx);
@@ -229,6 +252,14 @@ public final class SolarMods {
         public final Setting.Bool solarButtons = add(new Setting.Bool("solarButtons", "Solar buttons", true));
         /** Falling snow and a Santa hat on the logo in the Solar menus; only 1 Dec - 6 Jan (see gui/WinterLook). */
         public final Setting.Bool winterLook = add(new Setting.Bool("winterLook", "Winter look", true));
+        /** One menu opening another settles in smoothly instead of cutting (see gui/ScreenTransitions). */
+        public final Setting.Bool screenTransitions = add(new Setting.Bool("screenTransitions", "Screen transitions", true));
+        /** HUD widgets slide in from the nearest edge, one after another, when the HUD appears (see gui/Motion). */
+        public final Setting.Bool hudAnimations = add(new Setting.Bool("hudAnimations", "Animated HUD", true));
+        /** New chat lines rise in instead of the chat jumping up a line (see mixin/ChatComponentMixin). */
+        public final Setting.Bool smoothChat = add(new Setting.Bool("smoothChat", "Smooth chat", true));
+        /** The hotbar selection frame glides to the new slot (see mixin/HotbarGlideMixin). */
+        public final Setting.Bool smoothHotbar = add(new Setting.Bool("smoothHotbar", "Smooth hotbar", true));
 
         GlobalSettings() { super("_global", "Solar HUD", Category.HUD, false, true); }
     }

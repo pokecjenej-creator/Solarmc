@@ -29,14 +29,14 @@ public final class WinterLook {
 
     /** Snow drifting down and swaying; deterministic per flake, so it looks the same frame to frame. */
     public static void snow(GuiGraphics ctx, int w, int h, long now) {
-        float secs = now / 1000f;
+        double secs = now / 1000.0; // a float can't hold epoch seconds finely: the snow stood still
         for (int i = 0; i < FLAKES; i++) {
             long seed = i * 0x9E3779B97F4A7C15L + 0x51EDL;
             float r = frac(seed >>> 7);
             int size = r > 0.9f ? 3 : r > 0.6f ? 2 : 1;
             float speed = (10f + 22f * frac(seed >>> 27)) * (0.7f + 0.25f * size);
             float sway = 3f + 9f * frac(seed >>> 35);
-            float y = (frac(seed >>> 13) * (h + 20) + secs * speed) % (h + 20) - 10;
+            float y = (float) ((frac(seed >>> 13) * (h + 20) + secs * speed) % (h + 20)) - 10;
             float x = frac(seed) * w + (float) Math.sin(secs * (0.5f + frac(seed >>> 41)) + i) * sway;
             int ix = Math.round(x), iy = Math.round(y);
             int color = Theme.withAlpha(0xF4F8FF, 0.45f + 0.15f * size);

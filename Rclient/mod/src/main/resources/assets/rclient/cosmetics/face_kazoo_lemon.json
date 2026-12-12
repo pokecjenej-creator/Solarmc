@@ -1,0 +1,1 @@
+{"id":"face_kazoo_lemon","slot":"face","attach":"head","parts":[{"name":"p0","origin":[-0.4,-2.6,-6.2],"size":[0.8,0.8,1.8],"pivot":[0,0,0],"rot":[0,0,0],"swatch":0},{"name":"horn","origin":[-0.6,-0.6,-4],"size":[1.2,1.2,4],"pivot":[0,-2.2,-6.2],"rot":[0,0,0],"swatch":2}],"anims":[{"type":"pulse","args":[0.3,1.0,0.4],"part":"horn"}]}

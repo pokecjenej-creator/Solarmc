@@ -329,6 +329,7 @@ impl Component for NavbarRight {
             notif_dispatch.toggle_notification_center();
         };
 
+        let compact = dispatch.clone();
         let open_control_center = move |_| {
             dispatch.toggle_control_center();
         };
@@ -359,6 +360,12 @@ impl Component for NavbarRight {
                     .padding(0.0)
                     .on_press(open_control_center)
                     .child(avatar_with_gear(account_uuid)),
+            )
+            .child(
+                super::navbar_button(foreground)
+                    .tooltip("Compact mode: just PLAY")
+                    .child(Icon::new(IconType::LayoutTop).size(18.))
+                    .on_press(move |_| compact.set_compact_window(true)),
             )
             .child(super::window_controls_with(
                 foreground,

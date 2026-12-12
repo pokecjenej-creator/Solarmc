@@ -473,6 +473,13 @@ impl Component for PreviewPanel {
             let resolved = group.variant_for_skin(variant.id, data.slim);
             Some((slot, data.variant(resolved)?.1.url.clone()?))
         });
+        // Solar items show as in game, except one that hides the Poly+ item being tried on
+        let tried = try_on.as_ref().map(|(slot, _)| *slot);
+        let solar: Vec<String> = data
+            .solar_models()
+            .into_iter()
+            .filter(|id| tried.is_none_or(|slot| !super::solar_models::covered(id).contains(&slot)))
+            .collect();
         let cosmetics = data.look_cosmetics(&equipped, try_on);
         let emote = match &picked {
             Some(Selection::Emote(id)) => data
@@ -497,6 +504,7 @@ impl Component for PreviewPanel {
                         skin,
                         cape,
                         cosmetics,
+                        solar,
                         emote,
                         particle_color,
                         yaw: if show_back { BACK_YAW } else { FRONT_YAW },

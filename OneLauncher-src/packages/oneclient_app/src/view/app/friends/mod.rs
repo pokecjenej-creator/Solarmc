@@ -3,7 +3,8 @@
 
 mod club_tab;
 mod conversation;
-mod friends_tab;
+mod plan;
+pub(crate) mod friends_tab;
 
 use freya::prelude::*;
 
@@ -81,7 +82,13 @@ impl Component for FriendsPage {
             }));
 
         let left: Element = match *tab.read() {
-            FriendsTab::Friends => friends_tab::FriendsList { me }.into_element(),
+            FriendsTab::Friends => rect()
+                .vertical()
+                .width(Size::fill())
+                .spacing(14.)
+                .child(plan::PlanGame)
+                .child(friends_tab::FriendsList { me })
+                .into_element(),
             FriendsTab::Club => club_tab::ClubTab.into_element(),
         };
 

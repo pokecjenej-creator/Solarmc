@@ -60,6 +60,7 @@ impl EventPump {
             tokio::select! {
                 _ = social_poll.tick() => {
                     crate::solar_social::poll::tick(self.station, &self.actions);
+                    crate::solar_extras::tick(self.station, &self.actions);
                 }
 
                 () = timer => {

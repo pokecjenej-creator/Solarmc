@@ -34,8 +34,10 @@ public class RClient implements ClientModInitializer {
         dev.rclient.emote.EmoteKey.register(); // emote wheel (B)
         dev.rclient.clips.Clips.init(); // instant-replay clips (F8), off until turned on in Solar > Clips
         dev.rclient.mods.SolarMods.init(); // built-in Solar mods (Coordinates, Crosshair, ...) and their HUD
+        dev.rclient.gui.ScreenTransitions.init(); // one menu opening another settles in smoothly instead of cutting
         dev.rclient.crash.CrashWatcher.init(); // opt-in crash reports: asks once after a crash, sends nothing by default
         dev.rclient.solar.ValidationPacket.init(); // respond to Minecraft server validation key requests
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> dev.rclient.perf.FpsRecorder.stopping());
         LOG.info("{} {} loaded (by {})", NAME, VERSION, OWNER);
     }
 
@@ -62,5 +64,6 @@ public class RClient implements ClientModInitializer {
         if (mc.player == null || mc.getConnection() == null || mc.isLocalServer()) {
             lastValidatedServer = null;
         }
+        dev.rclient.perf.FpsRecorder.tick(mc); // FPS summary per visit, shown by the launcher after the game
     }
 }

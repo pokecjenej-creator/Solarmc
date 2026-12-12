@@ -178,6 +178,8 @@ pub(super) struct WardrobeData {
     pub owned: HashSet<i32>,
     /// Solar Client cape id the player wears (shown in the preview like in game).
     pub solar_cape: Option<String>,
+    /// Solar store items the player wears (hats, wings, pets...), shown in the preview like in game.
+    pub solar_equipped: Option<crate::rclient_net::Equipped>,
 }
 
 fn owned_set(plus: Option<&PlayerCosmetics>) -> HashSet<i32> {
@@ -355,7 +357,7 @@ impl WardrobeData {
     pub fn current_cape(&self) -> Option<CapeSource> {
         // In game the Solar Client cape wins over every other cape, so the preview shows it too.
         if let Some(id) = self.solar_cape.as_deref().filter(|id| *id != "none") {
-            return Some(CapeSource::Mojang(format!("{}/{id}.png", super::rclient_capes::SOLAR_CAPES_URL)));
+            return Some(CapeSource::Solar(id.to_string()));
         }
         self.look
             .as_ref()
@@ -424,6 +426,19 @@ impl WardrobeData {
             .collect();
         cosmetics.sort();
         cosmetics
+    }
+
+    /// Ids of the Solar store models the player wears, one per store slot.
+    pub fn solar_models(&self) -> Vec<String> {
+        let Some(equipped) = &self.solar_equipped else {
+            return Vec::new();
+        };
+        super::solar_models::MODEL_SLOTS
+            .iter()
+            .map(|slot| equipped.get(slot))
+            .filter(|id| *id != "none" && !id.is_empty())
+            .map(str::to_string)
+            .collect()
     }
 
     pub fn equipped(&self) -> HashMap<BodySlot, i32> {
@@ -502,6 +517,7 @@ pub(super) fn shop_thumbnail(
             skin: None,
             cape: Some(CapeSource::Plus(api::asset_url(asset))),
             cosmetics: Vec::new(),
+            solar: Vec::new(),
             emote: None,
             particle_color: None,
             yaw: BACK_YAW,
@@ -518,6 +534,13 @@ pub(super) fn shop_thumbnail(
             uuid: data.uuid.clone(),
             skin: None,
             cape: data.current_cape(),
+            solar: data
+                .solar_models()
+                .into_iter()
+                .filter(|id| {
+                    try_on.as_ref().is_none_or(|(slot, _)| !super::solar_models::covered(id).contains(slot))
+                })
+                .collect(),
             cosmetics: data.look_cosmetics(&data.equipped(), try_on),
             emote: emote.then_some(url),
             particle_color: data.particle_color(),
@@ -903,6 +926,16 @@ impl Component for WardrobeBody {
                 });
             }
         });
+        let mut solar_equipped = super::super::store::use_solar_equipped();
+        use_hook(move || {
+            if solar_equipped.peek().is_none() {
+                spawn(async move {
+                    if let Ok(store) = crate::rclient_net::store().await {
+                        solar_equipped.set(Some(store.equipped));
+                    }
+                });
+            }
+        });
         let data = WardrobeData {
             account,
             uuid: account.to_string(),
@@ -934,6 +967,7 @@ impl Component for WardrobeBody {
                 .map(|entry| entry.key.clone())
                 .collect(),
             solar_cape: solar_cape.read().clone(),
+            solar_equipped: solar_equipped.read().clone(),
         };
 
         let mut owned_ids: Vec<i32> = data.owned.iter().copied().collect();
@@ -1805,6 +1839,7 @@ fn mojang_card(ctx: &GridCtx, cape: &MojangCape) -> Element {
             skin: None,
             cape: Some(CapeSource::Mojang(cape.url.clone())),
             cosmetics: Vec::new(),
+            solar: Vec::new(),
             emote: None,
             particle_color: None,
             yaw: BACK_YAW,
@@ -1859,6 +1894,7 @@ fn owned_card(ctx: &GridCtx, group: &CosmeticGroup) -> Element {
             skin: None,
             cape: variant.url.clone().map(CapeSource::Plus),
             cosmetics: Vec::new(),
+            solar: Vec::new(),
             emote: None,
             particle_color: None,
             yaw: BACK_YAW,
@@ -2295,6 +2331,7 @@ fn outfit_card(ctx: &GridCtx, outfit: &OutfitInfo) -> Element {
         thumbnail: LookThumb {
             uuid: data.uuid.clone(),
             cosmetics: data.look_cosmetics(&outfit.equipped, None),
+            solar: Vec::new(),
             emote: None,
             particle_color: outfit.particle_color,
             skin,
@@ -2480,6 +2517,7 @@ fn skin_card(ctx: &GridCtx, skin: &SkinInfo) -> Element {
             skin: Some((skin.url.clone(), slim)),
             cape: None,
             cosmetics: Vec::new(),
+            solar: Vec::new(),
             emote: None,
             particle_color: None,
             yaw: FRONT_YAW,

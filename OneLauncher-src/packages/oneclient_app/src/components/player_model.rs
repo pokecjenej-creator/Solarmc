@@ -38,6 +38,7 @@ pub struct PlayerModel {
     pitch: f32,
     skin: Option<(Bytes, bool)>,
     cape: Option<Bytes>,
+    cape_frame_ms: u32,
     cosmetics: Vec<(api::BodySlot, CosmeticBundle)>,
     emote: Option<Bytes>,
     particle_color: Option<i32>,
@@ -56,6 +57,7 @@ impl PlayerModel {
             pitch: -0.1,
             skin: None,
             cape: None,
+            cape_frame_ms: 0,
             cosmetics: Vec::new(),
             emote: None,
             particle_color: None,
@@ -87,6 +89,12 @@ impl PlayerModel {
 
     pub fn cape(mut self, cape: Option<Bytes>) -> Self {
         self.cape = cape;
+        self
+    }
+
+    /// How long each frame of an animated cape sheet lasts (0 = the renderer's default, 100 ms).
+    pub fn cape_frame_ms(mut self, ms: u32) -> Self {
+        self.cape_frame_ms = ms;
         self
     }
 
@@ -132,6 +140,7 @@ struct Look {
     skin: Bytes,
     slim: bool,
     cape: Option<Bytes>,
+    cape_frame_ms: u32,
     cosmetics: Vec<(api::BodySlot, CosmeticBundle)>,
     emote: Option<Bytes>,
 }
@@ -245,7 +254,7 @@ impl Player {
 
         if let Some(cape) = look.cape.as_ref().and_then(decode) {
             let [w, h] = [cape.width() as u32, cape.height() as u32];
-            let (frames, frame_seconds) = bundle::cape_sheet([w, w / 2], [w, h], "cape.sheet");
+            let (frames, frame_seconds) = bundle::cape_sheet([w, w / 2], [w, h], &sheet_name(look.cape_frame_ms));
             scene.load_cape(CAPE, frames, frame_seconds);
             textures[CAPE] = Some(cape);
         }
@@ -320,6 +329,7 @@ impl Component for PlayerModel {
             skin,
             slim,
             cape: self.cape.clone(),
+            cape_frame_ms: self.cape_frame_ms,
             cosmetics: self.cosmetics.clone(),
             emote: self.emote.clone(),
         };
@@ -455,6 +465,11 @@ fn utf8(bytes: &[u8]) -> Option<&str> {
     std::str::from_utf8(bytes).ok()
 }
 
+/// The sheet name the renderer reads the frame time from ("cape.125ms.sheet").
+fn sheet_name(frame_ms: u32) -> String {
+    if frame_ms == 0 { "cape.sheet".into() } else { format!("cape.{frame_ms}ms.sheet") }
+}
+
 fn decode(bytes: &Bytes) -> Option<SkImage> {
     let image = SkImage::from_encoded(unsafe { SkData::new_bytes(bytes) })?;
     Some(image.make_raster_image(None, None).unwrap_or(image))
@@ -549,4 +564,44 @@ fn draw(
         paint.set_shader(shader);
         canvas.draw_vertices(&vertices, BlendMode::Modulate, &paint);
     }
+}
+
+/// Test helper: the player with `cosmetics` drawn from each yaw (degrees) side by side, `seconds` into their
+/// animations, as PNG bytes. Lets tests look at cosmetics without the app.
+#[cfg(test)]
+pub(crate) fn render_png(
+    cosmetics: Vec<(api::BodySlot, CosmeticBundle)>,
+    yaws: &[f32],
+    seconds: f32,
+) -> Vec<u8> {
+    let skin = crate::assets::AppAssets::get_bytes("steve.png").expect("steve skin");
+    let (w, h) = (300f32, 420f32);
+    let mut surface = surfaces::raster_n32_premul(((w * yaws.len() as f32) as i32, h as i32)).unwrap();
+    for (i, yaw) in yaws.iter().enumerate() {
+        let mut player = Player::default();
+        player.load(Look { skin: skin.clone(), slim: false, cape: None, cape_frame_ms: 0, cosmetics: cosmetics.clone(), emote: None });
+        let canvas = surface.canvas();
+        canvas.save();
+        canvas.translate((w * i as f32, 0.));
+        player.paint(
+            canvas,
+            Frame {
+                yaw: yaw.to_radians(),
+                pitch: -0.1,
+                distance: CAM_DIST * 1.35, // room for tall hats
+                target_y: MODEL_CENTER_Y + 4.,
+                seconds,
+                size: (w, h),
+                scale: 1.,
+                tint: None,
+            },
+        );
+        canvas.restore();
+    }
+    let image = surface.image_snapshot();
+    image
+        .encode(None, skia_safe::EncodedImageFormat::PNG, None)
+        .expect("png")
+        .as_bytes()
+        .to_vec()
 }

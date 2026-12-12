@@ -16,6 +16,8 @@
     "NameTagBadgeMixin",
     "MinecraftAccountAccessor",
     "LanguageMixin",
+    "oneconfig.BrandIconMixin",
+    "oneconfig.BrandResourceMixin",
     "oneconfig.KeybindGroupMixin",
     "ServerSelectionListMixin",
     "OnlineServerEntryMixin",
@@ -28,6 +30,8 @@
     "ZoomMouseMixin",
     "ToggleKeyMappingMixin",
     "oneconfig.ModMenuIconMixin",
+    "oneconfig.EvergreenMediaHudMixin",
+    "oneconfig.PauseMenuButtonMixin",
     "ConnectionScreenMixin",
     "ConnectionScreenRenderMixin",
     "ConnectScreenAccessor",
@@ -38,7 +42,8 @@
     "ChatComponentMixin",
     "ChatScreenMixin",
     "ComboMixin",
-    "ComboAttackMixin"
+    "ComboAttackMixin",
+    "HotbarGlideMixin"
   ],
   "injectors": {
     "defaultRequire": 1

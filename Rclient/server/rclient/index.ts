@@ -10,6 +10,8 @@
 // Screenshots: screenshot_upload / screenshot_delete (see screenshots.ts). Opt-in crash reports: crash_report (public)
 // and admin_crashes / admin_crash (see crashes.ts).
 // Admin actions (admin_*): only for accounts in rclient.admins.
+import { releaseView, stableDownloads } from "./releases.ts";
+import { buildOffer, offerPrice, type Pin } from "./offer.ts";
 import postgres from "npm:postgres@3.4.5";
 import { fileStorage } from "../shared/file-storage.ts";
 import { NEW_ITEMS } from "./catalog.ts";
@@ -64,7 +66,7 @@ const COINS_PER_INVITE = 100;
 const SLOTS = ["cape", "hat", "aura", "boots", "back", "face", "pet", "emote"] as const;
 const EQUIP_SLOTS = ["cape", "hat", "aura", "boots", "back", "face", "pet"];
 export type Slot = (typeof SLOTS)[number];
-export type Item = { id: string; slot: Slot; name: string; price: number; description: string; event?: string; only?: string; plus?: number };
+export type Item = { id: string; slot: Slot; name: string; price: number; description: string; event?: string; only?: string; plus?: number; collection?: string };
 const STORE: Item[] = [
   { id: "aurora", slot: "cape", name: "Aurora", price: 500, description: "Northern lights in green and violet." },
   { id: "ember", slot: "cape", name: "Ember", price: 400, description: "Glowing coals on black." },
@@ -823,6 +825,25 @@ async function balance(uuid: string) {
   return { coins: earned + Number(r.coin_bonus) - Number(r.coins_spent), earned, bonus: Number(r.coin_bonus), spent: Number(r.coins_spent) };
 }
 
+// this week's offer; an admin's pick for the week (rclient.weekly_offer) wins over the automatic one
+let offerTableMissing = false;
+async function currentOffer() {
+  const now = new Date();
+  let pinned: Pin[] | null = null;
+  if (!offerTableMissing) {
+    try {
+      const week = buildOffer(STORE, now).week;
+      const [row] = await sql`select items from rclient.weekly_offer where week = ${week}`;
+      pinned = (row?.items as Pin[] | undefined) ?? null;
+    } catch (e) {
+      // before the weekly_offer migration ran: the automatic offer still works
+      offerTableMissing = true;
+      console.error("weekly offer: no pinned offers (", (e as Error).message, ")");
+    }
+  }
+  return buildOffer(STORE, now, pinned);
+}
+
 async function store(uuid: string) {
   const [p] = await sql`select equipped_cape, equipped_hat, equipped_aura, equipped_boots, equipped_back, equipped_face, equipped_pet
                         from rclient.players where uuid = ${uuid}`;
@@ -832,6 +853,7 @@ async function store(uuid: string) {
   const plusTier = await plusTierOf(uuid);
   return {
     coins: b.coins,
+    offer: await currentOffer(),
     coinsPerHour: COINS_PER_HOUR,
     coinsPerInvite: COINS_PER_INVITE,
     equipped: {
@@ -839,7 +861,7 @@ async function store(uuid: string) {
       back: p.equipped_back ?? "none", face: p.equipped_face ?? "none", pet: p.equipped_pet ?? "none",
     },
     // event items appear once the community unlocked them, free for everyone
-    items: [...STORE.map((i) => ({ ...i, owned: owned.has(i.id) })),
+    items: [...STORE.map((i) => ({ ...i, owned: owned.has(i.id), buyable: true })),
       ...EVENT_ITEMS.filter((i) => unlocked.has(i.id)).map((i) => ({ ...i, owned: true })),
       // winter cosmetics from the advent calendar: listed once their door was opened
       ...ADVENT_ITEMS.filter((i) => owned.has(i.id)).map((i) => ({ ...i, owned: true })),
@@ -860,6 +882,7 @@ async function buy(uuid: string, id: string) {
   if (!item && PERSONAL_ITEMS.some((i) => i.id === id)) throw new UserError("This one was made for one player only.");
   if (!item && PLUS_ITEMS.some((i) => i.id === id)) throw new UserError("This one comes with Solar+ (500 Kč a month).");
   if (!item) throw new UserError("Unknown item.");
+  const price = offerPrice(await currentOffer(), id, item.price);
   // one purchase at a time per player: lock the player row, then check balance and ownership
   await sql.begin(async (tx) => {
     await tx`select uuid from rclient.players where uuid = ${uuid} for update`;
@@ -871,10 +894,10 @@ async function buy(uuid: string, id: string) {
       from rclient.players p where p.uuid = ${uuid}`;
     const coins = Math.floor(Number(r.total_seconds) / (3600 / COINS_PER_HOUR)) + Number(r.good_invites) * COINS_PER_INVITE
       + Number(r.coin_bonus) - Number(r.coins_spent);
-    if (coins < item.price) throw new UserError(`Not enough Solar coins (you have ${coins}, it costs ${item.price}).`);
-    await tx`insert into rclient.owned_items (uuid, item_id, price) values (${uuid}, ${id}, ${item.price})`;
-    await tx`update rclient.players set coins_spent = coins_spent + ${item.price} where uuid = ${uuid}`;
-    await tx`insert into rclient.coin_log (uuid, amount, reason) values (${uuid}, ${-item.price}, ${"buy " + id})`;
+    if (coins < price) throw new UserError(`Not enough Solar coins (you have ${coins}, it costs ${price}).`);
+    await tx`insert into rclient.owned_items (uuid, item_id, price) values (${uuid}, ${id}, ${price})`;
+    await tx`update rclient.players set coins_spent = coins_spent + ${price} where uuid = ${uuid}`;
+    await tx`insert into rclient.coin_log (uuid, amount, reason) values (${uuid}, ${-price}, ${"buy " + id})`;
   });
   return store(uuid);
 }
@@ -1115,7 +1138,22 @@ async function publishToEveryone(r: { version: string; notes: string; pub_date: 
       if (c.error) throw new Error(`copy ${from} -> ${to} failed: ${c.error.message}`);
     }
   }
+  // downloads that only people use (the updater takes the AppImage / .app.tar.gz): copied when the build has them
+  for (const [from, to] of stableDownloads(r.version, Object.keys(r.platforms))) {
+    await storage.from(BUCKET).remove([to]);
+    const c = await storage.from(BUCKET).copy(from, to);
+    if (c.error) console.warn(`copy ${from} -> ${to} skipped: ${c.error.message}`);
+  }
 }
+
+/** Public: the releases everyone got, newest first, for the website's Updates and Download pages. */
+async function publicReleases() {
+  const rows = await sql`
+    select version, notes, coalesce(released_at, pub_date) as date, banner, platforms from rclient.releases
+    where status = 'released' and audience = 'everyone' order by coalesce(released_at, pub_date) desc limit 40`;
+  return { releases: rows.map((r) => releaseView(r as any)) };
+}
+
 
 // ---------------- admin ----------------
 
@@ -1348,6 +1386,27 @@ async function admin(action: string, body: any, me: Profile) {
       if (r.error) throw new UserError(r.error);
       return { kofiUrl: await getSetting(sql, "kofi_url"), unassigned: await unassignedPayments(sql) };
     }
+    case "admin_offer": {
+      const offer = await currentOffer();
+      const [row] = offerTableMissing ? [] : await sql`select 1 from rclient.weekly_offer where week = ${offer.week}`;
+      return { offer, pinned: !!row, items: STORE.map((i) => ({ id: i.id, name: i.name, slot: i.slot, price: i.price })) };
+    }
+    case "admin_offer_set": {
+      // this week's items [{id, off}]; an empty list goes back to the automatic offer
+      if (offerTableMissing) throw new UserError("The weekly_offer table is missing on the server (run the migration).");
+      const week = buildOffer(STORE, new Date()).week;
+      const raw = Array.isArray(body.items) ? body.items : [];
+      const pins: Pin[] = raw.slice(0, 8)
+        .map((p: any) => ({ id: String(p?.id ?? ""), off: Number(p?.off) }))
+        .filter((p: Pin) => STORE.some((i) => i.id === p.id) && Number.isFinite(p.off));
+      if (pins.length) {
+        await sql`insert into rclient.weekly_offer (week, items, set_by) values (${week}, ${sql.json(pins)}, ${me.uuid})
+                  on conflict (week) do update set items = excluded.items, set_by = excluded.set_by, updated_at = now()`;
+      } else {
+        await sql`delete from rclient.weekly_offer where week = ${week}`;
+      }
+      return admin("admin_offer", {}, me);
+    }
     case "admin_crashes":
       return adminCrashes(sql);
     case "admin_crash":
@@ -1430,6 +1489,12 @@ Deno.serve(async (req) => {
       return json(await verifyValidationKey(key, uuid));
     }
 
+    if (url.searchParams.get("action") === "releases") {
+      // the website reads it from another origin, so it may be read by any page
+      return new Response(JSON.stringify(await publicReleases()), {
+        headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=120" },
+      });
+    }
     if (url.searchParams.get("action") !== "update") return json({ error: "unknown action" }, 400);
     try {
       const update = await updateFor(url.searchParams, req.headers.get("X-MC-Token") ?? "");

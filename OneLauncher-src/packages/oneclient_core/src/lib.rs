@@ -43,7 +43,7 @@ pub use error::{LauncherError, LauncherResult, SentryExclusion};
 pub use game::{
     GameError, GameVersionInfo, GameVersionKind, LaunchedGame, get_loader_versions,
     get_loaders_for_version, get_version_ids, get_versions_for_loader, launch_cluster,
-    launch_cluster_with, quick_play_address,
+    launch_cluster_with, quick_play_address, last_server, ping_server, ServerStatus, warm_up_cluster, SettingsBackup, backup_settings, FpsReport, FpsVisit, fps_report, fps_visits, Preset, apply_preset, preset_of, restore_settings, settings_backups,
 };
 pub use images::ImageCacheStore;
 pub use migration::launchers::{

@@ -5,11 +5,18 @@ mod folder_packs;
 mod game_options;
 pub mod gpu;
 mod heal;
+mod last_server;
 mod launch;
+pub mod mod_guard;
 mod log_replay;
 pub(crate) mod natives;
 mod process;
 mod reattach;
+mod fps_report;
+mod presets;
+mod server_ping;
+mod settings_backup;
+mod warm_up;
 mod session;
 mod shared_dir;
 mod tail;
@@ -40,6 +47,12 @@ pub use game_options::{
     write_graphics_backend, write_options,
 };
 pub use heal::clear_zeroed_files;
+pub use last_server::{last_server, last_server_in_log};
+pub use server_ping::{ServerStatus, ping_server};
+pub use fps_report::{FpsReport, FpsVisit, fps_report, fps_visits};
+pub use presets::{Preset, apply_preset, preset_of};
+pub use settings_backup::{SettingsBackup, backup_settings, restore_settings, settings_backups};
+pub use warm_up::warm_up_cluster;
 pub use launch::{
     LaunchedGame, crash_mod_issues, is_running, launch_cluster, launch_cluster_with, quick_play_address,
     repair_cluster,

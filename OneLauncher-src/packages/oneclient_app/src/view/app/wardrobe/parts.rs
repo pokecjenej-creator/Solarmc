@@ -40,6 +40,8 @@ fn global_point(event: &Event<PressEventData>) -> Option<(f32, f32)> {
 pub(super) enum CapeSource {
     Mojang(String),
     Plus(String),
+    /// A Solar Client cape id: drawn from the frames the launcher ships (animated like in game).
+    Solar(String),
 }
 
 #[derive(Clone, PartialEq)]
@@ -533,8 +535,14 @@ impl Component for WardrobeCard {
                         rect()
                             .width(Size::fill())
                             .height(Size::fill())
-                            .corner_radius(rounded(5.))
-                            .background(colors::page())
+                            .corner_radius(rounded(8.))
+                            // soft sunrise tile, like the Cosmetics Store; a touch warmer when worn
+                            .background(
+                                LinearGradient::new()
+                                    .angle(125.)
+                                    .stop((colors::with_alpha(colors::brand(), if self.equipped { 44 } else { 12 }), 0.))
+                                    .stop((colors::page(), 100.)),
+                            )
                             .border(hairline(colors::component_border()))
                             .overflow(Overflow::Clip)
                             .child(self.thumbnail.clone())
@@ -966,6 +974,8 @@ pub(super) struct LookThumb {
     pub skin: Option<(String, bool)>,
     pub cape: Option<CapeSource>,
     pub cosmetics: Vec<(BodySlot, String)>,
+    /// Solar store items (ids) drawn over the Poly+ cosmetics in the slots they cover, as in game.
+    pub solar: Vec<String>,
     pub emote: Option<String>,
     pub particle_color: Option<i32>,
     pub yaw: f32,
@@ -991,8 +1001,16 @@ impl Component for LookThumb {
         let skin_url = self.skin.as_ref().map(|(url, _)| url.clone());
         let skin_query = use_cached_image(skin_url.clone(), 0);
 
+        let solar_cape = match &self.cape {
+            Some(CapeSource::Solar(id)) => super::solar_capes::sheet(id),
+            _ => None,
+        };
         let mojang_url = match &self.cape {
             Some(CapeSource::Mojang(url)) => Some(url.clone()),
+            // a cape the launcher does not ship yet: the server's still picture
+            Some(CapeSource::Solar(id)) if solar_cape.is_none() => {
+                Some(format!("{}/{id}.png", super::rclient_capes::SOLAR_CAPES_URL))
+            }
             _ => None,
         };
         let plus_url = match &self.cape {
@@ -1016,7 +1034,9 @@ impl Component for LookThumb {
                 .unwrap_or_else(|| default_skin(*slim));
             (bytes, *slim)
         });
+        let cape_frame_ms = solar_cape.as_ref().map_or(0, |(_, ms)| *ms);
         let cape = match (&mojang_url, &plus_url) {
+            _ if solar_cape.is_some() => solar_cape.map(|(sheet, _)| sheet),
             (Some(url), _) => {
                 loaded_image(Some(url.as_str()), &mojang_query).map(|(_, bytes)| bytes)
             }
@@ -1025,11 +1045,22 @@ impl Component for LookThumb {
             }
             (None, None) => None,
         };
+        let solar: Vec<(BodySlot, crate::hooks::wardrobe::CosmeticBundle)> = self
+            .solar
+            .iter()
+            .filter_map(|id| super::solar_models::bundle(id))
+            .collect();
+        let covered: Vec<BodySlot> = self
+            .solar
+            .iter()
+            .flat_map(|id| super::solar_models::covered(id).iter().copied())
+            .collect();
         let cosmetics = COSMETIC_SLOTS
             .iter()
             .zip(&cosmetic_queries)
-            .filter(|(slot, _)| url_for(**slot).is_some())
+            .filter(|(slot, _)| url_for(**slot).is_some() && !covered.contains(slot))
             .filter_map(|(slot, query)| Some((*slot, settled_or_loading(query)?)))
+            .chain(solar)
             .collect();
         let emote = self
             .emote
@@ -1039,6 +1070,7 @@ impl Component for LookThumb {
         PlayerModel::new(self.uuid.clone())
             .skin(skin)
             .cape(cape)
+            .cape_frame_ms(cape_frame_ms)
             .cosmetics(cosmetics)
             .emote(emote)
             .particle_color(self.particle_color)
@@ -1078,5 +1110,70 @@ impl Component for CoverThumb {
                 )
                 .into_element(),
         }
+    }
+}
+
+#[cfg(test)]
+mod shot {
+    use super::*;
+
+    fn card(name: &str, detail: &str, equipped: bool, selected: bool, badge: Option<Badge>, tint: Color) -> Element {
+        WardrobeCard {
+            name: name.into(),
+            detail: detail_text(detail),
+            action_label: if equipped { "Equipped" } else { "Equip" },
+            action_icon: if equipped { IconType::Check } else { IconType::Plus },
+            equipped,
+            action_enabled: true,
+            selected,
+            badge,
+            thumbnail: rect()
+                .width(Size::fill())
+                .height(Size::fill())
+                .center()
+                .child(rect().width(Size::px(70.)).height(Size::px(90.)).corner_radius(rounded(8.)).background(tint))
+                .into_element(),
+            menu: Vec::new(),
+            rename: None,
+            enabled: true,
+            swatches: Vec::new(),
+            on_pick: None,
+            on_select: EventHandler::new(|()| {}),
+            on_action: EventHandler::new(|()| {}),
+        }
+        .into_element()
+    }
+
+    fn app() -> impl IntoElement {
+        crate::hooks::use_provide_station(crate::state::AppState::default);
+        let cards = [
+            card("Sunrise", "Equipped", true, false, Some(Badge::text("WORN", BadgeStyle::Accent)), Color::from_rgb(255, 196, 0)),
+            card("Galaxy", "Owned", false, true, Some(Badge::text("NEW", BadgeStyle::New)), Color::from_rgb(138, 90, 255)),
+            card("Cherry", "600 coins", false, false, None, Color::from_rgb(255, 160, 200)),
+            card("Frost", "400 coins", false, false, Some(Badge::text("SALE", BadgeStyle::Sale)), Color::from_rgb(150, 210, 255)),
+        ];
+        let mut row = rect().horizontal().width(Size::fill()).spacing(16.).content(Content::Flex);
+        for c in cards {
+            row = row.child(rect().width(Size::flex(1.)).height(Size::px(260.)).child(c));
+        }
+        rect()
+            .vertical()
+            .width(Size::fill())
+            .height(Size::fill())
+            .background(colors::page())
+            .padding(Gaps::new_all(28.))
+            .spacing(16.)
+            .child(label().text("Wardrobe").font_size(text_size(30.)).font_weight(FontWeight::BOLD).color(colors::fg_primary()))
+            .child(row)
+    }
+
+    #[test]
+    #[ignore]
+    fn wardrobe_shot() {
+        let path = std::env::var("SOLAR_WARDROBE_PNG").expect("SOLAR_WARDROBE_PNG");
+        use freya_testing::prelude::*;
+        let mut test = TestingRunner::new(app as fn() -> _, Size2D::new(980., 380.), |_| {}, 1.0).0;
+        test.poll(std::time::Duration::from_millis(16), std::time::Duration::from_millis(400));
+        test.render_to_file(path);
     }
 }

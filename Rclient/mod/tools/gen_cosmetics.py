@@ -1355,10 +1355,372 @@ item("xmas_snowman", _xmas_snowman, [("noise", "F4F8FF"), ("noise", "F4F8FF"), (
                                      ("noise", "D8241A"), ("noise", "D8241A"), ("noise", "1A1A1E"), ("noise", "1A1A1E")])
 
 
+# ---------------------------------------------------------------- 1.0.45 collection
+# Editions: an existing shape in a new colour theme. The id is "<base>_<theme>" (wings_phoenix_frost): main() builds
+# it with the base's model and the base's texture with every colour moved into the theme.
+import colorsys
+
+THEMES = {
+    # theme: (hue 0..1 or None, saturation x, value x)
+    "frost": (0.56, 0.55, 1.15), "inferno": (0.03, 1.25, 1.05), "toxic": (0.29, 1.2, 1.0), "royal": (0.77, 1.1, 0.95),
+    "midnight": (0.63, 0.9, 0.6), "candy": (0.92, 0.55, 1.2), "golden": (0.12, 1.1, 1.1), "aurora": (0.46, 1.1, 1.05),
+    "shadow": (None, 0.12, 0.55), "festive": ("festive", 1.1, 1.0), "ocean": (0.53, 1.1, 0.95), "sakura": (0.95, 0.45, 1.2),
+}
+
+
+def theme_hex(theme, h):
+    hue, sx, vx = THEMES[theme]
+    r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    hh, s, v = colorsys.rgb_to_hsv(r, g, b)
+    if hue == "festive":
+        # light colours turn red, dark ones pine green, near-white stays snowy
+        hue2 = 0.0 if v > 0.55 else 0.37
+        if s < 0.15 and v > 0.85:
+            hue2, s = 0.0, 0.05
+    else:
+        hue2 = hh if hue is None else (hue + (hh - 0.5) * 0.08) % 1.0
+    s2 = max(0.0, min(1.0, s * sx if s > 0.05 else s))
+    v2 = max(0.0, min(1.0, v * vx))
+    r2, g2, b2 = colorsys.hsv_to_rgb(hue2, s2, v2)
+    return "%02X%02X%02X" % (round(r2 * 255), round(g2 * 255), round(b2 * 255))
+
+
+def themed(swatches, theme):
+    out = []
+    for kind, *a in swatches:
+        if kind == "clear":
+            out.append((kind, theme_hex(theme, a[0]), *a[1:]))
+        else:
+            out.append((kind, *[theme_hex(theme, x) if isinstance(x, str) else x for x in a]))
+    return out
+
+
+def edition(cid):
+    """(base id, theme) for an edition id, or None."""
+    for theme in THEMES:
+        if cid.endswith("_" + theme) and cid[: -len(theme) - 1] in BUILD:
+            return cid[: -len(theme) - 1], theme
+    return None
+
+
+# ---- the Winter Wonder set: new shapes
+
+def _hat_santa():
+    """Red Santa hat: white fur band, a tip that flops to the side and a white bobble."""
+    m = M("head")
+    m.box(-4.7, -9.4, -4.7, 9.4, 2.2, 9.4, sw=2, inflate=0.1)
+    parent = m.cube((0, 0, 0), (0.01, 0.01, 0.01), pivot=(0, -9.4, 0), sw=0, name="hat")
+    step = 2.3
+    for k in range(4):
+        w = 8.2 * (1 - k / 4.6)
+        parent = m.cube((-w / 2, -step, -w / 2), (w, step, w), pivot=(0, 0 if k == 0 else -step, 0),
+                        rot=(0, 0, -26 if k >= 2 else -6 if k == 1 else 0), parent=parent, sw=0, name=f"c{k}")
+    m.cube((-1.3, -2.6, -1.3), (2.6, 2.6, 2.6), pivot=(0, -step + 0.4, 0), parent=parent, sw=2, name="bobble")
+    m.anim("sway", [7, 0.08], "c2")
+    return m
+
+
+def _hat_elf():
+    """Green elf hat with a red band and a golden bell on the curled tip."""
+    m = M("head")
+    m.box(-4.6, -9.0, -4.6, 9.2, 1.6, 9.2, sw=2)
+    parent = m.cube((0, 0, 0), (0.01, 0.01, 0.01), pivot=(0, -9.0, 0), sw=0, name="hat")
+    step = 2.4
+    for k in range(5):
+        w = 8.0 * (1 - k / 5.4)
+        parent = m.cube((-w / 2, -step, -w / 2), (w, step, w), pivot=(0, 0 if k == 0 else -step, 0),
+                        rot=(-30 if k >= 3 else -8 if k == 2 else 0, 0, 0), parent=parent, sw=0, name=f"c{k}")
+    bell = m.cube((-1, -0.5, -1), (2, 2, 2), pivot=(0, -step, 0), parent=parent, sw=4, glow=True, name="bell")
+    m.anim("sway", [14, 0.16], "bell")
+    m.anim("sway", [5, 0.09], "c3")
+    return m
+
+
+def _hat_star_topper():
+    """A glowing Christmas-tree star floating above your head, turning slowly."""
+    m = M("head")
+    s = m.cube((0, 0, 0), (0.01, 0.01, 0.01), pivot=(0, -13, 0), sw=0, name="star")
+    m.cube((-3.5, -0.9, -0.5), (7, 1.8, 1), parent=s, sw=0, glow=True)
+    m.cube((-0.9, -3.5, -0.5), (1.8, 7, 1), parent=s, sw=0, glow=True)
+    m.cube((-2.5, -0.7, -0.45), (5, 1.4, 0.9), rot=(0, 0, 45), parent=s, sw=2, glow=True)
+    m.cube((-2.5, -0.7, -0.45), (5, 1.4, 0.9), rot=(0, 0, -45), parent=s, sw=2, glow=True)
+    m.cube((-1.3, -1.3, -0.7), (2.6, 2.6, 1.4), parent=s, sw=2, glow=True)
+    m.anim("spin", [2, 1], "star")
+    m.anim("bob", [1.2, 0.07], "star")
+    m.anim("pulse", [0.75, 1.0, 0.2], "star")
+    return m
+
+
+def _hat_candle_crown():
+    """A golden crown of five candles with flickering flames."""
+    m = M("head")
+    m.box(-4.6, -9.6, -4.6, 9.2, 1.8, 9.2, sw=0, inflate=0.05)
+    for k, (x, z) in enumerate(((-3, -3), (3, -3), (0, -3.6), (-3, 3), (3, 3))):
+        m.box(x - 0.6, -13.6, z - 0.6, 1.2, 4, 1.2, sw=2)
+        f = m.cube((-0.4, -1.4, -0.4), (0.8, 1.4, 0.8), pivot=(x, -13.6, z), sw=4, glow=True, name=f"f{k}")
+        m.anim("pulse", [0.6, 1.0, 0.5 + k * 0.13], f)
+    return m
+
+
+def _hat_ornament():
+    """A big shiny Christmas bauble sitting on your head, with a golden cap and loop."""
+    m = M("head")
+    b = m.cube((0, 0, 0), (0.01, 0.01, 0.01), pivot=(0, -8, 0), rot=(0, 0, 8), sw=0, name="ball")
+    for w, h, y in ((4, 1, -1), (6, 1.2, -2.2), (7, 3, -5.2), (6, 1.2, -6.4), (4, 1, -7.4)):
+        m.cube((-w / 2, y, -w / 2), (w, h, w), parent=b, sw=0)
+    m.cube((-3.55, -4.6, -3.55), (7.1, 1, 7.1), parent=b, sw=4)
+    m.cube((-1.2, -8.6, -1.2), (2.4, 1.2, 2.4), parent=b, sw=4)
+    m.cube((-0.8, -9.8, -0.2), (1.6, 1.2, 0.4), parent=b, sw=4)
+    m.anim("sway", [5, 0.06], "ball")
+    return m
+
+
+def _hat_snowflake_halo():
+    """A turning snowflake of ice floating flat over your head."""
+    m = M("head")
+    s = m.cube((0, 0, 0), (0.01, 0.01, 0.01), pivot=(0, -11, 0), sw=0, name="flake")
+    for a in (0, 60, 120):
+        arm = m.cube((-5.5, -0.3, -0.5), (11, 0.6, 1), rot=(0, a, 0), parent=s, sw=0, glow=True)
+        for side in (-1, 1):
+            m.cube((-1.2, -0.25, -0.35), (2.4, 0.5, 0.7), pivot=(side * 3.6, 0, 0), rot=(0, 45, 0), parent=arm, sw=2, glow=True)
+    m.anim("spin", [3, 1], "flake")
+    m.anim("bob", [0.8, 0.06], "flake")
+    return m
+
+
+def _hat_present():
+    """A wrapped present worn as a hat: red box, gold ribbon and a big bow."""
+    m = M("head")
+    m.box(-4.4, -13, -4.4, 8.8, 5, 8.8, sw=0)
+    m.box(-0.8, -13.05, -4.5, 1.6, 5.1, 9, sw=4)
+    m.box(-4.5, -13.05, -0.8, 9, 5.1, 1.6, sw=4)
+    for ex in (-1, 1):
+        m.cube((-1.6, -2, -0.6), (3.2, 2, 1.2), pivot=(ex * 1.7, -13, 0), rot=(0, 0, ex * -30), sw=4)
+    m.box(-0.8, -14.2, -0.8, 1.6, 1.4, 1.6, sw=4)
+    return m
+
+
+def _hat_reindeer():
+    """A brown knitted cap with reindeer antlers and ears."""
+    m = M("head")
+    m.box(-4.5, -9.6, -4.5, 9, 2.4, 9, sw=0, inflate=0.1)
+    for ex in (-1, 1):
+        a = m.cube((-0.5, -5, -0.5), (1, 5, 1), pivot=(ex * 2.6, -9.4, 0), rot=(0, 0, ex * 22), sw=2, name=f"a{ex}")
+        m.cube((-0.4, -3, -0.4), (0.8, 3, 0.8), pivot=(0, -2.4, 0), rot=(0, 0, -ex * 48), parent=a, sw=2)
+        m.cube((-0.4, -2.4, -0.4), (0.8, 2.4, 0.8), pivot=(0, -4.5, 0), rot=(0, 0, ex * 38), parent=a, sw=2)
+        e = m.cube((-1.6 if ex > 0 else -1.2, -0.6, -0.4), (2.8, 1.2, 0.8), pivot=(ex * 4.6, -8.4, 0.4), rot=(0, 0, ex * -20), sw=0, name=f"e{ex}")
+        m.anim("sway", [ex * 7, 0.08], e)
+    return m
+
+
+def _pack_gift_sack():
+    """Santa's sack over your shoulder, tied at the top, presents peeking out."""
+    m = M("back")
+    m.box(-4.5, 1, 0, 9, 10, 5.5, sw=0, inflate=0.2)
+    m.box(-2, -0.6, 1.2, 4, 1.8, 3, sw=2)
+    for x, y, w, sw in ((-3.2, -2.6, 3, 4), (0.6, -3.4, 2.6, 6)):
+        m.box(x, y, 1.6, w, w, w * 0.8, sw=sw)
+    m.box(-0.4, 0, -0.3, 0.8, 11, 0.3, sw=2)
+    return m
+
+
+def _pack_xmas_tree():
+    """A little Christmas tree on your back with blinking lights and a star."""
+    m = M("back")
+    m.box(-0.8, 9, 0.3, 1.6, 3, 1.6, sw=2)
+    for k, (w, y) in enumerate(((9, 6), (7, 3), (5, 0), (3, -2.5))):
+        m.box(-w / 2, y, 1.1 - w / 4 + 0.6, w, 3, w / 2 + 0.4, sw=0)
+    for k, (x, y) in enumerate(((-3, 7), (2.6, 7.5), (-1.8, 4.2), (2, 3.6), (-0.6, 1.2), (1.2, -1.2), (-3.8, 8.4))):
+        lamp = m.cube((-0.45, -0.45, -0.45), (0.9, 0.9, 0.9), pivot=(x, y, 0.4), sw=(4, 6)[k % 2], glow=True, name=f"l{k}")
+        m.anim("pulse", [0.3, 1.0, 0.35 + k * 0.11], lamp)
+    star = m.cube((-1, -1, -0.4), (2, 2, 0.8), pivot=(0, -3.6, 1.1), rot=(0, 0, 45), sw=4, glow=True, name="star")
+    m.anim("pulse", [0.7, 1.0, 0.2], star)
+    return m
+
+
+def _pack_candy_canes():
+    """Two big crossed candy canes."""
+    m = M("back")
+    for ex in (-1, 1):
+        c = m.cube((-0.8, -12, -0.8), (1.6, 13, 1.6), pivot=(0, 10, 1.2), rot=(0, 0, ex * 24), sw=0, name=f"c{ex}")
+        m.cube((-0.8, -0.8, -0.8), (3.2, 1.6, 1.6) if ex > 0 else (3.2, 1.6, 1.6), pivot=(0 if ex > 0 else -2.4, -12, 0), parent=c, sw=0)
+        m.cube((-0.8, 0, -0.8), (1.6, 2.4, 1.6), pivot=(2.4 if ex > 0 else -2.4, -12, 0), parent=c, sw=0)
+    return m
+
+
+def _pack_snowglobe():
+    """A snow globe on your back: a tiny tree inside a glass ball on a wooden stand, snow drifting."""
+    m = M("back")
+    m.box(-3.5, 8, 0.5, 7, 2.4, 5, sw=2)
+    m.box(-3.6, 0.6, 0.3, 7.2, 7.4, 5.4, sw=0)
+    m.box(-0.6, 5, 2.4, 1.2, 3, 1.2, sw=4)
+    m.box(-1.8, 3, 1.8, 3.6, 2.4, 2.4, sw=4)
+    for k in range(5):
+        f = m.cube((-0.3, -0.3, -0.3), (0.6, 0.6, 0.6), pivot=(-2.4 + k * 1.2, 2 + (k % 2), 3), sw=6, glow=True, name=f"s{k}")
+        m.anim("bob", [2.5, 0.06 + k * 0.02], f)
+    return m
+
+
+def _pet_reindeer():
+    m = critter(body=(4, 4, 6), head=(3.5, 3.5, 4), ears="pointy", tail="puff", ear_sw=0)()
+    for ex in (-1, 1):
+        a = m.cube((-0.35, -3, -0.35), (0.7, 3, 0.7), pivot=(ex * 1, -1.75, 0.5), rot=(0, 0, ex * 20), parent="head", sw=2)
+        m.cube((-0.3, -1.8, -0.3), (0.6, 1.8, 0.6), pivot=(0, -1.6, 0), rot=(0, 0, -ex * 50), parent=a, sw=2)
+    m.cube((-0.6, -0.6, -0.6), (1.2, 1.2, 1.2), pivot=(0, 0.6, -2.1), parent="head", sw=4, glow=True)
+    return m
+
+
+def _pet_gingerbread():
+    """A gingerbread man with white icing buttons and a smile, hopping along."""
+    m = M("shoulder")
+    m.box(-2, -1.5, -0.6, 4, 4, 1.2, sw=0)
+    h = m.cube((-1.6, -3, -0.6), (3.2, 3, 1.2), pivot=(0, -1.5, 0), sw=0, name="head")
+    for ex in (-1, 1):
+        m.cube((-0.3, -0.3, -0.1), (0.6, 0.6, 0.2), pivot=(ex * 0.7, -1.9, -0.65), parent=h, sw=6)
+        arm = m.cube((0 if ex > 0 else -2, -0.6, -0.5), (2, 1.2, 1), pivot=(ex * 2, -0.8, 0), rot=(0, 0, ex * -25), sw=0, name=f"arm{ex}")
+        m.anim("sway", [ex * 20, 0.2], arm)
+        m.box(ex * 1 - 0.7, 2.5, -0.5, 1.4, 2.4, 1, sw=0)
+    m.cube((-0.8, -0.2, -0.1), (1.6, 0.4, 0.2), pivot=(0, -0.8, -0.65), parent=h, sw=2)
+    for y in (-0.6, 0.6):
+        m.box(-0.3, y, -0.75, 0.6, 0.6, 0.2, sw=2)
+    m.anim("bob", [1.6, 0.2])
+    m.anim("follow", [8])
+    return m
+
+
+def _pet_present():
+    """A little present with eyes that bounces after you; the lid hops when it lands."""
+    m = M("shoulder")
+    m.box(-2.2, -1.5, -2.2, 4.4, 3.6, 4.4, sw=0)
+    lid = m.cube((-2.5, -1, -2.5), (5, 1, 5), pivot=(0, -1.5, 0), sw=0, name="lid")
+    m.cube((-0.5, -0.05, -2.55), (1, 1.1, 5.1), parent=lid, sw=4)
+    for ex in (-1, 1):
+        m.cube((-1.2, -1.4, -0.4), (2.4, 1.4, 0.8), pivot=(ex * 0.9, -1, 0), rot=(0, 0, ex * -28), parent=lid, sw=4)
+        m.box(ex * 0.9 - 0.4, -0.4, -2.35, 0.8, 0.8, 0.2, sw=6)
+    m.box(-0.5, -1.5, -2.3, 1, 3.6, 4.6, sw=4)
+    m.anim("bob", [0.6, 0.4], "lid")
+    m.anim("bob", [1.8, 0.2])
+    m.anim("follow", [8])
+    return m
+
+
+def _pet_ornament():
+    """A glowing Christmas bauble that floats beside you and turns."""
+    m = M("shoulder")
+    b = m.cube((0, 0, 0), (0.01, 0.01, 0.01), sw=0, name="ball")
+    for w, h, y in ((2.4, 0.8, 1.6), (3.6, 0.8, 0.8), (4.2, 1.6, -0.8), (3.6, 0.8, -1.6), (2.4, 0.8, -2.4)):
+        m.cube((-w / 2, y, -w / 2), (w, h, w), parent=b, sw=0, glow=True)
+    m.cube((-2.15, -0.4, -2.15), (4.3, 0.8, 4.3), parent=b, sw=2, glow=True)
+    m.cube((-0.7, -3.2, -0.7), (1.4, 0.8, 1.4), parent=b, sw=4)
+    m.anim("spin", [2, 1], "ball")
+    m.anim("bob", [1.2, 0.1])
+    m.anim("follow", [8])
+    return m
+
+
+def _pet_polar_bear():
+    return critter(body=(6, 5, 7), head=(4.5, 4, 4), ears="round", bob=(0.8, 0.1))()
+
+
+def _pet_robin():
+    return critter(body=(4, 4, 4), head=(3, 3, 3), legs=False, wings="bird", tail="puff")()
+
+
+def _boots_ice_skates():
+    m = M("legs")
+    boot_shell(m, top=7, sw=0, sole_sw=2)
+    m.box(-0.3, 12, -3, 0.6, 1.4, 6, sw=4)
+    m.box(-0.3, 12.8, -3.6, 0.6, 0.6, 0.8, sw=4)
+    return m
+
+
+def _boots_elf():
+    m = M("legs")
+    boot_shell(m, top=8, sw=0, sole_sw=2)
+    toe = m.cube((-1, -0.8, -3), (2, 1.6, 3), pivot=(0, 11, -2), rot=(30, 0, 0), sw=0, name="toe")
+    bell = m.cube((-0.6, -0.6, -0.6), (1.2, 1.2, 1.2), pivot=(0, -1.2, -3), parent=toe, sw=4, glow=True, name="bell")
+    m.anim("sway", [10, 0.2], bell)
+    m.box(-2.1, 7.6, -2.1, 4.2, 1, 4.2, sw=2, inflate=0.35)
+    return m
+
+
+def _boots_snowshoes():
+    m = M("legs")
+    boot_shell(m, top=8, sw=0, sole_sw=2)
+    m.box(-3, 12, -4, 6, 0.5, 8, sw=4)
+    for z in (-2.5, 0, 2.5):
+        m.box(-3, 11.95, z - 0.2, 6, 0.6, 0.4, sw=2)
+    return m
+
+
+def _face_red_nose():
+    """A round glowing red nose."""
+    m = M("head")
+    n = m.cube((-1, -1, -1.2), (2, 2, 1.4), pivot=(0, -3.4, -4.1), sw=0, glow=True, name="nose")
+    m.anim("pulse", [0.7, 1.0, 0.18], n)
+    return m
+
+
+def _face_santa_beard():
+    """A big fluffy white beard and moustache."""
+    m = M("head")
+    m.box(-4.4, -3, -4.8, 8.8, 3.4, 1.2, sw=0, inflate=0.1)
+    m.box(-3.6, 0.4, -5.0, 7.2, 2.6, 1.4, sw=0)
+    m.box(-2.4, 3.0, -4.9, 4.8, 1.8, 1.2, sw=0)
+    for ex in (-1, 1):
+        m.cube((-1.6 if ex > 0 else -1.6, -0.6, -0.5), (3.2, 1.2, 1), pivot=(ex * 1.7, -3.2, -5.2), rot=(0, 0, ex * -12), sw=2)
+    return m
+
+
+WONDER = {
+    "hat_santa": (_hat_santa, pal("D8202A", "F6F6F6", "D8202A")),
+    "hat_elf": (_hat_elf, pal("2E9A4A", "D8202A", "FFD24A")),
+    "hat_star_topper": (_hat_star_topper, [("glow", "FFD23A"), ("glow", "FFD23A"), ("glow", "FFF4B0"), ("glow", "FFF4B0")]),
+    "hat_candle_crown": (_hat_candle_crown, [("sparkle", "E8B43A", "FFF4C2"), ("sparkle", "E8B43A", "FFF4C2"), ("noise", "F6F1E4"), ("noise", "F6F1E4"), ("glow", "FFB43A"), ("glow", "FFB43A")]),
+    "hat_ornament": (_hat_ornament, [("glow", "D8202A"), ("glow", "D8202A"), ("glow", "D8202A"), ("glow", "D8202A"), ("sparkle", "E8B43A", "FFF4C2"), ("sparkle", "E8B43A", "FFF4C2")]),
+    "hat_snowflake_halo": (_hat_snowflake_halo, [("glow", "BFEFFF"), ("glow", "BFEFFF"), ("glow", "FFFFFF"), ("glow", "FFFFFF")]),
+    "hat_present": (_hat_present, [("noise", "D8202A"), ("noise", "D8202A"), ("noise", "D8202A"), ("noise", "D8202A"), ("sparkle", "E8B43A", "FFF4C2"), ("sparkle", "E8B43A", "FFF4C2")]),
+    "hat_reindeer": (_hat_reindeer, [("knit", "7A4A2A", "8A5A34"), ("knit", "7A4A2A", "8A5A34"), ("noise", "D8C49A"), ("noise", "D8C49A")]),
+    "pack_gift_sack": (_pack_gift_sack, [("noise", "B8202A"), ("noise", "B8202A"), ("noise", "E8C88A"), ("noise", "E8C88A"), ("stripes", "2E9A4A", "FFD24A"), ("stripes", "2E9A4A", "FFD24A"), ("dots", "3A7AFF", "FFFFFF"), ("dots", "3A7AFF", "FFFFFF")]),
+    "pack_xmas_tree": (_pack_xmas_tree, [("noise", "1F7A3A"), ("noise", "1F7A3A"), ("noise", "6A4428"), ("noise", "6A4428"), ("glow", "FFD23A"), ("glow", "FFD23A"), ("glow", "FF3A4A"), ("glow", "FF3A4A")]),
+    "pack_candy_canes": (_pack_candy_canes, [("stripes", "E8202A", "FFFFFF"), ("stripes", "E8202A", "FFFFFF")]),
+    "pack_snowglobe": (_pack_snowglobe, [("clear", "D8F2FF", 90), ("clear", "D8F2FF", 90), ("noise", "6A4428"), ("noise", "6A4428"), ("noise", "1F7A3A"), ("noise", "1F7A3A"), ("glow", "FFFFFF"), ("glow", "FFFFFF")]),
+    "wings_snowflake": (wings(wing_shards, sws=[0, 2], count=6, length=11), [("glow", "CFF4FF"), ("glow", "CFF4FF"), ("glow", "FFFFFF"), ("glow", "FFFFFF")]),
+    "wings_tinsel": (wings(wing_feather, base_sw=0, tip_sw=2, rows=5, span=12), [("sparkle", "D8202A", "FFD24A"), ("sparkle", "D8202A", "FFD24A"), ("sparkle", "E8B43A", "FFFFFF"), ("sparkle", "E8B43A", "FFFFFF")]),
+    "pet_reindeer": (_pet_reindeer, pal("8A5A34", "D8C49A", "C8A878", "FF2A2A") + [("noise", "1A1A1A")]),
+    "pet_gingerbread": (_pet_gingerbread, pal("B8723A", "FFFFFF", "B8723A", "1A1A1A")),
+    "pet_present": (_pet_present, [("noise", "2E9A4A"), ("noise", "2E9A4A"), ("noise", "2E9A4A"), ("noise", "2E9A4A"), ("noise", "D8202A"), ("noise", "D8202A"), ("noise", "1A1A1A"), ("noise", "1A1A1A")]),
+    "pet_ornament": (_pet_ornament, [("glow", "3A7AFF"), ("glow", "3A7AFF"), ("glow", "FFFFFF"), ("glow", "FFFFFF"), ("sparkle", "E8B43A", "FFF4C2"), ("sparkle", "E8B43A", "FFF4C2")]),
+    "pet_polar_bear": (_pet_polar_bear, pal("F4F6FA", "F4F6FA", "DADDE6", "1A1A1A")),
+    "pet_robin": (_pet_robin, pal("7A5A3A", "E8502A", "7A5A3A", "1A1A1A") + [("noise", "6A4A2A")]),
+    "aura_snowfall": (orbit_aura("plus", 10, 9, 6, 0.02, bob=[9, 0.05], spin=[3, 2], size=0.7), [("glow", "F4FAFF"), ("glow", "F4FAFF")]),
+    "aura_xmas_lights": (orbit_aura("cube", 12, 8, 10, 0.03, bob=[1, 0.1], size=0.9), [("check", "FF3A4A", "3AFF7A"), ("check", "FFD23A", "3A7AFF")]),
+    "aura_gifts": (orbit_aura("cube", 5, 9, 14, 0.025, bob=[2, 0.08], spin=[3, 1], size=1.8), [("stripes", "D8202A", "FFD24A"), ("stripes", "2E9A4A", "FFFFFF")]),
+    "aura_candy_canes": (orbit_aura("flat", 6, 9, 8, 0.04, bob=[3, 0.09], spin=[5, 2], size=1.4), [("stripes", "E8202A", "FFFFFF"), ("stripes", "E8202A", "FFFFFF")]),
+    "aura_northern_lights": (orbit_aura("petal", 8, 10, 2, 0.015, bob=[2, 0.04], size=2.2), [("clear", "3AFFB0", 150), ("clear", "8A6BFF", 150)]),
+    "boots_ice_skates": (_boots_ice_skates, pal("F4F4F6", "3A3A40", "C8D2DC")),
+    "boots_elf": (_boots_elf, pal("2E9A4A", "D8202A", "FFD24A")),
+    "boots_snowshoes": (_boots_snowshoes, pal("6A4428", "3A2A1A", "C8A878")),
+    "face_red_nose": (_face_red_nose, [("glow", "FF2A2A"), ("glow", "FF2A2A")]),
+    "face_santa_beard": (_face_santa_beard, pal("F6F6F6", "E8E8EC")),
+}
+for _id, (_b, _t) in WONDER.items():
+    item(_id, _b, _t)
+
+# 1.0.46 Legends collection lives in its own file
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "legends.py"), encoding="utf-8").read())
+# 1.0.47: Mythic Realms, Neon Future, Wild Nature, Sweet Party
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "collections_1047.py"), encoding="utf-8").read())
+
+
 def main():
     with open(CATALOG, encoding="utf-8") as f:
         catalog = json.load(f)
     wanted = [i for i in catalog + WINTER if i["slot"] in ("hat", "aura", "boots", "back", "face", "pet")]
+    for i in wanted:
+        ed = edition(i["id"]) if i["id"] not in BUILD else None
+        if ed:
+            item(i["id"], BUILD[ed[0]], themed(TEX[ed[0]], ed[1]))
     missing = [i["id"] for i in wanted if i["id"] not in BUILD]
     if missing:
         raise SystemExit(f"no builder for: {missing}")

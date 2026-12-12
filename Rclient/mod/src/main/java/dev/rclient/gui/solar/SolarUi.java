@@ -85,6 +85,11 @@ public final class SolarUi {
         return s.substring(0, end) + "…";
     }
 
+    /** Like {@link #fit} for text drawn in bold, which is a pixel wider per letter. */
+    public static String fitBold(Font font, String s, int max) {
+        return fit(font, s, max - s.length());
+    }
+
     public static void openLink(Screen from, String url) {
         ConfirmLinkScreen.confirmLinkNow(from, URI.create(url));
     }

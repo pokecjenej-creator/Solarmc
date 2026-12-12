@@ -36,13 +36,22 @@ public final class CapeCatalog {
             // 1.0.40 Wexro's own cape (his 64x32 texture; server special-capes.ts lets only him wear it)
             "cape_wexro",
             // 1.0.35 advent calendar, door 24 (cosmetics/make-winter-cape.py)
-            "xmas_snow_cape");
+            "xmas_snow_cape",
+            // 1.0.45 (cosmetics/make-anim-capes.py)
+            "anim_xmas_lights", "anim_snow_night", "anim_fireplace", "anim_tree_lights", "anim_shooting_star",
+            "anim_matrix", "anim_bubbles", "anim_disco", "anim_candle", "anim_lighthouse",
+            "cape_xmas_tree", "cape_gingerbread", "cape_candy_cane", "cape_present", "cape_reindeer", "cape_snowflake",
+            "cape_ornaments", "cape_north_pole", "cape_sweater", "cape_holly", "cape_palms", "cape_cherry_tree",
+            "cape_volcano", "cape_deep_sea", "cape_neon_grid", "cape_tiger", "cape_skyline", "cape_ice_cream",
+            "cape_lemon", "cape_chess");
 
     /** Animated capes: id -> frame count (textures capes/&lt;id&gt;_&lt;n&gt;.png, made by cosmetics/make-anim-capes.py). */
     public static final Map<String, Integer> ANIMATED = Stream.concat(
             Stream.of("anim_plasma", "anim_pulse", "anim_rain", "anim_inferno", "anim_aurora", "anim_galaxy", "anim_waves",
                     "anim_fireworks", "anim_lava_lamp", "anim_storm", "anim_warp", "anim_rainbow", "anim_winter",
-                    "anim_heartbeat", "anim_swirl").map(id -> Map.entry(id, 8)),
+                    "anim_heartbeat", "anim_swirl", "anim_xmas_lights", "anim_snow_night", "anim_fireplace",
+                    "anim_tree_lights", "anim_shooting_star", "anim_matrix", "anim_bubbles", "anim_disco", "anim_candle",
+                    "anim_lighthouse").map(id -> Map.entry(id, 8)),
             // the special capes are HD (640x320) with 16 frames, a 2 second loop
             Stream.concat(
                     Stream.of("cape_beta", "cape_admin", "cape_owner", "cape_myval", "xmas_snow_cape", "cape_solar_plus").map(id -> Map.entry(id, 16)),

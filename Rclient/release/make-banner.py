@@ -3,6 +3,8 @@
 Dark sunrise background, the Solar sun, "SOLAR CLIENT <version>" and up to three lines of the notes.
 """
 import os
+import random
+import re
 import sys
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -32,6 +34,15 @@ def main():
         for x in range(W):
             px[x, y] = tuple(c)
 
+    # the last stars of the night (fixed seed: the same picture every run)
+    rnd = random.Random(7)
+    d0 = ImageDraw.Draw(img)
+    for _ in range(70):
+        x, y = rnd.randrange(W), rnd.randrange(0, 230)
+        a = rnd.randrange(90, 230)
+        s = 2 if rnd.random() < 0.8 else 3
+        d0.rectangle((x, y, x + s - 1, y + s - 1), fill=(min(255, 40 + a), min(255, 30 + a), min(255, 20 + a * 3 // 4)))
+
     # glowing sun on the right, half under the horizon
     glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     g = ImageDraw.Draw(glow)
@@ -55,11 +66,26 @@ def main():
     d.text((156, 66), "SOLAR CLIENT", font=font("Poppins-Bold.ttf", 34), fill=(255, 243, 196))
     d.text((60, 140), f"Update {version}", font=font("Poppins-ExtraBold.ttf", 92), fill=(255, 196, 0))
     lines = [l.strip().lstrip("-* ").strip() for l in notes.splitlines() if l.strip() and not l.strip().startswith("#")]
+    # "Launcher: ..." prefixes read as noise in three short lines
+    lines = [re.sub(r"^(Launcher|Game|In game|Mod):\s*", "", l, flags=re.I) for l in lines]
+    lines = [l[:1].upper() + l[1:] for l in lines]
     small = font("Poppins-Medium.ttf", 24)
     for i, line in enumerate(lines[:3]):
-        if len(line) > 50:
-            line = line[:48].rstrip() + "..."
-        d.text((66, 268 + i * 34), line, font=small, fill=(255, 243, 196))
+        if len(line) > 48:
+            line = line[:46].rstrip() + "..."
+        y = 268 + i * 34
+        cy0 = y + 17
+        d.polygon([(70, cy0 - 6), (76, cy0), (70, cy0 + 6), (64, cy0)], fill=(255, 122, 26))
+        d.text((88, y), line, font=small, fill=(255, 243, 196))
+    # every update is built for all three systems
+    chip = font("Poppins-Bold.ttf", 18)
+    x = W - 48
+    for name in reversed(["Windows", "macOS", "Linux"]):
+        w = d.textlength(name, font=chip) + 28
+        x -= w
+        d.rounded_rectangle((x, 56, x + w, 92), radius=18, outline=(255, 196, 0), width=2, fill=(42, 22, 38))
+        d.text((x + 14, 61), name, font=chip, fill=(255, 196, 0))
+        x -= 10
     img.save(out, optimize=True)
     print(out)
 

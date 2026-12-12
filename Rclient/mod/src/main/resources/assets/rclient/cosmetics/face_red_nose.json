@@ -1,0 +1,1 @@
+{"id":"face_red_nose","slot":"face","attach":"head","parts":[{"name":"nose","origin":[-1,-1,-1.2],"size":[2,2,1.4],"pivot":[0,-3.4,-4.1],"rot":[0,0,0],"swatch":0,"glow":true}],"anims":[{"type":"pulse","args":[0.7,1.0,0.18],"part":"nose"}]}

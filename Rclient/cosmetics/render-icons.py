@@ -312,6 +312,16 @@ def emote_item(path):
     return {"id": e["id"], "slot": "emote", "quads": quads}
 
 
+def duo_icon(img):
+    """Emotes for two: the figure and its mirror image facing each other."""
+    size = img.size[0]
+    fig = img.resize((int(size * 0.78), int(size * 0.78)), Image.LANCZOS)
+    out = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    out.alpha_composite(fig, (int(-size * 0.06), int(size * 0.14)))
+    out.alpha_composite(fig.transpose(Image.FLIP_LEFT_RIGHT), (int(size * 0.28), int(size * 0.14)))
+    return out
+
+
 def main():
     only = set(sys.argv[1:])
     with open(DUMP, encoding="utf-8") as f:
@@ -324,6 +334,8 @@ def main():
         if only and item["id"] not in only:
             continue
         img = render(item)
+        if img is not None and item["id"].startswith("duo_"):
+            img = duo_icon(img)
         if img is None:
             print("no geometry:", item["id"])
             continue

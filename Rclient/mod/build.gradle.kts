@@ -133,6 +133,7 @@ stonecutter {
         replace("KeyBindingHelper.registerKeyBinding(", "KeyMappingHelper.registerKeyMapping(")
         replace("KeyBindingHelper.getBoundKeyOf(", "KeyMappingHelper.getBoundKeyOf(")
         replace("ScreenEvents.afterRender(", "ScreenEvents.afterExtract(")
+        replace("ScreenEvents.beforeRender(", "ScreenEvents.beforeExtract(")
         replace("public void render(", "public void extractRenderState(")
         replace("super.render(ctx", "super.extractRenderState(ctx")
         replace("public void renderBackground(", "public void extractBackground(")
@@ -143,6 +144,7 @@ stonecutter {
     }
     replacements.string(current.parsed >= "26.2") {
         replace("mc.screen", "mc.gui.screen()")
+        replace("mc.getOverlay()", "mc.gui.overlay()")
         replace("mc.setScreen(", "mc.gui.setScreen(")
         replace("minecraft.setScreen(", "minecraft.gui.setScreen(")
         replace("Items.LIME_STAINED_GLASS_PANE", "Items.STAINED_GLASS_PANE.lime()")

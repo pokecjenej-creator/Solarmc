@@ -13,6 +13,8 @@ HERE = Path(__file__).resolve().parent
 CATALOG = HERE / "catalog.json"
 SLOTS = ("cape", "hat", "aura", "boots", "back", "pet", "face", "emote")
 ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,30}$")
+# 1.0.47 collections (an item may belong to one; the store groups by it)
+COLLECTIONS = ("mythic", "neon", "nature", "sweet")
 
 
 def load():
@@ -41,6 +43,8 @@ def validate(items):
         lo, hi = (200, 600) if i.get("slot") == "emote" else (250, 1300)
         if not isinstance(i.get("price"), int) or not lo <= i["price"] <= hi:
             errors.append(f"{where}: price out of range")
+        if "collection" in i and i["collection"] not in COLLECTIONS:
+            errors.append(f"{where}: unknown collection {i['collection']}")
         if i.get("slot") == "cape" and len(str(i.get("id"))) > 20:
             errors.append(f"{where}: cape ids are at most 20 characters (upload rule)")
     return errors
@@ -54,7 +58,7 @@ def server_ts(items):
         "export const NEW_ITEMS: Item[] = [",
     ]
     for i in items:
-        lines.append("  " + json.dumps({k: i[k] for k in ("id", "slot", "name", "price", "description")}) + ",")
+        lines.append("  " + json.dumps({k: i[k] for k in ("id", "slot", "name", "price", "description", "collection") if k in i}) + ",")
     lines.append("];")
     return "\n".join(lines) + "\n"
 

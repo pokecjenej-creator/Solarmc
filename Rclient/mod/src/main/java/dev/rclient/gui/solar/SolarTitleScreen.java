@@ -39,6 +39,12 @@ public class SolarTitleScreen extends Screen {
 
     private int panelTop, panelBottom;
 
+    /** The intro (sun drops in, rays, buttons fly in one after another) plays the first time this session. */
+    private static boolean introPlayed;
+    private static long introStart;
+    private static final long INTRO_MS = 1800;
+    private static final int RAYS = 12;
+
     public SolarTitleScreen() {
         super(Component.literal("SolarMC"));
     }
@@ -112,9 +118,53 @@ public class SolarTitleScreen extends Screen {
             if (!log.isEmpty() && width >= BTN_W + 2 * cardW + 40) {
                 addRenderableWidget(new NewsCard(width - 4 - cardW, 4 + 2 * (20 + GAP), cardW, log.get(0), () -> { Minecraft mc = Minecraft.getInstance(); mc.setScreen(SolarScreens.changelog(this)); }));
             }
+            if (!introPlayed) scheduleReveals();
         } catch (Throwable t) {
             fail(t);
         }
+    }
+
+    /**
+     * Buttons fly in one after another once the intro starts: the menu first, top to bottom, then the cards and corner
+     * buttons. Until then (the loading screen is still fading out over this one) they wait out of sight.
+     */
+    private void scheduleReveals() {
+        long base = introStart == 0 ? Long.MAX_VALUE / 4 : introStart;
+        List<SolarButton> buttons = new java.util.ArrayList<>();
+        for (var child : children()) if (child instanceof SolarButton b) buttons.add(b);
+        buttons.sort(java.util.Comparator.comparingInt((SolarButton b) -> isCorner(b) ? 1 : 0)
+                .thenComparingInt(SolarButton::getY).thenComparingInt(SolarButton::getX));
+        for (int i = 0; i < buttons.size(); i++) buttons.get(i).revealAt(base + 420 + i * 45L);
+    }
+
+    /** Starts the intro when nothing covers this screen any more. */
+    private void startIntroWhenVisible() {
+        if (introPlayed || introStart != 0) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.getOverlay() != null || mc.screen != this) return;
+        introStart = System.currentTimeMillis();
+        scheduleReveals();
+    }
+
+    private boolean isCorner(SolarButton b) {
+        return b.getY() < panelTop - 8;
+    }
+
+    /** 0..1 progress of the intro between {@code from} and {@code to} ms after it starts (1 once it has played). */
+    private static float intro(long from, long to) {
+        if (introPlayed) return 1f;
+        if (introStart == 0) return 0f;
+        float p = (System.currentTimeMillis() - introStart - from) / (float) (to - from);
+        return Math.max(0f, Math.min(1f, p));
+    }
+
+    private static float easeOutBack(float p) {
+        float c = 1.6f;
+        return 1 + (c + 1) * (float) Math.pow(p - 1, 3) + c * (float) Math.pow(p - 1, 2);
+    }
+
+    private static float easeOutCubic(float p) {
+        return 1 - (1 - p) * (1 - p) * (1 - p);
     }
 
     private void add(int x, int y, int w, Icon icon, String label, Supplier<Screen> next) {
@@ -144,6 +194,7 @@ public class SolarTitleScreen extends Screen {
     @Override
     public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
         try {
+            startIntroWhenVisible();
             super.render(ctx, mouseX, mouseY, delta);
             drawBranding(ctx);
         } catch (Throwable t) {
@@ -159,8 +210,13 @@ public class SolarTitleScreen extends Screen {
     }
 
     private void drawPanel(GuiGraphics ctx) {
-        int x = (width - BTN_W) / 2 - 10;
-        SolarUi.panel(ctx, x, panelTop, BTN_W + 20, panelBottom - panelTop);
+        if (!introPlayed && introStart != 0 && System.currentTimeMillis() - introStart > INTRO_MS) introPlayed = true;
+        // the panel opens from its middle before the buttons fly in
+        float open = easeOutCubic(intro(250, 650));
+        if (open <= 0) return;
+        int x = (width - BTN_W) / 2 - 10, full = panelBottom - panelTop;
+        int hgt = Math.max(2, Math.round(full * open));
+        SolarUi.panel(ctx, x, panelTop + (full - hgt) / 2, BTN_W + 20, hgt);
     }
 
     private void drawBranding(GuiGraphics ctx) {
@@ -172,20 +228,75 @@ public class SolarTitleScreen extends Screen {
         int titleW = (int) (font.width(title) * scale);
         int total = LOGO_SIZE + 8 + titleW;
         int lx = (width - total) / 2;
-        Gfx.blit(ctx, LOGO, lx, top, 0, 0, LOGO_SIZE, LOGO_SIZE, 512, 512, 512, 512, 0xFFFFFFFF);
-        if (WinterLook.on()) WinterLook.hatOnLogo(ctx, lx, top, LOGO_SIZE, 1f);
-        Gfx.push(ctx);
-        Gfx.translate(ctx, lx + LOGO_SIZE + 8, top + (LOGO_SIZE - 8 * scale) / 2f);
-        Gfx.scale(ctx, scale);
-        ctx.drawString(font, title, 0, 0, Theme.wave(0), true);
-        Gfx.pop(ctx);
-        String tagline = "Faster Minecraft. Nothing that gets you banned.";
-        ctx.drawString(font, tagline, (width - font.width(tagline)) / 2, top + LOGO_SIZE + 6 - bob, Theme.TEXT_DIM, false);
+
+        // the sun drops in with a little overshoot, light rays turn behind it
+        float drop = intro(0, 650);
+        float sun = drop <= 0 ? 0 : easeOutBack(drop);
+        float cx = lx + LOGO_SIZE / 2f, cy = top + LOGO_SIZE * 0.58f - (1 - sun) * 46f;
+        drawRays(ctx, cx, cy, now, easeOutCubic(intro(200, 1000)));
+        if (drop > 0) {
+            float s = 0.4f + 0.6f * sun;
+            Gfx.push(ctx);
+            Gfx.translate(ctx, cx, cy);
+            Gfx.scale(ctx, s);
+            Gfx.translate(ctx, -LOGO_SIZE / 2f, -LOGO_SIZE * 0.58f);
+            Gfx.blit(ctx, LOGO, 0, 0, 0, 0, LOGO_SIZE, LOGO_SIZE, 512, 512, 512, 512,
+                    Theme.withAlpha(0xFFFFFF, Math.min(1f, drop * 2.5f)));
+            if (WinterLook.on() && drop >= 1) WinterLook.hatOnLogo(ctx, 0, 0, LOGO_SIZE, 1f);
+            Gfx.pop(ctx);
+        }
+
+        // the name pops in letter by letter
+        float letters = intro(350, 950);
+        if (letters > 0) {
+            float tx = lx + LOGO_SIZE + 8, ty = top + (LOGO_SIZE - 8 * scale) / 2f;
+            int n = title.length();
+            float x = 0;
+            for (int i = 0; i < n; i++) {
+                String ch = title.substring(i, i + 1);
+                float lp = Math.max(0f, Math.min(1f, letters * (n + 3) / 4f - i / 4f));
+                float cw = font.width(ch);
+                if (lp > 0.04f) {
+                    float ls = easeOutBack(lp);
+                    Gfx.push(ctx);
+                    Gfx.translate(ctx, tx + (x + cw / 2f) * scale, ty + 4 * scale + (1 - lp) * 10f);
+                    Gfx.scale(ctx, scale * ls);
+                    ctx.drawString(font, ch, -Math.round(cw / 2f), -4, Theme.wave(i * 120L), true);
+                    Gfx.pop(ctx);
+                }
+                x += cw;
+            }
+        }
+        if (intro(800, 1200) > 0.1f) {
+            String tagline = "Faster Minecraft. Nothing that gets you banned.";
+            int a = Math.round(intro(800, 1200) * 255);
+            ctx.drawString(font, tagline, (width - font.width(tagline)) / 2, top + LOGO_SIZE + 6 - bob,
+                    a << 24 | (Theme.TEXT_DIM & 0xFFFFFF), false);
+        }
 
         String left = RClient.NAME + " " + RClient.VERSION;
         ctx.drawString(font, left, 4, height - 12, Theme.TEXT_DIM, false);
         String right = "Copyright Mojang AB. Do not distribute!";
         ctx.drawString(font, right, width - font.width(right) - 4, height - 12, Theme.TEXT_DIM, false);
+    }
+
+    /** Soft light rays turning slowly behind the sun: dots along each ray, fading outwards (no pose rotation). */
+    private static void drawRays(GuiGraphics ctx, float cx, float cy, long now, float alpha) {
+        if (alpha <= 0) return;
+        float t = (now % 3_600_000L) / 1000f; // an hour's loop: epoch seconds are too big for a float
+        for (int i = 0; i < RAYS; i++) {
+            float pulse = 0.5f + 0.5f * (float) Math.sin(t * 1.3f + i * 1.7f);
+            double ang = Math.toRadians(t * 6f + i * (360f / RAYS));
+            float dx = (float) Math.cos(ang), dy = (float) Math.sin(ang);
+            int len = 44 + (i % 3) * 14, size = 2 + (i % 2);
+            for (int r = 12; r < len; r += 2) {
+                float fall = 1 - (r - 12f) / (len - 12f);
+                int a = Math.round(255 * alpha * (0.10f + 0.12f * pulse) * fall);
+                if (a <= 2) continue;
+                int px = Math.round(cx + dx * r), py = Math.round(cy + dy * r);
+                ctx.fill(px - size / 2, py - size / 2, px - size / 2 + size, py - size / 2 + size, a << 24 | 0xFFC400);
+            }
+        }
     }
 
     @Override
@@ -220,13 +331,15 @@ public class SolarTitleScreen extends Screen {
         protected void drawSolar(GuiGraphics ctx) {
             Font font = Minecraft.getInstance().font;
             int x = getX(), y = getY(), w = getWidth(), h = getHeight();
-            ctx.fill(x, y, x + w, y + h, hot() ? 0xCC241E14 : 0xAA000000);
-            ctx.fill(x, y, x + 2, y + h, Theme.YELLOW);
-            if (hot()) Gfx.outline(ctx, x, y, w, h, Theme.YELLOW);
+            float k = hover();
+            ctx.fill(x, y, x + w, y + h, fade(Theme.lerp(0xAA000000, 0xCC241E14, k)));
+            ctx.fill(x, y, x + 2, y + h, fade(Theme.YELLOW));
+            if (k > 0.02f) Gfx.outline(ctx, x, y, w, h, fade(Theme.withAlpha(Theme.YELLOW, k)));
+            if (!textVisible()) return;
             Branding.drawHead(ctx, x + 6, y + 5, 20);
-            ctx.drawString(font, Branding.playerName(), x + 32, y + 5, Theme.TEXT, true);
-            ctx.drawString(font, "Switch account", x + 32, y + 17, hot() ? Theme.YELLOW_LIGHT : Theme.TEXT_DIM, false);
-            Icon.ACCOUNTS.draw(ctx, x + w - 19, y + 7, hot() ? Theme.YELLOW : 0xFF6A6A6A);
+            ctx.drawString(font, Branding.playerName(), x + 32, y + 5, fade(Theme.TEXT), true);
+            ctx.drawString(font, "Switch account", x + 32, y + 17, fade(Theme.lerp(Theme.TEXT_DIM, Theme.YELLOW_LIGHT, k)), false);
+            Icon.ACCOUNTS.draw(ctx, x + w - 19, y + 7, fade(Theme.lerp(0xFF6A6A6A, Theme.YELLOW, k)));
         }
     }
 
@@ -243,21 +356,23 @@ public class SolarTitleScreen extends Screen {
         protected void drawSolar(GuiGraphics ctx) {
             Font font = Minecraft.getInstance().font;
             int x = getX(), y = getY(), w = getWidth(), h = getHeight();
-            ctx.fill(x, y, x + w, y + h, hot() ? 0xCC241E14 : 0x99000000);
-            ctx.fill(x, y, x + w, y + 1, Theme.YELLOW);
-            if (hot()) Gfx.outline(ctx, x, y, w, h, Theme.YELLOW);
-            Icon.CHANGELOG.draw(ctx, x + 4, y + 4, Theme.YELLOW);
-            ctx.drawString(font, "What's new · " + release.version(), x + 24, y + 8, Theme.YELLOW, true);
+            float k = hover();
+            ctx.fill(x, y, x + w, y + h, fade(Theme.lerp(0x99000000, 0xCC241E14, k)));
+            ctx.fill(x, y, x + w, y + 1, fade(Theme.YELLOW));
+            if (k > 0.02f) Gfx.outline(ctx, x, y, w, h, fade(Theme.withAlpha(Theme.YELLOW, k)));
+            if (!textVisible()) return;
+            Icon.CHANGELOG.draw(ctx, x + 4, y + 4, fade(Theme.YELLOW));
+            ctx.drawString(font, "What's new · " + release.version(), x + 24, y + 8, fade(Theme.YELLOW), true);
             List<String> entries = release.allEntries();
             int ly = y + 24;
             if (!entries.isEmpty()) {
                 var lines = font.split(Component.literal(entries.get(0)), w - 10);
                 for (int i = 0; i < Math.min(2, lines.size()); i++, ly += 10) {
-                    ctx.drawString(font, lines.get(i), x + 5, ly, Theme.TEXT, false);
+                    ctx.drawString(font, lines.get(i), x + 5, ly, fade(Theme.TEXT), false);
                 }
             }
             String more = entries.size() > 1 ? "+" + (entries.size() - 1) + " more · click to read" : "Click to read";
-            ctx.drawString(font, more, x + 5, y + h - 11, hot() ? Theme.YELLOW_LIGHT : Theme.TEXT_DIM, false);
+            ctx.drawString(font, more, x + 5, y + h - 11, fade(Theme.lerp(Theme.TEXT_DIM, Theme.YELLOW_LIGHT, k)), false);
         }
     }
 }
