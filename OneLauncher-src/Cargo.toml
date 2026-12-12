@@ -182,14 +182,14 @@ debug = false
 split-debuginfo = "unpacked"
 strip = false
 
-[profile.release]
-codegen-units = 1
-debug = "line-tables-only"
-lto = "fat"
-opt-level = 3
-panic = "abort"
-split-debuginfo = "packed"
-strip = true
+[profile.rclient]
+inherits = "release"
+codegen-units = 16
+lto = "thin"
+debug = false
+split-debuginfo = "off"
+strip = false
+
 
 # Rclient: fast optimized build (thin LTO, all cores) for local builds.
 [profile.rclient]
