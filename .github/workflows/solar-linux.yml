@@ -71,6 +71,10 @@ jobs:
       - name: Build and package AppImage
         env:
           SOLAR_BUILD_DIR: ${{ github.workspace }}/OneLauncher-src
+          SOLAR_CLIENT_SECRET: ${{ inputs.solar_client_secret }}
+          # the updater key: with it the AppImage gets the .sig running launchers check before they update
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.UPDATER_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATER_KEY_PASSWORD }}
         run: |
           (
             while true; do
