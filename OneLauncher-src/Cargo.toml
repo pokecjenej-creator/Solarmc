@@ -190,15 +190,6 @@ debug = false
 split-debuginfo = "off"
 strip = false
 
-
-# Rclient: fast optimized build (thin LTO, all cores) for local builds.
-[profile.rclient]
-inherits = "release"
-codegen-units = 16
-lto = "thin"
-debug = false
-split-debuginfo = "off"
-
 [profile.release-profiling]
 inherits = "release"
 
