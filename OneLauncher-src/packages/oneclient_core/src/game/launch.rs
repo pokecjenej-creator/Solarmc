@@ -450,6 +450,11 @@ async fn start(
         java.major,
     )?;
 
+    // Solar Client attestation secret — baked at build time via SOLAR_CLIENT_SECRET env var.
+    // Must match SOLAR_CLIENT_SECRET on the Deno verification server.
+    const SOLAR_CLIENT_SECRET: &str = env!("SOLAR_CLIENT_SECRET");
+    jvm_args.push(format!("-Dsolarclient.solarSecret={SOLAR_CLIENT_SECRET}"));
+
     let mods_dir = paths::cluster_mods_dir(&cluster.folder_name)?;
     if let Some(arg) = crate::game::mods_folder_argument(
         cluster.mc_loader,
@@ -517,7 +522,16 @@ async fn start(
         cwd = %cwd.display(),
         "spawning minecraft process"
     );
-    tracing::debug!(cluster_id, ?jvm_args, main_class = %version_info.main_class, "jvm arguments");
+    let censored_jvm_args: Vec<String> = jvm_args
+        .iter()
+        .map(|a| oneclient_cluster::logs::censor(a).to_string())
+        .collect();
+    tracing::debug!(
+        cluster_id,
+        ?censored_jvm_args,
+        main_class = %version_info.main_class,
+        "jvm arguments"
+    );
 
     let (mut command, wrapper) = base_command(&profile, &java.absolute_path);
 

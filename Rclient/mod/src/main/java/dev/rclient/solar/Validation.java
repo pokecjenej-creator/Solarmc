@@ -30,7 +30,7 @@ import java.util.concurrent.CompletableFuture;
  *   <li>The key is stored in {@link #key()} and can be sent to the Minecraft server (e.g. via chat or a custom plugin channel).</li>
  * </ol>
  *
- * <p>The secret is read from the {@code rclient.solarSecret} system property. It is never committed to the repo
+ * <p>The secret is read from the {@code solarclient.solarSecret} system property. It is never committed to the repo
  * and never sent over the network; only the HMAC signature is transmitted. If the property is unset, attestation
  * is silently disabled.
  */
@@ -45,7 +45,7 @@ public final class Validation {
     private static final String ENDPOINT = "https://api.solarmc.fun";
 
     /** Embedded secret shared only between Solar Client and the Deno server. */
-    private static final String SECRET = System.getProperty("rclient.solarSecret", "");
+    private static final String SECRET = System.getProperty("solarclient.solarSecret", "");
 
     /** The last validation key obtained, or null if none has been obtained yet. */
     private static volatile String key;
@@ -68,7 +68,7 @@ public final class Validation {
     /** Fetch a fresh validation key for the current player. Safe to call repeatedly; in-flight calls are ignored. */
     public static void refresh(Minecraft mc) {
         if (!isEnabled()) {
-            error = "Solar Client attestation not configured (set -Drclient.solarSecret).";
+            error = "Solar Client attestation not configured (set -Dsolarclient.solarSecret).";
             return;
         }
         String token = mc.getUser().getAccessToken();
@@ -87,48 +87,52 @@ public final class Validation {
         String uuidHex = uuid.toString().replace("-", "");
 
         CompletableFuture.supplyAsync(() -> {
-            // Step 1: get a one-time challenge nonce from the Deno server
-            HttpRequest challengeReq = HttpRequest.newBuilder()
-                    .uri(URI.create(ENDPOINT + "/verification/challenge"))
-                    .timeout(Duration.ofSeconds(10))
-                    .GET()
-                    .build();
-            HttpResponse<String> challengeRes = HTTP.send(challengeReq, HttpResponse.BodyHandlers.ofString());
-            if (challengeRes.statusCode() < 200 || challengeRes.statusCode() >= 300) {
-                throw new RuntimeException("Challenge failed: HTTP " + challengeRes.statusCode());
-            }
-            JsonObject challengeJson = JsonParser.parseString(challengeRes.body()).getAsJsonObject();
-            String nonce = challengeJson.get("nonce").getAsString();
-            if (nonce.isEmpty()) {
-                throw new RuntimeException("Challenge response missing nonce.");
-            }
+            try {
+                // Step 1: get a one-time challenge nonce from the Deno server
+                HttpRequest challengeReq = HttpRequest.newBuilder()
+                        .uri(URI.create(ENDPOINT + "/verification/challenge"))
+                        .timeout(Duration.ofSeconds(10))
+                        .GET()
+                        .build();
+                HttpResponse<String> challengeRes = HTTP.send(challengeReq, HttpResponse.BodyHandlers.ofString());
+                if (challengeRes.statusCode() < 200 || challengeRes.statusCode() >= 300) {
+                    throw new RuntimeException("Challenge failed: HTTP " + challengeRes.statusCode());
+                }
+                JsonObject challengeJson = JsonParser.parseString(challengeRes.body()).getAsJsonObject();
+                String nonce = challengeJson.get("nonce").getAsString();
+                if (nonce.isEmpty()) {
+                    throw new RuntimeException("Challenge response missing nonce.");
+                }
 
-            // Step 2: sign nonce:uuid with the embedded secret (HMAC never leaves the client)
-            String message = nonce + ":" + uuidHex;
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            byte[] sigBytes = mac.doFinal(message.getBytes(StandardCharsets.UTF_8));
-            String signature = Base64.getEncoder().encodeToString(sigBytes);
+                // Step 2: sign nonce:uuid with the embedded secret (HMAC never leaves the client)
+                String message = nonce + ":" + uuidHex;
+                Mac mac = Mac.getInstance("HmacSHA256");
+                mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+                byte[] sigBytes = mac.doFinal(message.getBytes(StandardCharsets.UTF_8));
+                String signature = Base64.getEncoder().encodeToString(sigBytes);
 
-            // Step 3: exchange proof for a validation key
-            HttpRequest keyReq = HttpRequest.newBuilder()
-                    .uri(URI.create(ENDPOINT + "/verification/client"))
-                    .timeout(Duration.ofSeconds(10))
-                    .header("X-MC-Token", token)
-                    .header("X-Solar-Nonce", nonce)
-                    .header("X-Solar-Signature", signature)
-                    .GET()
-                    .build();
-            HttpResponse<String> keyRes = HTTP.send(keyReq, HttpResponse.BodyHandlers.ofString());
-            if (keyRes.statusCode() < 200 || keyRes.statusCode() >= 300) {
-                throw new RuntimeException("Validation key failed: HTTP " + keyRes.statusCode());
+                // Step 3: exchange proof for a validation key
+                HttpRequest keyReq = HttpRequest.newBuilder()
+                        .uri(URI.create(ENDPOINT + "/verification/client"))
+                        .timeout(Duration.ofSeconds(10))
+                        .header("X-MC-Token", token)
+                        .header("X-Solar-Nonce", nonce)
+                        .header("X-Solar-Signature", signature)
+                        .GET()
+                        .build();
+                HttpResponse<String> keyRes = HTTP.send(keyReq, HttpResponse.BodyHandlers.ofString());
+                if (keyRes.statusCode() < 200 || keyRes.statusCode() >= 300) {
+                    throw new RuntimeException("Validation key failed: HTTP " + keyRes.statusCode());
+                }
+                JsonObject keyJson = JsonParser.parseString(keyRes.body()).getAsJsonObject();
+                String k = keyJson.get("key").getAsString();
+                if (k.isEmpty()) {
+                    throw new RuntimeException("Validation key missing from response.");
+                }
+                return k;
+            } catch (Exception e) {
+                throw new RuntimeException(e);
             }
-            JsonObject keyJson = JsonParser.parseString(keyRes.body()).getAsJsonObject();
-            String k = keyJson.get("key").getAsString();
-            if (k.isEmpty()) {
-                throw new RuntimeException("Validation key missing from response.");
-            }
-            return k;
         }).thenAccept(k -> {
             key = k;
             error = null;

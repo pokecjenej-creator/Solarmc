@@ -11,7 +11,7 @@ The mod is a multi-version build in `mod/` (Stonecutter + Mojang mappings). Need
 ```powershell
 cd mod
 $env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-25.0.5.10002-hotspot"
-.\gradlew.bat distAll
+.\gradlew.bat distAll -Dsolarclient.solarSecret=<SOLAR_CLIENT_SECRET>
 ```
 
 Writes one jar per version range to `dist/builds/` (drop it in a Fabric `mods` folder together with Fabric API):

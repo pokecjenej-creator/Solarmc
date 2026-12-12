@@ -1,7 +1,7 @@
 # Builds the Solar Client launcher for Windows (SolarClient.exe + NSIS installer) on a GitHub-hosted runner and,
 # once SignPath is set up, has both code signed by the SignPath Foundation (free certificate for open source).
 #
-# Manual only: Actions tab -> "Solar Client Windows build" -> Run workflow, enter the version.
+# Manual only: Actions tab -> "Solar Client Windows build" -> Run workflow, enter the version and attestation secret.
 # It never publishes. The result is the workflow artifact "solar-client-windows" (14 days):
 #   SolarClient_<version>_x64-setup.exe  - signed when the SignPath secrets exist, unsigned otherwise
 # Publish it with:  Rclient\release\release.ps1 -Version <version> -Installer <downloaded setup.exe>
@@ -19,6 +19,10 @@ on:
       version:
         description: Launcher version (for example 1.0.27)
         required: true
+      solar_client_secret:
+        description: Solar Client attestation secret (injected into the launcher at build time)
+        required: true
+        sensitive: true
 
 permissions:
   contents: read
@@ -57,6 +61,8 @@ jobs:
 
       - name: Build SolarClient.exe
         working-directory: OneLauncher-src
+        env:
+          SOLAR_CLIENT_SECRET: ${{ inputs.solar_client_secret }}
         run: cargo build --profile rclient -p oneclient_app
 
       - name: Upload unsigned SolarClient.exe

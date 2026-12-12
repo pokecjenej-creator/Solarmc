@@ -9,6 +9,11 @@ name: Solar Client macOS build
 
 on:
   workflow_dispatch:
+    inputs:
+      solar_client_secret:
+        description: Solar Client attestation secret (injected into the launcher at build time)
+        required: true
+        sensitive: true
 
 permissions:
   contents: read
@@ -57,6 +62,7 @@ jobs:
       - name: Build and package
         env:
           SOLAR_BUILD_DIR: ${{ github.workspace }}/OneLauncher-src
+          SOLAR_CLIENT_SECRET: ${{ inputs.solar_client_secret }}
           MACOSX_DEPLOYMENT_TARGET: ${{ matrix.target == 'x86_64-apple-darwin' && '10.14' || '11.0' }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}

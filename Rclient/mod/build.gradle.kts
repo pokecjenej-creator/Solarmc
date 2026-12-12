@@ -61,7 +61,7 @@ sourceSets.named("test") {
 }
 tasks.withType<Test>().configureEach { useJUnitPlatform() }
 
-// Solar Client attestation secret: pass -Drclient.solarSecret=<secret> when building or running.
+// Solar Client attestation secret: pass -Dsolarclient.solarSecret=<secret> when building or running.
 // Never commit the real secret to the repo. If unset, attestation is disabled.
 
 // Dev-only client game test (src/gametest, not shipped): gradlew :<node>:runClientGameTest
@@ -153,5 +153,9 @@ stonecutter {
         replace("ps.mulPose(Axis.", "ps.rotate(Axis.")
         replace("ps.mulPose(new Quaternionf()", "ps.rotate(new Quaternionf()")
         replace(".swing(InteractionHand.MAIN_HAND)", ".swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false)")
+    }
+    replacements.string(current.parsed >= "26.1") {
+        replace("PayloadTypeRegistry.playS2C()", "PayloadTypeRegistry.clientboundPlay()")
+        replace("PayloadTypeRegistry.playC2S()", "PayloadTypeRegistry.serverboundPlay()")
     }
 }

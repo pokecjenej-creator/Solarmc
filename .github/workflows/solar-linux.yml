@@ -6,6 +6,11 @@ name: Solar Client Linux build
 
 on:
   workflow_dispatch:
+    inputs:
+      solar_client_secret:
+        description: Solar Client attestation secret (injected into the launcher at build time)
+        required: true
+        sensitive: true
 
 permissions:
   contents: read
@@ -38,6 +43,7 @@ jobs:
       - name: Build and package
         env:
           SOLAR_BUILD_DIR: ${{ github.workspace }}/OneLauncher-src
+          SOLAR_CLIENT_SECRET: ${{ inputs.solar_client_secret }}
         run: |
           (
             while true; do

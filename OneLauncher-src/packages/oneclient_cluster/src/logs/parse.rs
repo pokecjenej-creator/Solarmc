@@ -7,7 +7,7 @@ use super::LogLevel;
 
 static SECRET: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r#"(--accessToken|--session(?:Id)?)([\s,=]+)[^\s,\[\]'"]+|(\(Session ID is )[^)\s]+|(token:)[^:\s]+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*"#,
+        r#"(--accessToken|--session(?:Id)?)([\s,=]+)[^\s,\[\]'"]+|(\(Session ID is )[^)\s]+|(token:)[^:\s]+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*|(-Dsolarclient\.solarSecret=)[^\s,\[\]'"]+"#,
     )
     .expect("secret pattern")
 });
@@ -31,7 +31,7 @@ pub fn censor_username(name: &str) {
 }
 
 pub fn censor(line: &str) -> Cow<'_, str> {
-    let out = SECRET.replace_all(line, "${1}${2}${3}${4}[censored]");
+    let out = SECRET.replace_all(line, "${1}${2}${3}${4}${5}[censored]");
     let names = NAMES.read().unwrap_or_else(|err| err.into_inner());
     if names.is_empty() {
         return out;
