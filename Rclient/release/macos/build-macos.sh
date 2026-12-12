@@ -63,7 +63,9 @@ fi
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-10.14}"
 cargo build --profile rclient -p oneclient_app --target "$TARGET"
 rm -rf "$WORK/out"
-cargo packager -p oneclient_app -f app,dmg --profile rclient --target "$TARGET" --out-dir "$WORK/out"
+# Unset SOLAR_CLIENT_SECRET before packaging: cargo-packager misinterprets it as a GPG key
+unset SOLAR_CLIENT_SECRET
+env -u SOLAR_CLIENT_SECRET cargo packager -p oneclient_app -f app,dmg --profile rclient --target "$TARGET" --out-dir "$WORK/out"
 
 ARCH="${TARGET%%-*}"
 mkdir -p "$OUT"

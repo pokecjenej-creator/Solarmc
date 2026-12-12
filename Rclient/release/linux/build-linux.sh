@@ -22,7 +22,9 @@ cd "$WORK"
 
 cargo build --profile rclient -p oneclient_app
 rm -rf "$WORK/out"
-cargo packager -p oneclient_app -f "$FORMATS" --profile rclient --out-dir "$WORK/out"
+# Unset SOLAR_CLIENT_SECRET before packaging: cargo-packager misinterprets it as a GPG key
+unset SOLAR_CLIENT_SECRET
+env -u SOLAR_CLIENT_SECRET cargo packager -p oneclient_app -f "$FORMATS" --profile rclient --out-dir "$WORK/out"
 
 mkdir -p "$OUT"
 shopt -s nullglob
