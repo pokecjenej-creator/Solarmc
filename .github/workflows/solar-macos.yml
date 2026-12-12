@@ -13,8 +13,6 @@ on:
       solar_client_secret:
         description: Solar Client attestation secret (injected into the launcher at build time)
         required: true
-        sensitive: true
-    inputs:
       version:
         description: Launcher version (empty = the one in Cargo.toml)
         default: ""
