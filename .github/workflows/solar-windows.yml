@@ -25,9 +25,9 @@ on:
         type: string
         default: ""
       solar_client_secret:
+        type: string
         description: Solar Client attestation secret (injected into the launcher at build time)
-        required: true
-        sensitive: true
+
 
 permissions:
   contents: read
