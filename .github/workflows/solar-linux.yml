@@ -7,9 +7,6 @@ name: Solar Client Linux build
 on:
   workflow_dispatch:
     inputs:
-      solar_client_secret:
-        description: Solar Client attestation secret (injected into the launcher at build time)
-        required: true
       version:
         description: Launcher version (empty = the one in Cargo.toml)
         default: ""
@@ -69,7 +66,7 @@ jobs:
       - name: Build and package AppImage
         env:
           SOLAR_BUILD_DIR: ${{ github.workspace }}/OneLauncher-src
-          SOLAR_CLIENT_SECRET: ${{ inputs.solar_client_secret }}
+          SOLAR_CLIENT_SECRET: ${{ secrets.SOLAR_CLIENT_SECRET }}
           # the updater key: with it the AppImage gets the .sig running launchers check before they update
           CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.UPDATER_KEY }}
           CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATER_KEY_PASSWORD }}
