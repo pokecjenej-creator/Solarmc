@@ -81,8 +81,9 @@ async function register(reg: any) {
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   const token = req.headers.get("X-Release-Token") ?? "";
-  const [row] = await sql`select token_sha256 from rclient.release_secrets where id = 1`;
-  if (!row || token.length < 32 || !same(await sha256(token), row.token_sha256)) {
+  const rows = await sql`select token_sha256 from rclient.release_secrets`;
+  const hash = await sha256(token);
+  if (token.length < 32 || !rows.some((r) => same(hash, r.token_sha256))) {
     return json({ error: "forbidden" }, 403);
   }
   let body: any = {};
