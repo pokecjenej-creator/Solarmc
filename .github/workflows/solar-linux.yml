@@ -2,6 +2,9 @@
 # Runs from solar-release.yml (every push to main; a launcher-v* tag also publishes) or by hand.
 # The AppImage is kept as a workflow artifact for 14 days; with the UPDATER_KEY secrets it also gets
 # its updater .sig.
+# Run by hand with "Stage the release" ticked, it also uploads the AppImage to the update server and
+# registers it as a *staged* release (RELEASE_TOKEN secret). Nobody gets it until an admin releases it
+# from the launcher (Admin -> Updates).
 name: Solar Client Linux build
 
 on:
@@ -9,13 +12,29 @@ on:
     inputs:
       version:
         description: Launcher version (empty = the one in Cargo.toml)
+        type: string
         default: ""
+      notes:
+        description: Release info / notes shown to players with the update
+        type: string
+        default: ""
+      stage:
+        description: Stage the release on the update server (an admin still has to release it)
+        type: boolean
+        default: true
   # also run by solar-release.yml for every push to main and every launcher-v* tag
+  # (staging is off there unless the caller passes stage: true; the caller needs "secrets: inherit")
   workflow_call:
     inputs:
       version:
         type: string
         default: ""
+      notes:
+        type: string
+        default: ""
+      stage:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -107,8 +126,72 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: solar-client-linux
-          # the .sig (made with the UPDATER_KEY secrets) is what ci_publish.py needs to offer the update
           path: |
             dist-linux/*.AppImage
             dist-linux/*.AppImage.sig
           retention-days: 14
+
+      - name: Stage the release on the update server
+        if: inputs.stage
+        shell: bash
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          INPUT_VERSION: ${{ inputs.version }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+
+          RELEASE_URL="https://release.solarmc.fun/"
+          PUBLIC="https://api.solarmc.fun/storage/v1/object/public/rclient-updates"
+          MAX_BYTES=$((300 * 1024 * 1024))
+
+          [ -n "$RELEASE_TOKEN" ] || { echo "::error::The RELEASE_TOKEN secret is not set (or not passed to this workflow)"; exit 1; }
+
+          VERSION="$INPUT_VERSION"
+          if [ -z "$VERSION" ]; then
+            VERSION="$(grep -m1 '^version = ' OneLauncher-src/Cargo.toml | sed -E 's/^version = "([^"]*)".*/\1/')"
+          fi
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Bad version: $VERSION"; exit 1; }
+
+          APPIMAGE="$(ls dist-linux/*.AppImage | head -n1)"
+          SIGFILE="$APPIMAGE.sig"
+          [ -s "$SIGFILE" ] || { echo "::error::No updater .sig next to the AppImage; check the UPDATER_KEY and UPDATER_KEY_PASSWORD secrets"; exit 1; }
+          SIZE="$(stat -c %s "$APPIMAGE")"
+          [ "$SIZE" -le "$MAX_BYTES" ] || { echo "::error::AppImage is over the 300 MB upload limit"; exit 1; }
+
+          NAME="SolarClient-$VERSION-x86_64.AppImage"
+
+          # curl wrapper: on an HTTP error show the status and the server's message
+          api() {
+            local out code
+            out="$(curl -sS -w '\n%{http_code}' "$@")" || { echo "::error::Could not reach the server"; exit 1; }
+            code="${out##*$'\n'}"; out="${out%$'\n'*}"
+            if [[ "$code" != 2* ]]; then echo "::error::Server answered HTTP $code: $out"; exit 1; fi
+            printf '%s' "$out"
+          }
+
+          SIGNED="$(api -X POST "$RELEASE_URL" \
+            -H "X-Release-Token: $RELEASE_TOKEN" -H 'Content-Type: application/json' \
+            -d "$(jq -n --arg n "$NAME" '{files: [$n]}')")"
+          UPLOAD_URL="$(jq -r --arg n "$NAME" '.urls[$n] // empty' <<<"$SIGNED")"
+          [ -n "$UPLOAD_URL" ] || { echo "::error::No upload URL for $NAME"; exit 1; }
+
+          api -X PUT "$UPLOAD_URL" \
+            -H 'Content-Type: application/octet-stream' -H 'x-upsert: true' -H 'cache-control: no-cache' \
+            --data-binary "@$APPIMAGE" >/dev/null
+          echo "Uploaded $NAME"
+
+          BODY="$(jq -n --arg v "$VERSION" --arg notes "$NOTES" \
+            --arg url "$PUBLIC/$NAME" --arg sig "$(tr -d '\r\n' < "$SIGFILE")" \
+            '{register: {version: $v, notes: $notes, everyone: false,
+              platforms: {"linux-x86_64": {url: $url, signature: $sig, format: "appimage"}}}}')"
+          REG="$(api -X POST "$RELEASE_URL" \
+            -H "X-Release-Token: $RELEASE_TOKEN" -H 'Content-Type: application/json; charset=utf-8' \
+            -d "$BODY")"
+          [ "$(jq -r '.ok // false' <<<"$REG")" = "true" ] || { echo "::error::Registering $VERSION failed: $REG"; exit 1; }
+
+          {
+            echo "### Staged Solar Client $VERSION (Linux)"
+            echo "Not released yet. Release it in the launcher: Admin -> Updates -> $VERSION -> choose who gets it -> Release."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Staged Solar Client $VERSION"
