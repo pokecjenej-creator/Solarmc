@@ -2375,6 +2375,8 @@
   "oneclient.updater.prompt.body": "Solar Client %s is ready to install. Download and install it now?",
   "oneclient.updater.prompt.install": "Install",
   "oneclient.updater.prompt.not_now": "Not now",
+  "oneclient.updater.linux_replace_failed.title": "Couldn't replace Solar Client",
+  "oneclient.updater.linux_replace_failed.body": "Solar Client %s was downloaded to your Downloads folder. Solar Client couldn't replace itself because it's running. Please close Solar Client, then move the downloaded file over the current Solar Client AppImage to update.",
   "oneclient.utils.format_day": "%s %s",
   "oneclient.utils.month.apr": "Apr",
   "oneclient.utils.month.aug": "Aug",

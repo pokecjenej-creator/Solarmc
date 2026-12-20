@@ -1,4 +1,7 @@
+use anyhow::Context;
 use std::cell::Cell;
+#[cfg(target_os = "linux")]
+use std::path::{Path, PathBuf};
 
 use cargo_packager_updater::{Config, Update, UpdaterBuilder, WindowsConfig};
 use oneclient_events::{Choice, EventBus, Prompt};
@@ -111,6 +114,15 @@ async fn run_check(auto_install: bool, events: EventBus) -> anyhow::Result<bool>
     };
 
     tracing::info!("update available: {}", update.version);
+
+    #[cfg(target_os = "linux")]
+    {
+        if !auto_install && events.ask(update_prompt(&update.version)).await?.is_none() {
+            tracing::info!("user declined update {}", update.version);
+            return Ok(true);
+        }
+        return download_and_install_linux(update, events).await.map(|()| true);
+    }
 
     // cargo-packager-updater can only replace an AppImage in place deb/rpm installs live
     // under a package-managed path that an install would fail on or clobber
@@ -248,4 +260,117 @@ async fn download_and_install(update: Update, events: EventBus) -> anyhow::Resul
 
     tracing::info!("update installed; restart to apply");
     Ok(())
+}
+
+#[cfg(target_os = "linux")]
+async fn download_and_install_linux(update: Update, events: EventBus) -> anyhow::Result<()> {
+    if cfg!(debug_assertions) {
+        tracing::info!("debug build; skipping self-update");
+        return Ok(());
+    }
+    if std::env::var_os("ONECLIENT_DISABLE_AUTOUPDATE")
+        .is_some_and(|val| val.eq_ignore_ascii_case("1"))
+    {
+        tracing::info!("autoupdate disabled via ONECLIENT_DISABLE_AUTOUPDATE");
+        return Ok(());
+    }
+
+    let progress_id = Uuid::new_v4();
+    let version = update.version.clone();
+    let label = tf("oneclient.updater.downloading", &[&version]);
+
+    events.progress(progress_id, &label, 0, 0);
+    crate::settings_backup::before_update(&version).await;
+
+    let current_exe = current_appimage_location()?;
+    let parent = current_exe.parent()
+        .context("current appimage has no parent directory")?;
+    let temp_path = parent.join(format!(".solar-client-update-{}.AppImage", std::process::id()));
+    let temp_path_clone = temp_path.clone();
+
+    let downloads_path = downloads_dir()?.join(format!("SolarClient-{}.AppImage", version));
+
+    let events_for_blocking = events.clone();
+
+    tokio::task::spawn_blocking(move || -> anyhow::Result<PathBuf> {
+        let downloaded = Cell::new(0u64);
+        let last_sent = Cell::new(0u64);
+
+        let bytes = update.download_extended(
+            |chunk, total| {
+                let now = downloaded.get() + chunk as u64;
+                downloaded.set(now);
+                let total = total.unwrap_or(0);
+
+                if now == chunk as u64
+                    || (total > 0 && now >= total)
+                    || now - last_sent.get() >= PROGRESS_STEP
+                {
+                    last_sent.set(now);
+                    events_for_blocking.progress(progress_id, &label, now, total);
+                }
+            },
+            || {},
+        )?;
+
+        std::fs::write(&temp_path_clone, &bytes)
+            .with_context(|| format!("couldn't write update to {}", temp_path_clone.display()))?;
+
+        let total = bytes.len() as u64;
+        events_for_blocking.progress(progress_id, &label, total, total);
+
+        Ok(temp_path_clone)
+    }).await??;
+
+    // Try atomic in-place replacement of the running appimage
+    match std::fs::rename(&temp_path, &current_exe) {
+        Ok(()) => {
+            events.finish_progress(
+                progress_id,
+                t("oneclient.updater.finished.title"),
+                tf("oneclient.updater.finished.body", &[&version]),
+            );
+            std::process::Command::new(&current_exe)
+                .spawn()
+                .with_context(|| format!("couldn't launch updated appimage at {}", current_exe.display()))?;
+            std::process::exit(0);
+        }
+        Err(err) => {
+            // Fall back: leave the downloaded appimage in Downloads and tell the user to move it manually
+            let _ = std::fs::copy(&temp_path, &downloads_path);
+            let _ = std::fs::remove_file(&temp_path);
+
+            events.notify(t("oneclient.updater.linux_replace_failed.title"))
+                .body(tf(
+                    "oneclient.updater.linux_replace_failed.body",
+                    &[&downloads_path.display().to_string()],
+                ))
+                .error()
+                .send();
+
+            Ok(())
+        }
+    }
+}
+
+/// Location of the currently running Solar Client executable on Linux.
+/// Prefers the `APPIMAGE` environment variable, falls back to `current_exe()`.
+#[cfg(target_os = "linux")]
+fn current_appimage_location() -> anyhow::Result<PathBuf> {
+    if let Some(appimage) = std::env::var_os("APPIMAGE") {
+        let path = PathBuf::from(appimage);
+        if path.is_file() {
+            return Ok(path);
+        }
+    }
+    std::env::current_exe().context("couldn't locate the Solar Client executable")
+}
+
+/// Best-effort Downloads directory for placing a fallback update file.
+#[cfg(target_os = "linux")]
+fn downloads_dir() -> anyhow::Result<PathBuf> {
+    directories::UserDirs::new()
+        .and_then(|dirs| dirs.download_dir().map(Path::to_path_buf))
+        .or_else(|| std::env::home_dir().map(|h| h.join("Downloads")))
+        .context("couldn't locate the Downloads directory")
 }
