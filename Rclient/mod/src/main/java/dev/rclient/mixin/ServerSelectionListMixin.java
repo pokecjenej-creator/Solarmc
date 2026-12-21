@@ -79,6 +79,7 @@ public abstract class ServerSelectionListMixin extends net.minecraft.client.gui.
         ServerSelectionList self = (ServerSelectionList) (Object) this;
         for (Json.FeaturedServer p : partners) {
             ServerData data = new ServerData("§6★§r " + p.title(), p.address(), ServerData.Type.OTHER);
+            data.setResourcePackStatus(ServerData.ServerPackStatus.ENABLED);
             PartnerRows.CREATING.set(true);
             try {
                 ServerSelectionList.OnlineServerEntry row = OnlineServerEntryInvoker.rclient$create(self, screen, data);
