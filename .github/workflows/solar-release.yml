@@ -11,13 +11,13 @@
 name: Solar Client release
 
 on:
-  --push:
-    --branches: [main]
-    --paths:
-      --- OneLauncher-src/**
-      --- Rclient/release/**
-      --- .github/workflows/solar-*.yml
-    --tags: ["launcher-v*"]
+  #push:
+    #branches: [main]
+    #paths:
+      #- OneLauncher-src/**
+      #- Rclient/release/**
+      #- .github/workflows/solar-*.yml
+    #-tags: ["launcher-v*"]
   workflow_dispatch:
 
 permissions:
