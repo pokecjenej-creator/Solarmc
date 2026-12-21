@@ -126,11 +126,15 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: solar-client-linux
+          # the .sig (made with the UPDATER_KEY secrets) is what ci_publish.py needs to offer the update
           path: |
             dist-linux/*.AppImage
             dist-linux/*.AppImage.sig
           retention-days: 14
 
+      # Uploads the AppImage and registers it as a staged release (the same calls release.sh makes without
+      # --everyone). latest.json and the stable download links are not touched, so nobody gets the update
+      # until an admin releases it from the launcher.
       - name: Stage the release on the update server
         if: inputs.stage
         shell: bash
@@ -164,9 +168,10 @@ jobs:
           # curl wrapper: on an HTTP error show the status and the server's message
           api() {
             local out code
-            out="$(curl -sS -w '\n%{http_code}' "$@")" || { echo "::error::Could not reach the server"; exit 1; }
+            out="$(curl -sS -w '\n%{http_code}' "$@")" || { echo "::error::Could not reach the server" >&2; exit 1; }
             code="${out##*$'\n'}"; out="${out%$'\n'*}"
-            if [[ "$code" != 2* ]]; then echo "::error::Server answered HTTP $code: $out"; exit 1; fi
+            # errors go to stderr: this runs inside $(...), where stdout is captured and never shown
+            if [[ "$code" != 2* ]]; then echo "::error::Server answered HTTP $code: $out" >&2; exit 1; fi
             printf '%s' "$out"
           }
 
