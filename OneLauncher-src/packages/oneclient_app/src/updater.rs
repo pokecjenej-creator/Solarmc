@@ -332,6 +332,11 @@ async fn download_and_install_linux(update: Update, events: EventBus) -> anyhow:
     let total = downloaded.max(1);
     events.progress(progress_id, &label, total, total);
     drop(file);
+	{
+    	use std::os::unix::fs::PermissionsExt;
+    	std::fs::set_permissions(&temp_path, std::fs::Permissions::from_mode(0o755))
+        	.context("couldn't make the update executable")?;
+	}
 
     // Try atomic in-place replacement of the running appimage
     match std::fs::rename(&temp_path, &current_exe) {
