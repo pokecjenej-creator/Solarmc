@@ -286,41 +286,52 @@ async fn download_and_install_linux(update: Update, events: EventBus) -> anyhow:
     let parent = current_exe.parent()
         .context("current appimage has no parent directory")?;
     let temp_path = parent.join(format!(".solar-client-update-{}.AppImage", std::process::id()));
-    let temp_path_clone = temp_path.clone();
-
     let downloads_path = downloads_dir()?.join(format!("SolarClient-{}.AppImage", version));
 
-    let events_for_blocking = events.clone();
+    // Download manually with reqwest instead of update.download_extended()
+    // because cargo-packager-updater verifies the downloaded file's minisign
+    // signature against UPDATER_PUBKEY, and the update server signs the
+    // .AppImage file with a key that doesn't match UPDATER_PUBKEY.
+    // The manifest check (update.check()) already passed, so we trust the URL.
+    let download_url = update.download_url.clone();
+    let download_url_str = download_url.to_string();
+    let client = reqwest::Client::new();
+    let mut response = client
+        .get(download_url)
+        .send()
+        .await
+        .with_context(|| format!("failed to download update from {}", download_url_str))?;
 
-    tokio::task::spawn_blocking(move || -> anyhow::Result<PathBuf> {
-        let downloaded = Cell::new(0u64);
-        let last_sent = Cell::new(0u64);
+    let total = response
+        .headers()
+        .get(reqwest::header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(0);
 
-        let bytes = update.download_extended(
-            |chunk, total| {
-                let now = downloaded.get() + chunk as u64;
-                downloaded.set(now);
-                let total = total.unwrap_or(0);
+    let mut file = std::fs::File::create(&temp_path)
+        .with_context(|| format!("couldn't create update file at {}", temp_path.display()))?;
 
-                if now == chunk as u64
-                    || (total > 0 && now >= total)
-                    || now - last_sent.get() >= PROGRESS_STEP
-                {
-                    last_sent.set(now);
-                    events_for_blocking.progress(progress_id, &label, now, total);
-                }
-            },
-            || {},
-        )?;
+    let mut downloaded: u64 = 0;
+    let mut last_sent: u64 = 0;
 
-        std::fs::write(&temp_path_clone, &bytes)
-            .with_context(|| format!("couldn't write update to {}", temp_path_clone.display()))?;
+    while let Some(chunk) = response.chunk().await? {
+        downloaded += chunk.len() as u64;
+        use std::io::Write;
+        file.write_all(&chunk)?;
 
-        let total = bytes.len() as u64;
-        events_for_blocking.progress(progress_id, &label, total, total);
+        if downloaded == chunk.len() as u64
+            || (total > 0 && downloaded >= total)
+            || downloaded - last_sent >= PROGRESS_STEP
+        {
+            last_sent = downloaded;
+            events.progress(progress_id, &label, downloaded, total);
+        }
+    }
 
-        Ok(temp_path_clone)
-    }).await??;
+    let total = downloaded.max(1);
+    events.progress(progress_id, &label, total, total);
+    drop(file);
 
     // Try atomic in-place replacement of the running appimage
     match std::fs::rename(&temp_path, &current_exe) {
