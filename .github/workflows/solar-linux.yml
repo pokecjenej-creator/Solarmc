@@ -1,13 +1,18 @@
-# Builds the Solar Client launcher for Linux (AppImage only) on an Ubuntu 22.04 runner.
-# Runs from solar-release.yml (every push to main; a launcher-v* tag also publishes) or by hand.
-# The AppImage is kept as a workflow artifact for 14 days; with the UPDATER_KEY secrets it also gets
-# its updater .sig.
-# Run by hand with "Stage the release" ticked, it also uploads the AppImage to the update server and
-# registers it as a *staged* release (RELEASE_TOKEN secret). Nobody gets it until an admin releases it
-# from the launcher (Admin -> Updates).
-# If the upload fails, the built AppImage + .sig are cached (per version). Run again with "Use cached"
-# ticked to skip the whole build and stage the cached AppImage instead.
-name: Solar Client Linux build
+# Builds the Solar Client launcher for Windows (SolarClient.exe + NSIS installer) on a GitHub-hosted runner and,
+# once SignPath is set up, has both code signed by the SignPath Foundation (free certificate for open source).
+#
+# Runs from solar-release.yml (every push to main; a launcher-v* tag also publishes) or by hand. The result is the
+# workflow artifact "solar-client-windows" (14 days):
+#   SolarClient_<version>_x64-setup.exe  - signed when the SignPath secrets exist, unsigned otherwise
+# Run by hand with "Stage the release" ticked, it also uploads the installer to the update server and registers
+# it as a *staged* release (RELEASE_TOKEN secret). Nobody gets it until an admin releases it (Admin -> Updates).
+# If the upload fails, the installer + .sig are cached (per version). Run again with "Use cached" to skip the build.
+#
+# SignPath setup (Rclient/release/signing/README.md, "SignPath Foundation"):
+#   repository secrets  SIGNPATH_API_TOKEN, SIGNPATH_ORGANIZATION_ID
+#   SignPath project "solar-client" with signing policy "release-signing" and the artifact configurations
+#   "solar-exe" and "solar-installer" from .signpath/ in this repository.
+name: Solar Client Windows build
 
 on:
   workflow_dispatch:
@@ -25,11 +30,11 @@ on:
         type: boolean
         default: true
       use_cached:
-        description: Use cached - skip the build and use the AppImage cached after a failed upload (same version)
+        description: Use cached - skip the build and use the installer cached after a failed upload (same version)
         type: boolean
         default: false
-  # also run by solar-release.yml for every push to main and every launcher-v* tag
-  # (staging is off there unless the caller passes stage: true; the caller needs "secrets: inherit")
+  # also run by solar-release.yml (staging is off there unless the caller passes stage: true;
+  # the caller needs "secrets: inherit")
   workflow_call:
     inputs:
       version:
@@ -47,16 +52,23 @@ on:
 
 permissions:
   contents: read
+  # SignPath downloads the uploaded artifacts through the GitHub API
+  actions: read
+
+env:
+  SIGN: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
 
 jobs:
-  linux:
-    runs-on: ubuntu-22.04
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
       - name: Work out the version
         id: ver
-        shell: bash
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
@@ -68,45 +80,29 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Version: $VERSION"
 
-      # "Use cached": bring back the AppImage + .sig saved after a failed upload of this version.
-      # The key never exists exactly, so the newest cache whose key starts with the prefix is restored.
-      - name: Restore the cached AppImage
+      - name: Restore the cached installer
         if: inputs.use_cached
         id: cache
         uses: actions/cache/restore@v4
         with:
           path: |
-            dist-linux/*.AppImage
-            dist-linux/*.AppImage.sig
-          key: solar-appimage-${{ steps.ver.outputs.version }}-restore
+            dist-windows/*-setup.exe
+            dist-windows/*-setup.exe.sig
+          key: solar-windows-${{ steps.ver.outputs.version }}-restore
           restore-keys: |
-            solar-appimage-${{ steps.ver.outputs.version }}-
+            solar-windows-${{ steps.ver.outputs.version }}-
 
-      - name: Check the cached AppImage
+      - name: Check the cached installer
         if: inputs.use_cached
-        shell: bash
         run: |
           if [ -z "${{ steps.cache.outputs.cache-matched-key }}" ]; then
-            echo "::error::No cached AppImage for ${{ steps.ver.outputs.version }}. One is only saved when the upload fails; untick Use cached to build it." >&2
+            echo "::error::No cached installer for ${{ steps.ver.outputs.version }}. One is only saved when the upload fails; untick Use cached to build it." >&2
             exit 1
           fi
-          ls -l dist-linux/
-          echo "Using cached AppImage (${{ steps.cache.outputs.cache-matched-key }}); the build is skipped"
-
-      - name: Install build dependencies
-        if: ${{ !inputs.use_cached }}
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential cmake pkg-config clang python3 rsync file \
-            libfontconfig1-dev libfreetype6-dev libgl1-mesa-dev libegl1-mesa-dev \
-            libx11-dev libx11-xcb-dev libxcursor-dev libxi-dev libxrandr-dev \
-            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libdbus-1-dev libgtk-3-dev \
-            libfuse2 squashfs-tools desktop-file-utils
+          ls -l dist-windows/
 
       - name: Set the version
         if: inputs.version != '' && !inputs.use_cached
-        shell: bash
         env:
           VERSION: ${{ inputs.version }}
         # the workspace version in OneLauncher-src/Cargo.toml, the same edit release.ps1 makes
@@ -116,9 +112,9 @@ jobs:
           v = os.environ["VERSION"]
           assert re.fullmatch(r"\d+\.\d+\.\d+", v), "version must look like 1.0.44"
           p = "OneLauncher-src/Cargo.toml"
-          s = open(p).read()
+          s = open(p, encoding="utf-8", newline="").read()
           s = re.sub(r'(?m)^version = "[^"]*"', f'version = "{v}"', s, count=1)
-          open(p, "w").write(s)
+          open(p, "w", encoding="utf-8", newline="").write(s)
           PY
           grep -m1 '^version = ' OneLauncher-src/Cargo.toml
 
@@ -134,66 +130,114 @@ jobs:
         if: ${{ !inputs.use_cached }}
         run: cargo install cargo-packager --version 0.11.8 --locked
 
+      - name: Build SolarClient.exe
+        if: ${{ !inputs.use_cached }}
+        working-directory: OneLauncher-src
+        env:
+          SOLAR_CLIENT_SECRET: ${{ secrets.SOLAR_CLIENT_SECRET }}
+        run: cargo build --profile rclient -p oneclient_app
 
-      - name: Build and package AppImage
+      - name: Upload unsigned SolarClient.exe
+        if: env.SIGN == 'true' && !inputs.use_cached
+        id: exe_unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: solar-exe-unsigned
+          path: OneLauncher-src/target/rclient/SolarClient.exe
+          retention-days: 1
+
+      - name: Sign SolarClient.exe (SignPath)
+        if: env.SIGN == 'true' && !inputs.use_cached
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: solar-client
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: solar-exe
+          github-artifact-id: ${{ steps.exe_unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-exe
+
+      - name: Use the signed SolarClient.exe
+        if: env.SIGN == 'true' && !inputs.use_cached
+        run: cp signed-exe/SolarClient.exe OneLauncher-src/target/rclient/SolarClient.exe
+
+      - name: Package the installer
+        if: ${{ !inputs.use_cached }}
+        working-directory: OneLauncher-src
+        # absolute: cargo-packager resolves a relative --out-dir from the package folder, not from here
+        run: |
+          cargo packager -p oneclient_app -f nsis --profile rclient --out-dir "$GITHUB_WORKSPACE/dist-windows"
+          ls -la "$GITHUB_WORKSPACE/dist-windows"
+
+      - name: Upload unsigned installer
+        if: env.SIGN == 'true' && !inputs.use_cached
+        id: setup_unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: solar-installer-unsigned
+          path: dist-windows/*-setup.exe
+          retention-days: 1
+
+      - name: Sign the installer (SignPath)
+        if: env.SIGN == 'true' && !inputs.use_cached
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: solar-client
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: solar-installer
+          github-artifact-id: ${{ steps.setup_unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-setup
+
+      - name: Use the signed installer
+        if: env.SIGN == 'true' && !inputs.use_cached
+        run: cp signed-setup/*-setup.exe dist-windows/
+
+      # after code signing: the updater checks this .sig against the installer exactly as players download it
+      - name: Updater signature
         if: ${{ !inputs.use_cached }}
         env:
-          SOLAR_BUILD_DIR: ${{ github.workspace }}/OneLauncher-src
-          SOLAR_CLIENT_SECRET: ${{ secrets.SOLAR_CLIENT_SECRET }}
-          # the updater key: with it the AppImage gets the .sig running launchers check before they update
           CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.UPDATER_KEY }}
           CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATER_KEY_PASSWORD }}
-          CARGO_PROFILE_RCLIENT_STRIP: "false"
         run: |
-          (
-            while true; do
-              find "$HOME/.cache/.cargo-packager" "$GITHUB_WORKSPACE/OneLauncher-src/out" \
-                -name AppRun -exec chmod a+rx {} + 2>/dev/null || true
-              sleep 0.3
-            done
-          ) &
-          WATCHER=$!
-          trap 'kill $WATCHER 2>/dev/null || true' EXIT
-
-          bash Rclient/release/linux/build-linux.sh \
-            OneLauncher-src \
-            "$GITHUB_WORKSPACE/dist-linux" \
-            appimage
+          if [ -z "$CARGO_PACKAGER_SIGN_PRIVATE_KEY" ]; then echo "No UPDATER_KEY secret: no .sig"; exit 0; fi
+          rm -f dist-windows/*-setup.exe.sig
+          for f in dist-windows/*-setup.exe; do cargo packager signer sign "$f"; done
+          ls dist-windows
 
       - name: Smoke check
         if: ${{ !inputs.use_cached }}
         run: |
-          file OneLauncher-src/target/rclient/SolarClient
-          if ldd OneLauncher-src/target/rclient/SolarClient | grep -q "not found"; then
-            echo "Unresolved shared-library dependency found" >&2
-            exit 1
-          fi
+          for f in OneLauncher-src/target/rclient/SolarClient.exe dist-windows/*-setup.exe; do
+            [ "$(head -c2 "$f")" = "MZ" ] || { echo "::error::$f is missing or not a Windows program"; exit 1; }
+          done
 
-          test -f dist-linux/*.AppImage
-
-          chmod +x dist-linux/*.AppImage
-          rm -rf squashfs-root
-          dist-linux/*.AppImage --appimage-extract >/dev/null
-          test -d squashfs-root
-          ls squashfs-root
+      - name: Check signatures
+        if: ${{ !inputs.use_cached }}
+        shell: pwsh
+        run: |
+          foreach ($f in @('OneLauncher-src/target/rclient/SolarClient.exe') + (Get-ChildItem dist-windows -Filter *-setup.exe).FullName) {
+            $sig = Get-AuthenticodeSignature $f
+            Write-Host "$(Split-Path $f -Leaf): $($sig.Status) $($sig.SignerCertificate.Subject)"
+            if ($env:SIGN -eq 'true' -and $sig.Status -ne 'Valid') { Write-Error "$f is not validly signed"; exit 1 }
+          }
 
       - uses: actions/upload-artifact@v4
         if: ${{ !inputs.use_cached }}
         with:
-          name: solar-client-linux
-          # the .sig (made with the UPDATER_KEY secrets) is what ci_publish.py needs to offer the update
+          name: solar-client-windows
           path: |
-            dist-linux/*.AppImage
-            dist-linux/*.AppImage.sig
+            dist-windows/*-setup.exe
+            dist-windows/*-setup.exe.sig
           retention-days: 14
 
-      # Uploads the AppImage and registers it as a staged release (the same calls release.sh makes without
-      # --everyone). latest.json and the stable download links are not touched, so nobody gets the update
-      # until an admin releases it from the launcher.
       - name: Stage the release on the update server
         id: stage
         if: inputs.stage
-        shell: bash
         env:
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
           VERSION: ${{ steps.ver.outputs.version }}
@@ -207,57 +251,56 @@ jobs:
 
           [ -n "$RELEASE_TOKEN" ] || { echo "::error::The RELEASE_TOKEN secret is not set (or not passed to this workflow)"; exit 1; }
 
-          APPIMAGE="$(ls dist-linux/*.AppImage | head -n1)"
-          SIGFILE="$APPIMAGE.sig"
-          [ -s "$SIGFILE" ] || { echo "::error::No updater .sig next to the AppImage; check the UPDATER_KEY and UPDATER_KEY_PASSWORD secrets"; exit 1; }
-          SIZE="$(stat -c %s "$APPIMAGE")"
-          [ "$SIZE" -le "$MAX_BYTES" ] || { echo "::error::AppImage is over the 300 MB upload limit"; exit 1; }
+          SETUP="$(ls dist-windows/*-setup.exe | head -n1)"
+          SIGFILE="$SETUP.sig"
+          [ -s "$SIGFILE" ] || { echo "::error::No updater .sig next to the installer; check the UPDATER_KEY and UPDATER_KEY_PASSWORD secrets"; exit 1; }
+          SIZE="$(stat -c %s "$SETUP")"
+          [ "$SIZE" -le "$MAX_BYTES" ] || { echo "::error::Installer is over the 300 MB upload limit"; exit 1; }
 
-          NAME="SolarClient-$VERSION-x86_64.AppImage"
+          NAME="SolarClient-$VERSION-setup.exe"
 
-          # curl wrapper: on an HTTP error show the status and the server's message
           api() {
             local out code
             out="$(curl -sS -w '\n%{http_code}' "$@")" || { echo "::error::Could not reach the server" >&2; exit 1; }
             code="${out##*$'\n'}"; out="${out%$'\n'*}"
-            # errors go to stderr: this runs inside $(...), where stdout is captured and never shown
             if [[ "$code" != 2* ]]; then echo "::error::Server answered HTTP $code: $out" >&2; exit 1; fi
             printf '%s' "$out"
           }
+          # jq on Windows ends lines with CR, which would break the URL and comparisons
+          field() { jq -r "$@" | tr -d '\r'; }
 
           SIGNED="$(api -X POST "$RELEASE_URL" \
             -H "X-Release-Token: $RELEASE_TOKEN" -H 'Content-Type: application/json' \
             -d "$(jq -n --arg n "$NAME" '{files: [$n]}')")"
-          UPLOAD_URL="$(jq -r --arg n "$NAME" '.urls[$n] // empty' <<<"$SIGNED")"
+          UPLOAD_URL="$(field --arg n "$NAME" '.urls[$n] // empty' <<<"$SIGNED")"
           [ -n "$UPLOAD_URL" ] || { echo "::error::No upload URL for $NAME"; exit 1; }
 
           api -X PUT "$UPLOAD_URL" \
             -H 'Content-Type: application/octet-stream' -H 'x-upsert: true' -H 'cache-control: no-cache' \
-            --data-binary "@$APPIMAGE" >/dev/null
+            --data-binary "@$SETUP" >/dev/null
           echo "Uploaded $NAME"
 
-          BODY="$(jq -n --arg v "$VERSION" --arg notes "$NOTES" \
+          # piped, not passed as an argument, so non-ASCII notes survive on Windows
+          REG="$(jq -n --arg v "$VERSION" \
             --arg url "$PUBLIC/$NAME" --arg sig "$(tr -d '\r\n' < "$SIGFILE")" \
-            '{register: {version: $v, notes: $notes, everyone: false,
-              platforms: {"linux-x86_64": {url: $url, signature: $sig, format: "appimage"}}}}')"
-          REG="$(api -X POST "$RELEASE_URL" \
-            -H "X-Release-Token: $RELEASE_TOKEN" -H 'Content-Type: application/json; charset=utf-8' \
-            -d "$BODY")"
-          [ "$(jq -r '.ok // false' <<<"$REG")" = "true" ] || { echo "::error::Registering $VERSION failed: $REG"; exit 1; }
+            '{register: {version: $v, notes: env.NOTES, everyone: false,
+              platforms: {"windows-x86_64": {url: $url, signature: $sig, format: "nsis"}}}}' |
+            api -X POST "$RELEASE_URL" \
+              -H "X-Release-Token: $RELEASE_TOKEN" -H 'Content-Type: application/json; charset=utf-8' \
+              --data-binary @-)"
+          [ "$(field '.ok // false' <<<"$REG")" = "true" ] || { echo "::error::Registering $VERSION failed: $REG"; exit 1; }
 
           {
-            echo "### Staged Solar Client $VERSION (Linux)"
+            echo "### Staged Solar Client $VERSION (Windows)"
             echo "Not released yet. Release it in the launcher: Admin -> Updates -> $VERSION -> choose who gets it -> Release."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "Staged Solar Client $VERSION"
 
-      # The upload failed: keep the built AppImage + .sig so a rerun with "Use cached" can skip the build.
-      # (Caches can't be overwritten, so the run id is part of the key; the newest one is restored.)
-      - name: Cache the AppImage for a retry
+      - name: Cache the installer for a retry
         if: failure() && steps.stage.outcome == 'failure' && !inputs.use_cached
         uses: actions/cache/save@v4
         with:
           path: |
-            dist-linux/*.AppImage
-            dist-linux/*.AppImage.sig
-          key: solar-appimage-${{ steps.ver.outputs.version }}-${{ github.run_id }}
+            dist-windows/*-setup.exe
+            dist-windows/*-setup.exe.sig
+          key: solar-windows-${{ steps.ver.outputs.version }}-${{ github.run_id }}
