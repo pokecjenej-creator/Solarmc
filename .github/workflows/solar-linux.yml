@@ -5,6 +5,8 @@
 # Run by hand with "Stage the release" ticked, it also uploads the AppImage to the update server and
 # registers it as a *staged* release (RELEASE_TOKEN secret). Nobody gets it until an admin releases it
 # from the launcher (Admin -> Updates).
+# If the upload fails, the built AppImage + .sig are cached (per version). Run again with "Use cached"
+# ticked to skip the whole build and stage the cached AppImage instead.
 name: Solar Client Linux build
 
 on:
@@ -22,6 +24,10 @@ on:
         description: Stage the release on the update server (an admin still has to release it)
         type: boolean
         default: true
+      use_cached:
+        description: Use cached - skip the build and use the AppImage cached after a failed upload (same version)
+        type: boolean
+        default: false
   # also run by solar-release.yml for every push to main and every launcher-v* tag
   # (staging is off there unless the caller passes stage: true; the caller needs "secrets: inherit")
   workflow_call:
@@ -35,6 +41,9 @@ on:
       stage:
         type: boolean
         default: false
+      use_cached:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -45,7 +54,47 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Work out the version
+        id: ver
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          VERSION="$INPUT_VERSION"
+          if [ -z "$VERSION" ]; then
+            VERSION="$(grep -m1 '^version = ' OneLauncher-src/Cargo.toml | sed -E 's/^version = "([^"]*)".*/\1/')"
+          fi
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Bad version: $VERSION" >&2; exit 1; }
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Version: $VERSION"
+
+      # "Use cached": bring back the AppImage + .sig saved after a failed upload of this version.
+      # The key never exists exactly, so the newest cache whose key starts with the prefix is restored.
+      - name: Restore the cached AppImage
+        if: inputs.use_cached
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            dist-linux/*.AppImage
+            dist-linux/*.AppImage.sig
+          key: solar-appimage-${{ steps.ver.outputs.version }}-restore
+          restore-keys: |
+            solar-appimage-${{ steps.ver.outputs.version }}-
+
+      - name: Check the cached AppImage
+        if: inputs.use_cached
+        shell: bash
+        run: |
+          if [ -z "${{ steps.cache.outputs.cache-matched-key }}" ]; then
+            echo "::error::No cached AppImage for ${{ steps.ver.outputs.version }}. One is only saved when the upload fails; untick Use cached to build it." >&2
+            exit 1
+          fi
+          ls -l dist-linux/
+          echo "Using cached AppImage (${{ steps.cache.outputs.cache-matched-key }}); the build is skipped"
+
       - name: Install build dependencies
+        if: ${{ !inputs.use_cached }}
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -56,7 +105,7 @@ jobs:
             libfuse2 squashfs-tools desktop-file-utils
 
       - name: Set the version
-        if: inputs.version != ''
+        if: inputs.version != '' && !inputs.use_cached
         shell: bash
         env:
           VERSION: ${{ inputs.version }}
@@ -74,16 +123,20 @@ jobs:
           grep -m1 '^version = ' OneLauncher-src/Cargo.toml
 
       - uses: dtolnay/rust-toolchain@stable
+        if: ${{ !inputs.use_cached }}
 
       - uses: Swatinem/rust-cache@v2
+        if: ${{ !inputs.use_cached }}
         with:
           workspaces: OneLauncher-src
 
       - name: Install cargo-packager
+        if: ${{ !inputs.use_cached }}
         run: cargo install cargo-packager --version 0.11.8 --locked
 
 
       - name: Build and package AppImage
+        if: ${{ !inputs.use_cached }}
         env:
           SOLAR_BUILD_DIR: ${{ github.workspace }}/OneLauncher-src
           SOLAR_CLIENT_SECRET: ${{ secrets.SOLAR_CLIENT_SECRET }}
@@ -108,6 +161,7 @@ jobs:
             appimage
 
       - name: Smoke check
+        if: ${{ !inputs.use_cached }}
         run: |
           file OneLauncher-src/target/rclient/SolarClient
           if ldd OneLauncher-src/target/rclient/SolarClient | grep -q "not found"; then
@@ -124,6 +178,7 @@ jobs:
           ls squashfs-root
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.use_cached }}
         with:
           name: solar-client-linux
           # the .sig (made with the UPDATER_KEY secrets) is what ci_publish.py needs to offer the update
@@ -136,11 +191,12 @@ jobs:
       # --everyone). latest.json and the stable download links are not touched, so nobody gets the update
       # until an admin releases it from the launcher.
       - name: Stage the release on the update server
+        id: stage
         if: inputs.stage
         shell: bash
         env:
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-          INPUT_VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.ver.outputs.version }}
           NOTES: ${{ inputs.notes }}
         run: |
           set -euo pipefail
@@ -150,12 +206,6 @@ jobs:
           MAX_BYTES=$((300 * 1024 * 1024))
 
           [ -n "$RELEASE_TOKEN" ] || { echo "::error::The RELEASE_TOKEN secret is not set (or not passed to this workflow)"; exit 1; }
-
-          VERSION="$INPUT_VERSION"
-          if [ -z "$VERSION" ]; then
-            VERSION="$(grep -m1 '^version = ' OneLauncher-src/Cargo.toml | sed -E 's/^version = "([^"]*)".*/\1/')"
-          fi
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Bad version: $VERSION"; exit 1; }
 
           APPIMAGE="$(ls dist-linux/*.AppImage | head -n1)"
           SIGFILE="$APPIMAGE.sig"
@@ -200,3 +250,14 @@ jobs:
             echo "Not released yet. Release it in the launcher: Admin -> Updates -> $VERSION -> choose who gets it -> Release."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "Staged Solar Client $VERSION"
+
+      # The upload failed: keep the built AppImage + .sig so a rerun with "Use cached" can skip the build.
+      # (Caches can't be overwritten, so the run id is part of the key; the newest one is restored.)
+      - name: Cache the AppImage for a retry
+        if: failure() && steps.stage.outcome == 'failure' && !inputs.use_cached
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            dist-linux/*.AppImage
+            dist-linux/*.AppImage.sig
+          key: solar-appimage-${{ steps.ver.outputs.version }}-${{ github.run_id }}
