@@ -1,10 +1,12 @@
 # Builds the Solar Client launcher for Windows (SolarClient.exe + NSIS installer) on a GitHub-hosted runner and,
 # once SignPath is set up, has both code signed by the SignPath Foundation (free certificate for open source).
 #
-# Runs from solar-release.yml (every push to main; a launcher-v* tag also publishes) or by hand. The result is the workflow artifact "solar-client-windows" (14 days):
+# Runs from solar-release.yml (every push to main; a launcher-v* tag also publishes) or by hand. The result is the
+# workflow artifact "solar-client-windows" (14 days):
 #   SolarClient_<version>_x64-setup.exe  - signed when the SignPath secrets exist, unsigned otherwise
-# Publish it with:  Rclient\release\release.ps1 -Version <version> -Installer <downloaded setup.exe>
-# (that adds the updater .sig, which must be made after code signing, and uploads it as a staged release).
+# Run by hand with "Stage the release" ticked, it also uploads the installer to the update server and registers
+# it as a *staged* release (RELEASE_TOKEN secret). Nobody gets it until an admin releases it (Admin -> Updates).
+# If the upload fails, the installer + .sig are cached (per version). Run again with "Use cached" to skip the build.
 #
 # SignPath setup (Rclient/release/signing/README.md, "SignPath Foundation"):
 #   repository secrets  SIGNPATH_API_TOKEN, SIGNPATH_ORGANIZATION_ID
@@ -17,17 +19,36 @@ on:
     inputs:
       version:
         description: Launcher version (empty = the one in Cargo.toml)
+        type: string
         default: ""
-  # also run by solar-release.yml for every push to main and every launcher-v* tag
+      notes:
+        description: Release info / notes shown to players with the update
+        type: string
+        default: ""
+      stage:
+        description: Stage the release on the update server (an admin still has to release it)
+        type: boolean
+        default: true
+      use_cached:
+        description: Use cached - skip the build and use the installer cached after a failed upload (same version)
+        type: boolean
+        default: false
+  # also run by solar-release.yml (staging is off there unless the caller passes stage: true;
+  # the caller needs "secrets: inherit")
   workflow_call:
     inputs:
       version:
         type: string
         default: ""
-      solar_client_secret:
+      notes:
         type: string
-        description: Solar Client attestation secret (injected into the launcher at build time)
-
+        default: ""
+      stage:
+        type: boolean
+        default: false
+      use_cached:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -46,9 +67,42 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Work out the version
+        id: ver
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          VERSION="$INPUT_VERSION"
+          if [ -z "$VERSION" ]; then
+            VERSION="$(grep -m1 '^version = ' OneLauncher-src/Cargo.toml | sed -E 's/^version = "([^"]*)".*/\1/')"
+          fi
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Bad version: $VERSION" >&2; exit 1; }
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Version: $VERSION"
+
+      - name: Restore the cached installer
+        if: inputs.use_cached
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            dist-windows/*-setup.exe
+            dist-windows/*-setup.exe.sig
+          key: solar-windows-${{ steps.ver.outputs.version }}-restore
+          restore-keys: |
+            solar-windows-${{ steps.ver.outputs.version }}-
+
+      - name: Check the cached installer
+        if: inputs.use_cached
+        run: |
+          if [ -z "${{ steps.cache.outputs.cache-matched-key }}" ]; then
+            echo "::error::No cached installer for ${{ steps.ver.outputs.version }}. One is only saved when the upload fails; untick Use cached to build it." >&2
+            exit 1
+          fi
+          ls -l dist-windows/
+
       - name: Set the version
-        if: inputs.version != ''
-        shell: bash
+        if: inputs.version != '' && !inputs.use_cached
         env:
           VERSION: ${{ inputs.version }}
         # the workspace version in OneLauncher-src/Cargo.toml, the same edit release.ps1 makes
@@ -58,29 +112,33 @@ jobs:
           v = os.environ["VERSION"]
           assert re.fullmatch(r"\d+\.\d+\.\d+", v), "version must look like 1.0.44"
           p = "OneLauncher-src/Cargo.toml"
-          s = open(p).read()
+          s = open(p, encoding="utf-8", newline="").read()
           s = re.sub(r'(?m)^version = "[^"]*"', f'version = "{v}"', s, count=1)
-          open(p, "w").write(s)
+          open(p, "w", encoding="utf-8", newline="").write(s)
           PY
           grep -m1 '^version = ' OneLauncher-src/Cargo.toml
 
       - uses: dtolnay/rust-toolchain@stable
+        if: ${{ !inputs.use_cached }}
 
       - uses: Swatinem/rust-cache@v2
+        if: ${{ !inputs.use_cached }}
         with:
           workspaces: OneLauncher-src
 
       - name: Install cargo-packager
+        if: ${{ !inputs.use_cached }}
         run: cargo install cargo-packager --version 0.11.8 --locked
 
       - name: Build SolarClient.exe
+        if: ${{ !inputs.use_cached }}
         working-directory: OneLauncher-src
         env:
-          SOLAR_CLIENT_SECRET: ${{ inputs.solar_client_secret }}
+          SOLAR_CLIENT_SECRET: ${{ secrets.SOLAR_CLIENT_SECRET }}
         run: cargo build --profile rclient -p oneclient_app
 
       - name: Upload unsigned SolarClient.exe
-        if: env.SIGN == 'true'
+        if: env.SIGN == 'true' && !inputs.use_cached
         id: exe_unsigned
         uses: actions/upload-artifact@v4
         with:
@@ -89,7 +147,7 @@ jobs:
           retention-days: 1
 
       - name: Sign SolarClient.exe (SignPath)
-        if: env.SIGN == 'true'
+        if: env.SIGN == 'true' && !inputs.use_cached
         uses: signpath/github-action-submit-signing-request@v1
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -102,19 +160,19 @@ jobs:
           output-artifact-directory: signed-exe
 
       - name: Use the signed SolarClient.exe
-        if: env.SIGN == 'true'
+        if: env.SIGN == 'true' && !inputs.use_cached
         run: cp signed-exe/SolarClient.exe OneLauncher-src/target/rclient/SolarClient.exe
 
       - name: Package the installer
+        if: ${{ !inputs.use_cached }}
         working-directory: OneLauncher-src
         # absolute: cargo-packager resolves a relative --out-dir from the package folder, not from here
         run: |
           cargo packager -p oneclient_app -f nsis --profile rclient --out-dir "$GITHUB_WORKSPACE/dist-windows"
           ls -la "$GITHUB_WORKSPACE/dist-windows"
-          ls "$GITHUB_WORKSPACE"/dist-windows/*-setup.exe
 
       - name: Upload unsigned installer
-        if: env.SIGN == 'true'
+        if: env.SIGN == 'true' && !inputs.use_cached
         id: setup_unsigned
         uses: actions/upload-artifact@v4
         with:
@@ -123,7 +181,7 @@ jobs:
           retention-days: 1
 
       - name: Sign the installer (SignPath)
-        if: env.SIGN == 'true'
+        if: env.SIGN == 'true' && !inputs.use_cached
         uses: signpath/github-action-submit-signing-request@v1
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -136,11 +194,12 @@ jobs:
           output-artifact-directory: signed-setup
 
       - name: Use the signed installer
-        if: env.SIGN == 'true'
+        if: env.SIGN == 'true' && !inputs.use_cached
         run: cp signed-setup/*-setup.exe dist-windows/
 
       # after code signing: the updater checks this .sig against the installer exactly as players download it
       - name: Updater signature
+        if: ${{ !inputs.use_cached }}
         env:
           CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.UPDATER_KEY }}
           CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATER_KEY_PASSWORD }}
@@ -150,7 +209,15 @@ jobs:
           for f in dist-windows/*-setup.exe; do cargo packager signer sign "$f"; done
           ls dist-windows
 
+      - name: Smoke check
+        if: ${{ !inputs.use_cached }}
+        run: |
+          for f in OneLauncher-src/target/rclient/SolarClient.exe dist-windows/*-setup.exe; do
+            [ "$(head -c2 "$f")" = "MZ" ] || { echo "::error::$f is missing or not a Windows program"; exit 1; }
+          done
+
       - name: Check signatures
+        if: ${{ !inputs.use_cached }}
         shell: pwsh
         run: |
           foreach ($f in @('OneLauncher-src/target/rclient/SolarClient.exe') + (Get-ChildItem dist-windows -Filter *-setup.exe).FullName) {
@@ -160,9 +227,80 @@ jobs:
           }
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.use_cached }}
         with:
           name: solar-client-windows
           path: |
             dist-windows/*-setup.exe
             dist-windows/*-setup.exe.sig
           retention-days: 14
+
+      - name: Stage the release on the update server
+        id: stage
+        if: inputs.stage
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+
+          RELEASE_URL="https://release.solarmc.fun/"
+          PUBLIC="https://api.solarmc.fun/storage/v1/object/public/rclient-updates"
+          MAX_BYTES=$((300 * 1024 * 1024))
+
+          [ -n "$RELEASE_TOKEN" ] || { echo "::error::The RELEASE_TOKEN secret is not set (or not passed to this workflow)"; exit 1; }
+
+          SETUP="$(ls dist-windows/*-setup.exe | head -n1)"
+          SIGFILE="$SETUP.sig"
+          [ -s "$SIGFILE" ] || { echo "::error::No updater .sig next to the installer; check the UPDATER_KEY and UPDATER_KEY_PASSWORD secrets"; exit 1; }
+          SIZE="$(stat -c %s "$SETUP")"
+          [ "$SIZE" -le "$MAX_BYTES" ] || { echo "::error::Installer is over the 300 MB upload limit"; exit 1; }
+
+          NAME="SolarClient-$VERSION-setup.exe"
+
+          api() {
+            local out code
+            out="$(curl -sS -w '\n%{http_code}' "$@")" || { echo "::error::Could not reach the server" >&2; exit 1; }
+            code="${out##*$'\n'}"; out="${out%$'\n'*}"
+            if [[ "$code" != 2* ]]; then echo "::error::Server answered HTTP $code: $out" >&2; exit 1; fi
+            printf '%s' "$out"
+          }
+          # jq on Windows ends lines with CR, which would break the URL and comparisons
+          field() { jq -r "$@" | tr -d '\r'; }
+
+          SIGNED="$(api -X POST "$RELEASE_URL" \
+            -H "X-Release-Token: $RELEASE_TOKEN" -H 'Content-Type: application/json' \
+            -d "$(jq -n --arg n "$NAME" '{files: [$n]}')")"
+          UPLOAD_URL="$(field --arg n "$NAME" '.urls[$n] // empty' <<<"$SIGNED")"
+          [ -n "$UPLOAD_URL" ] || { echo "::error::No upload URL for $NAME"; exit 1; }
+
+          api -X PUT "$UPLOAD_URL" \
+            -H 'Content-Type: application/octet-stream' -H 'x-upsert: true' -H 'cache-control: no-cache' \
+            --data-binary "@$SETUP" >/dev/null
+          echo "Uploaded $NAME"
+
+          # piped, not passed as an argument, so non-ASCII notes survive on Windows
+          REG="$(jq -n --arg v "$VERSION" \
+            --arg url "$PUBLIC/$NAME" --arg sig "$(tr -d '\r\n' < "$SIGFILE")" \
+            '{register: {version: $v, notes: env.NOTES, everyone: false,
+              platforms: {"windows-x86_64": {url: $url, signature: $sig, format: "nsis"}}}}' |
+            api -X POST "$RELEASE_URL" \
+              -H "X-Release-Token: $RELEASE_TOKEN" -H 'Content-Type: application/json; charset=utf-8' \
+              --data-binary @-)"
+          [ "$(field '.ok // false' <<<"$REG")" = "true" ] || { echo "::error::Registering $VERSION failed: $REG"; exit 1; }
+
+          {
+            echo "### Staged Solar Client $VERSION (Windows)"
+            echo "Not released yet. Release it in the launcher: Admin -> Updates -> $VERSION -> choose who gets it -> Release."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Staged Solar Client $VERSION"
+
+      - name: Cache the installer for a retry
+        if: failure() && steps.stage.outcome == 'failure' && !inputs.use_cached
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            dist-windows/*-setup.exe
+            dist-windows/*-setup.exe.sig
+          key: solar-windows-${{ steps.ver.outputs.version }}-${{ github.run_id }}
